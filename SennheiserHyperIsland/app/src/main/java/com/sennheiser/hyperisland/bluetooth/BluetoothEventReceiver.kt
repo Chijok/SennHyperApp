@@ -1,0 +1,68 @@
+package com.sennheiser.hyperisland.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.sennheiser.hyperisland.prefs.AppPreferences
+
+class BluetoothEventReceiver : BroadcastReceiver() {
+
+    @SuppressLint("MissingPermission")
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+
+        if (action == Intent.ACTION_BOOT_COMPLETED) {
+            HeadphoneMonitorService.startService(context)
+            return
+        }
+
+        val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+
+        if (device == null) return
+        val prefs = AppPreferences(context)
+        if (!prefs.matchesDevice(device.name, device.address)) return
+
+        when (action) {
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                HeadphoneMonitorService.notifyConnected(context, device)
+            }
+
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                HeadphoneMonitorService.notifyDisconnected(context)
+            }
+
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    HeadphoneMonitorService.notifyConnected(context, device)
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                    HeadphoneMonitorService.notifyDisconnected(context)
+                }
+            }
+
+            ACTION_BATTERY_LEVEL_CHANGED -> {
+                val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                if (level in 0..100) {
+                    HeadphoneMonitorService.notifyBatteryChanged(context, device, level)
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
+    }
+}

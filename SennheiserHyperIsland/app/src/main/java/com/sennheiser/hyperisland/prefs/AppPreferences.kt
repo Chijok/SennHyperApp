@@ -1,0 +1,72 @@
+package com.sennheiser.hyperisland.prefs
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.HeadphoneModel
+
+class AppPreferences(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var targetDeviceMac: String
+        get() = prefs.getString(KEY_TARGET_MAC, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TARGET_MAC, value).apply()
+
+    var targetNameFilter: String
+        get() = prefs.getString(KEY_NAME_FILTER, DEFAULT_NAME_FILTER) ?: DEFAULT_NAME_FILTER
+        set(value) = prefs.edit().putString(KEY_NAME_FILTER, value).apply()
+
+    var enableNativeHyperIsland: Boolean
+        get() = prefs.getBoolean(KEY_NATIVE_ISLAND, true)
+        set(value) = prefs.edit().putBoolean(KEY_NATIVE_ISLAND, value).apply()
+
+    var enableOverlayFallback: Boolean
+        get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
+        set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
+
+    var overlayDurationSeconds: Int
+        get() = prefs.getInt(KEY_OVERLAY_DURATION, 6)
+        set(value) = prefs.edit().putInt(KEY_OVERLAY_DURATION, value.coerceIn(3, 20)).apply()
+
+    var batteryDisplayMode: BatteryDisplayMode
+        get() = BatteryDisplayMode.fromPref(prefs.getString(KEY_BATTERY_DISPLAY_MODE, null))
+        set(value) = prefs.edit().putString(KEY_BATTERY_DISPLAY_MODE, value.prefValue).apply()
+
+    /** "auto" or HeadphoneModel.prefValue */
+    var manualModelPref: String
+        get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
+        set(value) = prefs.edit().putString(KEY_MANUAL_MODEL, value).apply()
+
+    fun resolveModel(deviceName: String?): HeadphoneModel {
+        return HeadphoneModel.fromPref(manualModelPref) ?: HeadphoneModel.detectFromName(deviceName)
+    }
+
+    fun matchesDevice(name: String?, address: String?): Boolean {
+        val pinnedMac = targetDeviceMac.trim()
+        if (pinnedMac.isNotEmpty() && address != null) {
+            return pinnedMac.equals(address, ignoreCase = true)
+        }
+        val deviceName = name?.lowercase() ?: return false
+        val keywords = targetNameFilter
+            .split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+
+        if (keywords.isEmpty()) return true
+        return keywords.any { keyword -> deviceName.contains(keyword) }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sennheiser_hyper_island_prefs"
+        private const val KEY_TARGET_MAC = "target_device_mac"
+        private const val KEY_NAME_FILTER = "target_name_filter"
+        private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
+        private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
+        private const val KEY_OVERLAY_DURATION = "overlay_duration_seconds"
+        private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
+        private const val KEY_MANUAL_MODEL = "manual_headphone_model"
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"
+    }
+}

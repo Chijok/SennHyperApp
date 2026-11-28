@@ -1,0 +1,365 @@
+package com.sennheiser.hyperisland.bluetooth
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.sennheiser.hyperisland.MainActivity
+import com.sennheiser.hyperisland.R
+import com.sennheiser.hyperisland.island.HyperIslandNotifier
+import com.sennheiser.hyperisland.island.IslandOverlayManager
+import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.BatterySource
+import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.prefs.AppPreferences
+
+class HeadphoneMonitorService : Service() {
+
+    private lateinit var prefs: AppPreferences
+    private lateinit var hyperIslandNotifier: HyperIslandNotifier
+    private lateinit var overlayManager: IslandOverlayManager
+    private var dynamicReceiver: BluetoothEventReceiver? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var testDismissRunnable: Runnable? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = AppPreferences(this)
+        hyperIslandNotifier = HyperIslandNotifier(this)
+        overlayManager = IslandOverlayManager(this)
+
+        startForegroundNotification()
+        registerDynamicBatteryReceiver()
+        checkAlreadyConnectedDevices()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DEVICE_CONNECTED -> {
+                cancelScheduledTestDismiss()
+                val device = getDeviceExtra(intent)
+                if (device != null) {
+                    handleDeviceConnected(device)
+                }
+            }
+
+            ACTION_DEVICE_DISCONNECTED -> {
+                handleDeviceDisconnected()
+            }
+
+            ACTION_BATTERY_UPDATED -> {
+                val device = getDeviceExtra(intent)
+                val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                if (device != null && level in 0..100) {
+                    handleBatteryUpdate(device, level, BatterySource.HFP, expandIsland = false)
+                }
+            }
+
+            ACTION_ANC_MODE_CHANGED -> {
+                val modeName = intent.getStringExtra(EXTRA_ANC_MODE)
+                val mode = AncMode.entries.firstOrNull { it.name == modeName } ?: return START_STICKY
+                handleAncModeChange(mode)
+            }
+
+            ACTION_REFRESH_ISLAND -> {
+                val current = HeadphoneStateStore.state.value
+                if (current.isConnected) {
+                    val updated = current.copy(model = prefs.resolveModel(current.deviceName))
+                    HeadphoneStateStore.update(updated)
+                    dispatchIsland(updated, expandIsland = false)
+                }
+            }
+
+            ACTION_TEST_ISLAND -> {
+                val battery = intent.getIntExtra(EXTRA_BATTERY_LEVEL, 84)
+                val selectedModel = prefs.resolveModel("ACCENTUM Plus")
+                val testState = HeadphoneState(
+                    isConnected = true,
+                    isTestMode = true,
+                    deviceName = selectedModel.displayName,
+                    deviceAddress = "00:1B:66:XX:XX:XX",
+                    model = selectedModel,
+                    batteryLevel = battery,
+                    ancMode = HeadphoneStateStore.state.value.ancMode,
+                    source = BatterySource.SIMULATED,
+                    lastUpdatedMs = System.currentTimeMillis()
+                )
+                HeadphoneStateStore.update(testState)
+                dispatchIsland(testState, expandIsland = true)
+                scheduleTestAutoDismiss()
+            }
+
+            ACTION_DISMISS_TEST -> {
+                cancelScheduledTestDismiss()
+                val current = HeadphoneStateStore.state.value
+                if (current.isTestMode) {
+                    HeadphoneStateStore.markDisconnected()
+                    hyperIslandNotifier.dismiss()
+                    overlayManager.dismiss()
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        cancelScheduledTestDismiss()
+        dynamicReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Throwable) {
+            }
+        }
+        overlayManager.dismiss()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun scheduleTestAutoDismiss() {
+        cancelScheduledTestDismiss()
+        val delayMs = prefs.overlayDurationSeconds * 1000L
+        val runnable = Runnable {
+            val current = HeadphoneStateStore.state.value
+            if (current.isTestMode) {
+                HeadphoneStateStore.markDisconnected()
+                hyperIslandNotifier.dismiss()
+                overlayManager.dismiss()
+            }
+        }
+        testDismissRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelScheduledTestDismiss() {
+        testDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        testDismissRunnable = null
+    }
+
+    private fun startForegroundNotification() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            SERVICE_CHANNEL_ID,
+            getString(R.string.channel_service_name),
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = getString(R.string.channel_service_desc)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+
+        val openIntent = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = Notification.Builder(this, SERVICE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_accentum_plus)
+            .setContentTitle("Sennheiser Island активний")
+            .setContentText("Очікування підключення навушників Sennheiser")
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                SERVICE_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+        } else {
+            startForeground(SERVICE_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun registerDynamicBatteryReceiver() {
+        val receiver = BluetoothEventReceiver()
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothEventReceiver.ACTION_BATTERY_LEVEL_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        dynamicReceiver = receiver
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun checkAlreadyConnectedDevices() {
+        try {
+            val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+            val adapter = btManager.adapter ?: return
+            for (device in adapter.bondedDevices) {
+                if (!prefs.matchesDevice(device.name, device.address)) continue
+                val level = BluetoothBatteryReader.readHfpBatteryLevel(device)
+                if (level in 0..100) {
+                    handleBatteryUpdate(device, level, BatterySource.HFP, expandIsland = false)
+                    break
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleDeviceConnected(device: BluetoothDevice) {
+        BluetoothBatteryReader.readBatteryWithFallback(this, device) { level, source ->
+            handleBatteryUpdate(device, level, source, expandIsland = true)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleBatteryUpdate(
+        device: BluetoothDevice,
+        batteryLevel: Int,
+        source: BatterySource,
+        expandIsland: Boolean
+    ) {
+        val name = device.name?.takeIf { it.isNotBlank() } ?: "ACCENTUM Plus"
+        val resolvedModel = prefs.resolveModel(name)
+        val newState = HeadphoneState(
+            isConnected = true,
+            isTestMode = false,
+            deviceName = name,
+            deviceAddress = device.address ?: "",
+            model = resolvedModel,
+            batteryLevel = batteryLevel,
+            ancMode = HeadphoneStateStore.state.value.ancMode,
+            source = source,
+            lastUpdatedMs = System.currentTimeMillis()
+        )
+        HeadphoneStateStore.update(newState)
+        dispatchIsland(newState, expandIsland)
+    }
+
+    private fun handleAncModeChange(mode: AncMode) {
+        HeadphoneStateStore.updateAncMode(mode)
+        val current = HeadphoneStateStore.state.value
+        if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
+            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode)
+        }
+        if (current.isConnected) {
+            dispatchIsland(current, expandIsland = false)
+            if (current.isTestMode) {
+                // Reset auto-dismiss timer when user interacts with ANC buttons in test mode
+                scheduleTestAutoDismiss()
+            }
+        }
+    }
+
+    private fun handleDeviceDisconnected() {
+        cancelScheduledTestDismiss()
+        HeadphoneStateStore.markDisconnected()
+        hyperIslandNotifier.dismiss()
+        overlayManager.dismiss()
+    }
+
+    private fun dispatchIsland(state: HeadphoneState, expandIsland: Boolean) {
+        if (prefs.enableNativeHyperIsland) {
+            hyperIslandNotifier.showOrUpdate(state, expandIsland = expandIsland)
+        }
+        if (prefs.enableOverlayFallback && expandIsland) {
+            overlayManager.show(state)
+        }
+    }
+
+    private fun getDeviceExtra(intent: Intent): BluetoothDevice? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+    }
+
+    companion object {
+        private const val SERVICE_CHANNEL_ID = "sennheiser_monitor_service_channel"
+        private const val SERVICE_NOTIFICATION_ID = 4200
+
+        private const val ACTION_DEVICE_CONNECTED = "com.sennheiser.hyperisland.ACTION_CONNECTED"
+        private const val ACTION_DEVICE_DISCONNECTED = "com.sennheiser.hyperisland.ACTION_DISCONNECTED"
+        private const val ACTION_BATTERY_UPDATED = "com.sennheiser.hyperisland.ACTION_BATTERY_UPDATED"
+        private const val ACTION_ANC_MODE_CHANGED = "com.sennheiser.hyperisland.ACTION_ANC_MODE_CHANGED"
+        private const val ACTION_REFRESH_ISLAND = "com.sennheiser.hyperisland.ACTION_REFRESH_ISLAND"
+        private const val ACTION_TEST_ISLAND = "com.sennheiser.hyperisland.ACTION_TEST_ISLAND"
+        private const val ACTION_DISMISS_TEST = "com.sennheiser.hyperisland.ACTION_DISMISS_TEST"
+
+        private const val EXTRA_BATTERY_LEVEL = "extra_battery_level"
+        private const val EXTRA_ANC_MODE = "extra_anc_mode"
+
+        fun startService(context: Context) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifyConnected(context: Context, device: BluetoothDevice) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_DEVICE_CONNECTED
+                putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifyDisconnected(context: Context) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_DEVICE_DISCONNECTED
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifyBatteryChanged(context: Context, device: BluetoothDevice, level: Int) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_BATTERY_UPDATED
+                putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                putExtra(EXTRA_BATTERY_LEVEL, level)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifyAncModeChanged(context: Context, mode: AncMode) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_ANC_MODE_CHANGED
+                putExtra(EXTRA_ANC_MODE, mode.name)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun refreshIsland(context: Context) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_REFRESH_ISLAND
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun triggerTestIsland(context: Context, batteryLevel: Int = 84) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_TEST_ISLAND
+                putExtra(EXTRA_BATTERY_LEVEL, batteryLevel)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun dismissTestIsland(context: Context) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_DISMISS_TEST
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+    }
+}

@@ -1,0 +1,528 @@
+package com.sennheiser.hyperisland
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
+import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
+import com.sennheiser.hyperisland.island.HyperIslandNotifier
+import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.HeadphoneModel
+import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.prefs.AppPreferences
+import kotlin.math.roundToInt
+
+class MainActivity : ComponentActivity() {
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        HeadphoneMonitorService.startService(this)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        requestRuntimePermissions()
+        HeadphoneMonitorService.startService(this)
+
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF3B82F6),
+                    background = Color(0xFF0B0D12),
+                    surface = Color(0xFF151922)
+                )
+            ) {
+                AccentumIslandScreen(
+                    onRequestPermissions = { requestRuntimePermissions() }
+                )
+            }
+        }
+    }
+
+    private fun requestRuntimePermissions() {
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { AppPreferences(context) }
+    val state by HeadphoneStateStore.state.collectAsState()
+
+    var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
+    var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
+    var overlayDuration by remember { mutableFloatStateOf(prefs.overlayDurationSeconds.toFloat()) }
+    var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
+    var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
+    var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
+
+    val previewModel = remember(selectedModelPref, state.deviceName) {
+        HeadphoneModel.fromPref(selectedModelPref) ?: state.model
+    }
+
+    val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
+    val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
+    val hasOverlayPerm = Settings.canDrawOverlays(context)
+    val hasBtPerm = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.BLUETOOTH_CONNECT
+    ) == PackageManager.PERMISSION_GRANTED
+    val ignoringBatteryOpt = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+        .isIgnoringBatteryOptimizations(context.packageName)
+
+    val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
+
+    Scaffold(containerColor = Color(0xFF0B0D12)) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "Sennheiser Hyper Island",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+
+            // Live Hyper Island Preview matching current model & battery placement
+            HyperIslandPreview(
+                state = state.copy(model = previewModel),
+                displayMode = batteryDisplayMode
+            )
+
+            // Test + Dismiss Test Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { HeadphoneMonitorService.triggerTestIsland(context, 84) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6))
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Тест (${overlayDuration.roundToInt()}с)", fontWeight = FontWeight.SemiBold)
+                }
+
+                if (state.isTestMode) {
+                    OutlinedButton(
+                        onClick = { HeadphoneMonitorService.dismissTestIsland(context) },
+                        modifier = Modifier.height(50.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Приховати")
+                    }
+                }
+            }
+
+            // ANC Quick Control Card
+            SectionCard(title = "Режим шумозаглушення (ANC)") {
+                Text(
+                    text = "Ці ж перемикачі доступні прямо всередині розгорнутого Hyper Island:",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AncMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = state.ancMode == mode,
+                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                            label = { Text(mode.shortLabel) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Battery percentage placement selector
+            SectionCard(title = "Відображення відсотка заряду") {
+                BatteryDisplayMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = batteryDisplayMode == mode,
+                        onClick = {
+                            batteryDisplayMode = mode
+                            prefs.batteryDisplayMode = mode
+                            HeadphoneMonitorService.refreshIsland(context)
+                        },
+                        label = { Text(mode.label) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+
+            // Sennheiser Model Assets selector
+            SectionCard(title = "Модель та іконка навушників") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedModelPref == "auto",
+                        onClick = {
+                            selectedModelPref = "auto"
+                            prefs.manualModelPref = "auto"
+                            HeadphoneMonitorService.refreshIsland(context)
+                        },
+                        label = { Text("Авто") }
+                    )
+                    HeadphoneModel.entries.forEach { model ->
+                        FilterChip(
+                            selected = selectedModelPref == model.prefValue,
+                            onClick = {
+                                selectedModelPref = model.prefValue
+                                prefs.manualModelPref = model.prefValue
+                                HeadphoneMonitorService.refreshIsland(context)
+                            },
+                            label = { Text(model.displayName) }
+                        )
+                    }
+                }
+            }
+
+            // Display Modes & Duration
+            SectionCard(title = "Режими відображення") {
+                ToggleRow(
+                    title = "Нативний Xiaomi Hyper Island",
+                    subtitle = "Системні сповіщення miui.focus.param (HyperOS 2/3)",
+                    checked = nativeIslandEnabled,
+                    onCheckedChange = {
+                        nativeIslandEnabled = it
+                        prefs.enableNativeHyperIsland = it
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
+                ToggleRow(
+                    title = "Overlay-острівець (резерв)",
+                    subtitle = "Додаткова капсула поверх камери, якщо системний острів вимкнено",
+                    checked = overlayEnabled,
+                    onCheckedChange = {
+                        overlayEnabled = it
+                        prefs.enableOverlayFallback = it
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Автоприховування тесту / overlay: ${overlayDuration.roundToInt()} сек",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 13.sp
+                )
+                Slider(
+                    value = overlayDuration,
+                    onValueChange = {
+                        overlayDuration = it
+                        prefs.overlayDurationSeconds = it.roundToInt()
+                    },
+                    valueRange = 3f..20f,
+                    steps = 16
+                )
+            }
+
+            // Paired Device Binding
+            SectionCard(title = "Цільові навушники Bluetooth") {
+                Text(
+                    text = "За замовчуванням розпізнаються ACCENTUM, ACCENTUM Plus, MOMENTUM 4 та MOMENTUM 5:",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                FilterChip(
+                    selected = pinnedMac.isEmpty(),
+                    onClick = {
+                        pinnedMac = ""
+                        prefs.targetDeviceMac = ""
+                    },
+                    label = { Text("Авто (усі Sennheiser)") }
+                )
+                pairedDevices.forEach { (name, mac) ->
+                    Spacer(Modifier.height(6.dp))
+                    FilterChip(
+                        selected = pinnedMac.equals(mac, ignoreCase = true),
+                        onClick = {
+                            pinnedMac = mac
+                            prefs.targetDeviceMac = mac
+                        },
+                        label = { Text("$name ($mac)") }
+                    )
+                }
+            }
+
+            // HyperOS Diagnostics & Permissions
+            SectionCard(title = "Діагностика Xiaomi HyperOS") {
+                DiagnosticRow("Версія HyperOS", hyperOsVersion, ok = hyperOsVersion != "Не визначено")
+                DiagnosticRow("Дозвіл Bluetooth", if (hasBtPerm) "Надано" else "Потрібен", ok = hasBtPerm)
+                DiagnosticRow("Поверх інших вікон", if (hasOverlayPerm) "Надано" else "Вимкнено", ok = hasOverlayPerm)
+                DiagnosticRow("Focus Notification", if (hasFocusPerm) "Дозволено" else "Debug / Системне", ok = hasFocusPerm)
+                DiagnosticRow("Без обмежень батареї", if (ignoringBatteryOpt) "Увімкнено" else "Рекомендовано", ok = ignoringBatteryOpt)
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!hasBtPerm) {
+                        OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.weight(1f)) {
+                            Text("Bluetooth")
+                        }
+                    }
+                    if (!hasOverlayPerm) {
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Overlay")
+                        }
+                    }
+                    if (!ignoringBatteryOpt) {
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Батарея")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HyperIslandPreview(
+    state: HeadphoneState,
+    displayMode: BatteryDisplayMode
+) {
+    val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
+    val showInRing = displayMode == BatteryDisplayMode.INSIDE_RING_ONLY
+
+    val headphoneBmp = remember(state.model) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(state.model, 128).asImageBitmap()
+    }
+    val ringBmp = remember(displayLevel, showInRing) {
+        HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showInRing, 128).asImageBitmap()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(36.dp))
+            .background(Color(0xFF07080B))
+            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(36.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Image(
+                bitmap = headphoneBmp,
+                contentDescription = state.model.displayName,
+                modifier = Modifier.size(42.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (!showInRing) "$displayLevel% · ${state.model.displayName}" else state.model.displayName,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${state.ancMode.shortLabel} · ≈ ${state.estimatedHoursLeft} год",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            }
+            Image(
+                bitmap = ringBmp,
+                contentDescription = "Заряд $displayLevel%",
+                modifier = Modifier.size(42.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF151922))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = Color(0xFF94A3B8), fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String, ok: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+            contentDescription = null,
+            tint = if (ok) Color(0xFF34C759) else Color(0xFFFF9F0A),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@SuppressLint("MissingPermission")
+private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<String, String>> {
+    if (!hasBtPerm) return emptyList()
+    return try {
+        val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        btManager.adapter?.bondedDevices
+            ?.map { (it.name ?: "Bluetooth Device") to (it.address ?: "") }
+            ?.sortedByDescending {
+                it.first.contains("ACCENTUM", ignoreCase = true) ||
+                    it.first.contains("MOMENTUM", ignoreCase = true) ||
+                    it.first.contains("Sennheiser", ignoreCase = true)
+            }
+            ?: emptyList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+}
