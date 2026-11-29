@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sennheiser Island</string>
+    <string name="app_name">SennHyperApp</string>
     <string name="channel_island_name">Hyper Island — Навушники</string>
     <string name="channel_island_desc">Відображення заряду та ANC навушників Sennheiser у Xiaomi Hyper Island</string>
     <string name="channel_service_name">Фоновий моніторинг Bluetooth</string>

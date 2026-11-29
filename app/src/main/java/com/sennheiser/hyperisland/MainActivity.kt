@@ -177,13 +177,13 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Sennheiser Island",
+                    text = "SennHyperApp",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
                 Text(
-                    text = "v1.3.0",
+                    text = "v1.3.1",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
