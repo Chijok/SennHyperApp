@@ -2,6 +2,7 @@ package com.sennheiser.hyperisland.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
@@ -34,6 +35,10 @@ class AppPreferences(context: Context) {
         get() = BatteryDisplayMode.fromPref(prefs.getString(KEY_BATTERY_DISPLAY_MODE, null))
         set(value) = prefs.edit().putString(KEY_BATTERY_DISPLAY_MODE, value.prefValue).apply()
 
+    var batteryColorTheme: BatteryColorTheme
+        get() = BatteryColorTheme.fromPref(prefs.getString(KEY_BATTERY_COLOR_THEME, null))
+        set(value) = prefs.edit().putString(KEY_BATTERY_COLOR_THEME, value.prefValue).apply()
+
     var manualModelPref: String
         get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_MANUAL_MODEL, value).apply()
@@ -65,6 +70,7 @@ class AppPreferences(context: Context) {
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
+        private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"
     }

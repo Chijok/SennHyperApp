@@ -2,63 +2,121 @@ package com.sennheiser.hyperisland.bluetooth
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.sennheiser.hyperisland.model.AncMode
 import java.util.UUID
 import java.util.concurrent.Executors
 
+/**
+ * Controls ANC / Transparency / Off on Sennheiser ACCENTUM, ACCENTUM Plus, MOMENTUM 4/5
+ * using the confirmed Sennheiser/Qualcomm GAIA v3 Bluetooth Classic RFCOMM protocol:
+ * - SDP Service UUID: a2129ff3-081b-4c45-8afe-469d9c4842ec
+ * - Vendor ID: 0x0495 (Sennheiser)
+ * - Frame: [0xFF, 0x03, 0x00, payloadLen, 0x04, 0x95, cmdHi, cmdLo, ...payload]
+ * - Commands:
+ *   - 0x1A05: Set Noise Control Master (0x00 = OFF, 0x01 = ON)
+ *   - 0x1A03: Set Transparency Mix (0x00 = 100% ANC, 0x64 = 100% Transparency)
+ */
 object SennheiserAncController {
 
     private const val TAG = "SennheiserAncCtrl"
-    private val GAIA_RFCOMM_UUID: UUID = UUID.fromString("00001107-d102-11e1-9b23-00025b00a5a5")
+    private val SENNHEISER_GAIA_UUID: UUID = UUID.fromString("a2129ff3-081b-4c45-8afe-469d9c4842ec")
+    private const val VENDOR_SENNHEISER = 0x0495
+    private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A03
+    private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A05
+
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @SuppressLint("MissingPermission")
-    fun applyAncMode(context: Context, deviceAddress: String, mode: AncMode) {
-        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) return
+    fun applyAncMode(
+        context: Context,
+        deviceAddress: String,
+        mode: AncMode,
+        onResult: (success: Boolean, statusMessage: String) -> Unit
+    ) {
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) {
+            onResult(false, "Тестовий режим (немає реального Bluetooth)")
+            return
+        }
 
         executor.execute {
+            var socket: BluetoothSocket? = null
+            // Watchdog to unblock connect() after 4.5s
+            val watchdog = Runnable {
+                try {
+                    socket?.close()
+                } catch (_: Throwable) {
+                }
+            }
+            mainHandler.postDelayed(watchdog, 4500L)
+
             try {
                 val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-                val device = btManager.adapter?.getRemoteDevice(deviceAddress) ?: return@execute
-                val socket = device.createInsecureRfcommSocketToServiceRecord(GAIA_RFCOMM_UUID)
-                socket.use { sock ->
-                    sock.connect()
-                    val out = sock.outputStream
-                    val statePayload = when (mode) {
-                        AncMode.OFF -> byteArrayOf(0x00)
-                        AncMode.ANC -> byteArrayOf(0x01)
-                        AncMode.TRANSPARENCY -> byteArrayOf(0x01)
-                    }
-                    out.write(buildGaiaV3Packet(featureId = 0x06, commandId = 0x02, payload = statePayload))
-                    if (mode != AncMode.OFF) {
-                        val modeValue: Byte = if (mode == AncMode.ANC) 0x01 else 0x02
-                        out.write(buildGaiaV3Packet(featureId = 0x06, commandId = 0x04, payload = byteArrayOf(modeValue)))
-                    }
-                    out.flush()
-                    Log.d(TAG, "Sent GAIA v3 ANC command ($mode) to $deviceAddress")
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress)
+                if (device == null) {
+                    mainHandler.removeCallbacks(watchdog)
+                    mainHandler.post { onResult(false, "Пристрій не знайдено") }
+                    return@execute
                 }
+
+                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                socket.connect()
+                mainHandler.removeCallbacks(watchdog)
+
+                val out = socket.outputStream
+                when (mode) {
+                    AncMode.OFF -> {
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x00)))
+                        out.flush()
+                    }
+                    AncMode.ANC -> {
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                        out.flush()
+                        Thread.sleep(90L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(0x00)))
+                        out.flush()
+                    }
+                    AncMode.TRANSPARENCY -> {
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                        out.flush()
+                        Thread.sleep(90L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(0x64)))
+                        out.flush()
+                    }
+                }
+                Thread.sleep(80L)
+                socket.close()
+                Log.d(TAG, "Sent Sennheiser GAIA v3 ($mode) to $deviceAddress")
+                mainHandler.post { onResult(true, "Застосовано: ${mode.fullLabel}") }
             } catch (t: Throwable) {
-                Log.w(TAG, "GAIA RFCOMM ANC send skipped/unavailable: ${t.message}")
+                mainHandler.removeCallbacks(watchdog)
+                try {
+                    socket?.close()
+                } catch (_: Throwable) {
+                }
+                Log.w(TAG, "Sennheiser GAIA v3 failed: ${t.message}")
+                mainHandler.post {
+                    onResult(false, "Не вдалося надіслати (закрийте Smart Control у фоні)")
+                }
             }
         }
     }
 
-    private fun buildGaiaV3Packet(featureId: Int, commandId: Int, payload: ByteArray): ByteArray {
-        val vendorHi: Byte = 0x00
-        val vendorLo: Byte = 0x0A
-        val featureByte = ((featureId and 0x7F) shl 1).toByte()
-        val header = byteArrayOf(
+    private fun buildSennheiserGaiaV3(commandId: Int, payload: ByteArray): ByteArray {
+        return byteArrayOf(
             0xFF.toByte(),
             0x03,
             0x00,
             payload.size.toByte(),
-            vendorHi,
-            vendorLo,
-            featureByte,
+            ((VENDOR_SENNHEISER shr 8) and 0xFF).toByte(),
+            (VENDOR_SENNHEISER and 0xFF).toByte(),
+            ((commandId shr 8) and 0xFF).toByte(),
             (commandId and 0xFF).toByte()
-        )
-        return header + payload
+        ) + payload
     }
 }

@@ -20,10 +20,21 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
     OFF("Вимк", "ANC вимкнено")
 }
 
-enum class BatteryDisplayMode(val prefValue: String, val label: String) {
-    RING_AROUND_ICON_RIGHT_TEXT("smart_control", "Smart Control: кільце навколо фото + % справа"),
-    LEFT_TEXT_CLEAN_RING("left_text", "Зліва % текстом + чисте кільце справа"),
-    INSIDE_RING_ONLY("inside_ring", "Фото зліва + % всередині кільця справа");
+enum class BatteryColorTheme(val prefValue: String, val label: String) {
+    DYNAMIC("dynamic", "Динамічний"),
+    SENNHEISER_BLUE("sennheiser_blue", "Smart Control Синій");
+
+    companion object {
+        fun fromPref(value: String?): BatteryColorTheme {
+            return entries.firstOrNull { it.prefValue == value } ?: DYNAMIC
+        }
+    }
+}
+
+enum class BatteryDisplayMode(val prefValue: String, val shortTitle: String) {
+    RING_AROUND_ICON_RIGHT_TEXT("smart_control", "Smart Control"),
+    LEFT_TEXT_CLEAN_RING("left_text", "% зліва"),
+    INSIDE_RING_ONLY("inside_ring", "% у кільці");
 
     companion object {
         fun fromPref(value: String?): BatteryDisplayMode {
@@ -70,6 +81,7 @@ data class HeadphoneState(
     val model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
     val batteryLevel: Int = -1,
     val ancMode: AncMode = AncMode.ANC,
+    val lastAncStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L
 ) {
@@ -82,13 +94,17 @@ data class HeadphoneState(
             0
         }
 
-    val batteryHexColor: String
-        get() = when {
-            batteryLevel < 0 -> "#3B82F6"
+    fun resolveBatteryHexColor(theme: BatteryColorTheme): String {
+        if (theme == BatteryColorTheme.SENNHEISER_BLUE) {
+            return if (batteryLevel in 0..15) "#FF3B30" else "#1D8CFF"
+        }
+        return when {
+            batteryLevel < 0 -> "#1D8CFF"
             batteryLevel <= 20 -> "#FF3B30"
             batteryLevel <= 45 -> "#FF9F0A"
             else -> "#34C759"
         }
+    }
 }
 
 object HeadphoneStateStore {
@@ -99,11 +115,16 @@ object HeadphoneStateStore {
         _state.value = newState
     }
 
-    fun updateAncMode(mode: AncMode) {
+    fun updateAncMode(mode: AncMode, statusText: String = "") {
         _state.value = _state.value.copy(
             ancMode = mode,
+            lastAncStatus = statusText,
             lastUpdatedMs = System.currentTimeMillis()
         )
+    }
+
+    fun updateAncStatus(statusText: String) {
+        _state.value = _state.value.copy(lastAncStatus = statusText)
     }
 
     fun markDisconnected() {

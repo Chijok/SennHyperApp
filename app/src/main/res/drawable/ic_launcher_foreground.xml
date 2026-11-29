@@ -8,6 +8,6 @@
         android:fillColor="#FFFFFF"
         android:pathData="M54,28C39.64,28 28,39.64 28,54v16c0,4.42 3.58,8 8,8h6V56h-8v-2c0,-11.05 8.95,-20 20,-20s20,8.95 20,20v2h-8v22h6c4.42,0 8,-3.58 8,-8V54C80,39.64 68.36,28 54,28z" />
     <path
-        android:fillColor="#34C759"
+        android:fillColor="#1D8CFF"
         android:pathData="M48,74h12v4H48z" />
 </vector>

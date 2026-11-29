@@ -242,6 +242,7 @@ class HeadphoneMonitorService : Service() {
             model = resolvedModel,
             batteryLevel = batteryLevel,
             ancMode = HeadphoneStateStore.state.value.ancMode,
+            lastAncStatus = HeadphoneStateStore.state.value.lastAncStatus,
             source = source,
             lastUpdatedMs = System.currentTimeMillis()
         )
@@ -250,13 +251,18 @@ class HeadphoneMonitorService : Service() {
     }
 
     private fun handleAncModeChange(mode: AncMode) {
-        HeadphoneStateStore.updateAncMode(mode)
+        HeadphoneStateStore.updateAncMode(mode, "Перемикання...")
         val current = HeadphoneStateStore.state.value
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
-            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode)
+            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode) { _, message ->
+                HeadphoneStateStore.updateAncStatus(message)
+            }
+        } else {
+            HeadphoneStateStore.updateAncStatus("Тестовий режим: ${mode.fullLabel}")
         }
+
         if (current.isConnected) {
-            dispatchIsland(current, expandIsland = false)
+            dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
             if (current.isTestMode) {
                 scheduleTestAutoDismiss()
             }

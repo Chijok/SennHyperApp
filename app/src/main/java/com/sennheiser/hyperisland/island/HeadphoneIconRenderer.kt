@@ -10,22 +10,22 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
-/**
- * Loads full studio product renders for ACCENTUM, ACCENTUM Plus, MOMENTUM 4, and MOMENTUM 5,
- * and composes:
- * - Circular product badge (plain or wrapped with a Smart Control battery progress ring)
- * - Standalone circular battery ring (clean or with percentage text inside)
- * - Right-side bold percentage badge
- * - ANC circular action icons
- */
 object HeadphoneIconRenderer {
 
-    private fun batteryColor(batteryPercent: Int): Int {
+    fun batteryColor(batteryPercent: Int, theme: BatteryColorTheme): Int {
         val clamped = batteryPercent.coerceIn(0, 100)
+        if (theme == BatteryColorTheme.SENNHEISER_BLUE) {
+            return if (batteryPercent in 0..15) {
+                Color.parseColor("#FF3B30")
+            } else {
+                Color.parseColor("#1D8CFF")
+            }
+        }
         return when {
-            batteryPercent < 0 -> Color.parseColor("#3B82F6")
+            batteryPercent < 0 -> Color.parseColor("#1D8CFF")
             clamped <= 20 -> Color.parseColor("#FF3B30")
             clamped <= 45 -> Color.parseColor("#FF9F0A")
             else -> Color.parseColor("#34C759")
@@ -36,6 +36,7 @@ object HeadphoneIconRenderer {
         context: Context,
         model: HeadphoneModel,
         batteryPercentForRing: Int? = null,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
         sizePx: Int = 144
     ): Bitmap {
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -47,14 +48,12 @@ object HeadphoneIconRenderer {
         val ringStroke = if (hasRing) sizePx * 0.085f else 0f
         val photoInset = if (hasRing) ringStroke + sizePx * 0.06f else sizePx * 0.03f
 
-        // Dark circular backdrop
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0B0D12")
             style = Paint.Style.FILL
         }
         canvas.drawCircle(cx, cy, sizePx * 0.48f, bgPaint)
 
-        // Draw real studio product PNG clipped to circle
         val raw = BitmapFactory.decodeResource(context.resources, model.imageRes)
         if (raw != null) {
             val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
@@ -69,7 +68,6 @@ object HeadphoneIconRenderer {
             raw.recycle()
         }
 
-        // Optional Smart Control battery ring around the headphone photo
         if (batteryPercentForRing != null) {
             val inset = ringStroke / 2f + sizePx * 0.02f
             val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
@@ -81,7 +79,7 @@ object HeadphoneIconRenderer {
             canvas.drawArc(oval, 0f, 360f, false, trackPaint)
 
             val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = batteryColor(batteryPercentForRing)
+                color = batteryColor(batteryPercentForRing, colorTheme)
                 style = Paint.Style.STROKE
                 strokeWidth = ringStroke
                 strokeCap = Paint.Cap.ROUND
@@ -96,6 +94,7 @@ object HeadphoneIconRenderer {
     fun createBatteryRingBitmap(
         batteryPercent: Int,
         showTextInside: Boolean,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
         sizePx: Int = 128
     ): Bitmap {
         val clamped = batteryPercent.coerceIn(0, 100)
@@ -104,7 +103,7 @@ object HeadphoneIconRenderer {
         val stroke = sizePx * (if (showTextInside) 0.11f else 0.16f)
         val inset = stroke / 2f + sizePx * 0.08f
         val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
-        val ringColor = batteryColor(batteryPercent)
+        val ringColor = batteryColor(batteryPercent, colorTheme)
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#33FFFFFF")
@@ -143,13 +142,16 @@ object HeadphoneIconRenderer {
         return bmp
     }
 
-    /** Crisp right-side percentage text bitmap for Smart Control layout. */
-    fun createPercentTextBitmap(batteryPercent: Int, sizePx: Int = 128): Bitmap {
+    fun createPercentTextBitmap(
+        batteryPercent: Int,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        sizePx: Int = 128
+    ): Bitmap {
         val clamped = batteryPercent.coerceIn(0, 100)
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = batteryColor(batteryPercent)
+            color = batteryColor(batteryPercent, colorTheme)
             textAlign = Paint.Align.CENTER
             textSize = sizePx * 0.40f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -167,7 +169,7 @@ object HeadphoneIconRenderer {
         val cy = sizePx / 2f
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isSelected) Color.parseColor("#3B82F6") else Color.parseColor("#2A2F3B")
+            color = if (isSelected) Color.parseColor("#1D8CFF") else Color.parseColor("#2A2F3B")
             style = Paint.Style.FILL
         }
         canvas.drawCircle(cx, cy, sizePx * 0.46f, bgPaint)

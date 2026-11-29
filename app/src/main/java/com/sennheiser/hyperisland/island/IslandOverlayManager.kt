@@ -92,6 +92,7 @@ class IslandOverlayManager(private val context: Context) {
 
     private fun buildIslandPillView(state: HeadphoneState): View {
         val displayMode = prefs.batteryDisplayMode
+        val colorTheme = prefs.batteryColorTheme
         val batteryLabel = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else ""
 
         val pill = LinearLayout(context).apply {
@@ -113,6 +114,7 @@ class IslandOverlayManager(private val context: Context) {
             context = context,
             model = state.model,
             batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) state.batteryLevel else null,
+            colorTheme = colorTheme,
             sizePx = 144
         )
         val headphoneIcon = ImageView(context).apply {
@@ -157,11 +159,11 @@ class IslandOverlayManager(private val context: Context) {
 
         val rightBmp = when (displayMode) {
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, 128)
+                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
             BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }
 
         val rightView = ImageView(context).apply {

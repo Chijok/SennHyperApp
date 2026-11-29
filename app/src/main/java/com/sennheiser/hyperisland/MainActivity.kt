@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +75,7 @@ import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
 import com.sennheiser.hyperisland.island.HyperIslandNotifier
 import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
@@ -96,7 +100,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF3B82F6),
+                    primary = Color(0xFF1D8CFF),
                     background = Color(0xFF0B0D12),
                     surface = Color(0xFF151922)
                 )
@@ -139,11 +143,13 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
+    var batteryColorTheme by remember { mutableStateOf(prefs.batteryColorTheme) }
     var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
 
     val previewModel = remember(selectedModelPref, state.deviceName) {
         HeadphoneModel.fromPref(selectedModelPref) ?: state.model
     }
+    val previewLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
 
     val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
     val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
@@ -177,17 +183,18 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                     color = Color.White
                 )
                 Text(
-                    text = "v1.2.0",
+                    text = "v1.3.0",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
             }
 
-            // Live Hyper Island Preview matching selected model & style
+            // Live Hyper Island Preview
             HyperIslandPreview(
                 context = context,
                 state = state.copy(model = previewModel),
-                displayMode = batteryDisplayMode
+                displayMode = batteryDisplayMode,
+                colorTheme = batteryColorTheme
             )
 
             // Test + Dismiss Row
@@ -201,7 +208,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                         .weight(1f)
                         .height(50.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D8CFF))
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -219,28 +226,63 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 }
             }
 
-            // Display Style Selector (3 options including Smart Control)
+            // Visual Island Style Picker (live mini-pills instead of text descriptions!)
             SectionCard(title = "Стиль відображення на острові") {
-                BatteryDisplayMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = batteryDisplayMode == mode,
-                        onClick = {
-                            batteryDisplayMode = mode
-                            prefs.batteryDisplayMode = mode
-                            HeadphoneMonitorService.refreshIsland(context)
-                        },
-                        label = { Text(mode.label, fontSize = 13.sp) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BatteryDisplayMode.entries.forEach { mode ->
+                        VisualStyleOptionPill(
+                            context = context,
+                            model = previewModel,
+                            batteryLevel = previewLevel,
+                            mode = mode,
+                            colorTheme = batteryColorTheme,
+                            selected = batteryDisplayMode == mode,
+                            onClick = {
+                                batteryDisplayMode = mode
+                                prefs.batteryDisplayMode = mode
+                                HeadphoneMonitorService.refreshIsland(context)
+                            }
+                        )
+                    }
                 }
             }
 
-            // Model Assets Selector with real product renders
-            SectionCard(title = "Модель та фото навушників") {
+            // Battery Color Theme Toggle (Dynamic Green/Yellow/Red vs Smart Control Blue)
+            SectionCard(title = "Колір індикатора заряду") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ColorThemeCard(
+                        title = "Динамічний",
+                        dotColors = listOf(Color(0xFF34C759), Color(0xFFFF9F0A), Color(0xFFFF3B30)),
+                        selected = batteryColorTheme == BatteryColorTheme.DYNAMIC,
+                        onClick = {
+                            batteryColorTheme = BatteryColorTheme.DYNAMIC
+                            prefs.batteryColorTheme = BatteryColorTheme.DYNAMIC
+                            HeadphoneMonitorService.refreshIsland(context)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ColorThemeCard(
+                        title = "Smart Control",
+                        dotColors = listOf(Color(0xFF1D8CFF)),
+                        selected = batteryColorTheme == BatteryColorTheme.SENNHEISER_BLUE,
+                        onClick = {
+                            batteryColorTheme = BatteryColorTheme.SENNHEISER_BLUE
+                            prefs.batteryColorTheme = BatteryColorTheme.SENNHEISER_BLUE
+                            HeadphoneMonitorService.refreshIsland(context)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Model Assets Selector with thumbnails
+            SectionCard(title = "Модель навушників") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
                         selected = selectedModelPref == "auto",
@@ -259,20 +301,23 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                                 prefs.manualModelPref = model.prefValue
                                 HeadphoneMonitorService.refreshIsland(context)
                             },
+                            leadingIcon = {
+                                Image(
+                                    painter = painterResource(id = model.imageRes),
+                                    contentDescription = model.displayName,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                )
+                            },
                             label = { Text(model.displayName) }
                         )
                     }
                 }
             }
 
-            // ANC Quick Control Card
+            // ANC Quick Control Card with real Sennheiser GAIA v3 status
             SectionCard(title = "Режим шумозаглушення (ANC)") {
-                Text(
-                    text = "Також перемикається кнопками всередині розгорнутого Hyper Island:",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 12.sp
-                )
-                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -285,6 +330,14 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+                if (state.lastAncStatus.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = state.lastAncStatus,
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp
+                    )
                 }
             }
 
@@ -328,12 +381,6 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
 
             // Paired Device Binding
             SectionCard(title = "Цільові навушники Bluetooth") {
-                Text(
-                    text = "За замовчуванням розпізнаються ACCENTUM, ACCENTUM Plus, MOMENTUM 4 та MOMENTUM 5:",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(10.dp))
                 FilterChip(
                     selected = pinnedMac.isEmpty(),
                     onClick = {
@@ -405,30 +452,175 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
 }
 
 @Composable
+private fun VisualStyleOptionPill(
+    context: Context,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    mode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val leftBmp = remember(model, batteryLevel, mode, colorTheme) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = model,
+            batteryPercentForRing = if (mode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) batteryLevel else null,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val rightBmp = remember(batteryLevel, mode, colorTheme) {
+        when (mode) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(batteryLevel, colorTheme, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+        }.asImageBitmap()
+    }
+
+    val borderColor = if (selected) Color(0xFF1D8CFF) else Color(0x22FFFFFF)
+    val bgColor = if (selected) Color(0xFF101929) else Color(0xFF0B0D12)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Miniature simulated Hyper Island pill
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF040507))
+                .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(24.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                bitmap = leftBmp,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp)
+            )
+            if (mode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "$batteryLevel%",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            // Camera punch-hole spacer in the middle of the pill
+            Spacer(Modifier.width(18.dp))
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF151922))
+            )
+            Spacer(Modifier.width(18.dp))
+            Image(
+                bitmap = rightBmp,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = mode.shortTitle,
+                color = if (selected) Color.White else Color(0xFF94A3B8),
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = Color(0xFF1D8CFF),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorThemeCard(
+    title: String,
+    dotColors: List<Color>,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (selected) Color(0xFF1D8CFF) else Color(0x22FFFFFF)
+    val bgColor = if (selected) Color(0xFF101929) else Color(0xFF0B0D12)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            dotColors.forEach { c ->
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(c)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = title,
+            color = if (selected) Color.White else Color(0xFF94A3B8),
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
 private fun HyperIslandPreview(
     context: Context,
     state: HeadphoneState,
-    displayMode: BatteryDisplayMode
+    displayMode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme
 ) {
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
 
-    val leftBmp = remember(state.model, displayLevel, displayMode) {
+    val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme) {
         HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
             context = context,
             model = state.model,
             batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
+            colorTheme = colorTheme,
             sizePx = 144
         ).asImageBitmap()
     }
 
-    val rightBmp = remember(displayLevel, displayMode) {
+    val rightBmp = remember(displayLevel, displayMode, colorTheme) {
         when (displayMode) {
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, 128)
+                HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
             BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }.asImageBitmap()
     }
 
