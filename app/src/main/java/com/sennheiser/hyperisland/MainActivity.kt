@@ -183,7 +183,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                     color = Color.White
                 )
                 Text(
-                    text = "v1.3.1",
+                    text = "v1.3.2",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
@@ -364,7 +364,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Автоприховування Hyper Island у тесті: ${autoHideSeconds.roundToInt()} сек",
+                    text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
                     color = Color(0xFFCBD5E1),
                     fontSize = 13.sp
                 )

@@ -286,8 +286,8 @@ class HyperIslandNotifier(private val context: Context) {
         val paramV2 = JSONObject().apply {
             put("protocol", 1)
             put("business", "iot")
-            put("islandFirstFloat", true)
-            put("enableFloat", expandIsland)
+            put("islandFirstFloat", false)
+            put("enableFloat", false)
             put("updatable", true)
             put("reopen", "reopen")
             put("timeout", if (state.isTestMode) 1 else 720)

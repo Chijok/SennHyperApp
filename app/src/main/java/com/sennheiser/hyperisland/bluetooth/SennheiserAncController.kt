@@ -26,8 +26,9 @@ object SennheiserAncController {
     private const val TAG = "SennheiserAncCtrl"
     private val SENNHEISER_GAIA_UUID: UUID = UUID.fromString("a2129ff3-081b-4c45-8afe-469d9c4842ec")
     private const val VENDOR_SENNHEISER = 0x0495
-    private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A03
-    private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A05
+    private const val CMD_SET_NOISE_MODE = 0x1A00           // [0x03, 0x00] = Adaptive OFF
+    private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A02   // 0x00 = full ANC, 0x64 = 100% Transparency
+    private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A04 // 0x00 = OFF, 0x01 = ON
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -75,21 +76,29 @@ object SennheiserAncController {
                         out.flush()
                     }
                     AncMode.ANC -> {
+                        // 1) Master ON -> 2) Adaptive OFF (switch to Custom) -> 3) Transparency 0% (Full ANC)
                         out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
                         out.flush()
-                        Thread.sleep(90L)
+                        Thread.sleep(100L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x00)))
+                        out.flush()
+                        Thread.sleep(100L)
                         out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(0x00)))
                         out.flush()
                     }
                     AncMode.TRANSPARENCY -> {
+                        // 1) Master ON -> 2) Adaptive OFF (switch to Custom) -> 3) Transparency 100%
                         out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
                         out.flush()
-                        Thread.sleep(90L)
+                        Thread.sleep(100L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x00)))
+                        out.flush()
+                        Thread.sleep(100L)
                         out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(0x64)))
                         out.flush()
                     }
                 }
-                Thread.sleep(80L)
+                Thread.sleep(140L)
                 socket.close()
                 Log.d(TAG, "Sent Sennheiser GAIA v3 ($mode) to $deviceAddress")
                 mainHandler.post { onResult(true, "Застосовано: ${mode.fullLabel}") }

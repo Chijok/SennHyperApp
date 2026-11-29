@@ -105,7 +105,7 @@ class HeadphoneMonitorService : Service() {
                 )
                 HeadphoneStateStore.update(testState)
                 dispatchIsland(testState, expandIsland = true)
-                scheduleTestAutoDismiss()
+                scheduleAutoDismiss()
             }
 
             ACTION_DISMISS_TEST -> {
@@ -132,15 +132,15 @@ class HeadphoneMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun scheduleTestAutoDismiss() {
+    private fun scheduleAutoDismiss() {
         cancelScheduledTestDismiss()
         val delayMs = prefs.islandAutoHideSeconds * 1000L
         val runnable = Runnable {
             val current = HeadphoneStateStore.state.value
+            hyperIslandNotifier.dismiss()
+            overlayManager.dismiss()
             if (current.isTestMode) {
                 HeadphoneStateStore.markDisconnected()
-                hyperIslandNotifier.dismiss()
-                overlayManager.dismiss()
             }
         }
         testDismissRunnable = runnable
@@ -248,6 +248,9 @@ class HeadphoneMonitorService : Service() {
         )
         HeadphoneStateStore.update(newState)
         dispatchIsland(newState, expandIsland)
+        if (expandIsland) {
+            scheduleAutoDismiss()
+        }
     }
 
     private fun handleAncModeChange(mode: AncMode) {
@@ -263,9 +266,7 @@ class HeadphoneMonitorService : Service() {
 
         if (current.isConnected) {
             dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
-            if (current.isTestMode) {
-                scheduleTestAutoDismiss()
-            }
+            scheduleAutoDismiss()
         }
     }
 
