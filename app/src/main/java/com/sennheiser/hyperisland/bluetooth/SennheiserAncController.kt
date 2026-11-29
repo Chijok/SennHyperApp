@@ -8,14 +8,6 @@ import com.sennheiser.hyperisland.model.AncMode
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/**
- * Sends Qualcomm GAIA v3 ANC mode control packets over RFCOMM to Sennheiser headphones
- * (ACCENTUM, ACCENTUM Plus, MOMENTUM 4, MOMENTUM 5) in a background thread.
- *
- * Note: Sennheiser Smart Control uses Qualcomm GAIA v3 over RFCOMM/BLE. If the official
- * Smart Control app currently holds the GAIA channel, the socket connect may be declined
- * gracefully without crashing while the Hyper Island UI still reflects the chosen mode.
- */
 object SennheiserAncController {
 
     private const val TAG = "SennheiserAncCtrl"
@@ -34,12 +26,10 @@ object SennheiserAncController {
                 socket.use { sock ->
                     sock.connect()
                     val out = sock.outputStream
-                    // GAIA v3 frame: SOF(0xFF), Version(0x03), Flags(0x00), Length, Vendor(0x000A Qualcomm),
-                    // Feature Audio Curation (0x06), Command Set State (0x02) / Set Mode (0x04)
                     val statePayload = when (mode) {
-                        AncMode.OFF -> byteArrayOf(0x00) // Disable ANC/Transparency
-                        AncMode.ANC -> byteArrayOf(0x01) // Enable ANC
-                        AncMode.TRANSPARENCY -> byteArrayOf(0x01) // Enable Audio Curation
+                        AncMode.OFF -> byteArrayOf(0x00)
+                        AncMode.ANC -> byteArrayOf(0x01)
+                        AncMode.TRANSPARENCY -> byteArrayOf(0x01)
                     }
                     out.write(buildGaiaV3Packet(featureId = 0x06, commandId = 0x02, payload = statePayload))
                     if (mode != AncMode.OFF) {
@@ -56,10 +46,9 @@ object SennheiserAncController {
     }
 
     private fun buildGaiaV3Packet(featureId: Int, commandId: Int, payload: ByteArray): ByteArray {
-        // Qualcomm GAIA v3 header: [0xFF, 0x03, 0x00, payloadLen, vendorHi, vendorLo, feature|pduType, cmdId, ...payload]
         val vendorHi: Byte = 0x00
         val vendorLo: Byte = 0x0A
-        val featureByte = ((featureId and 0x7F) shl 1).toByte() // PDU type 0 = Command
+        val featureByte = ((featureId and 0x7F) shl 1).toByte()
         val header = byteArrayOf(
             0xFF.toByte(),
             0x03,

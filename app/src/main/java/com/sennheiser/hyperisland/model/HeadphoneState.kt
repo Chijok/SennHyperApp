@@ -1,5 +1,7 @@
 package com.sennheiser.hyperisland.model
 
+import androidx.annotation.DrawableRes
+import com.sennheiser.hyperisland.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,12 +21,13 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
 }
 
 enum class BatteryDisplayMode(val prefValue: String, val label: String) {
-    LEFT_TEXT_CLEAN_RING("left_text", "Зліва (текст) + чисте кільце"),
-    INSIDE_RING_ONLY("inside_ring", "У кільці справа (без тексту зліва)");
+    RING_AROUND_ICON_RIGHT_TEXT("smart_control", "Smart Control: кільце навколо фото + % справа"),
+    LEFT_TEXT_CLEAN_RING("left_text", "Зліва % текстом + чисте кільце справа"),
+    INSIDE_RING_ONLY("inside_ring", "Фото зліва + % всередині кільця справа");
 
     companion object {
         fun fromPref(value: String?): BatteryDisplayMode {
-            return entries.firstOrNull { it.prefValue == value } ?: LEFT_TEXT_CLEAN_RING
+            return entries.firstOrNull { it.prefValue == value } ?: RING_AROUND_ICON_RIGHT_TEXT
         }
     }
 }
@@ -33,12 +36,12 @@ enum class HeadphoneModel(
     val prefValue: String,
     val displayName: String,
     val ratedHours: Float,
-    val accentHex: String
+    @DrawableRes val imageRes: Int
 ) {
-    ACCENTUM("accentum", "ACCENTUM", 50f, "#94A3B8"),
-    ACCENTUM_PLUS("accentum_plus", "ACCENTUM Plus", 50f, "#3B82F6"),
-    MOMENTUM_4("momentum_4", "MOMENTUM 4", 60f, "#D97706"),
-    MOMENTUM_5("momentum_5", "MOMENTUM 5", 65f, "#38BDF8");
+    ACCENTUM("accentum", "ACCENTUM", 50f, R.drawable.img_model_accentum),
+    ACCENTUM_PLUS("accentum_plus", "ACCENTUM Plus", 50f, R.drawable.img_model_accentum_plus),
+    MOMENTUM_4("momentum_4", "MOMENTUM 4", 60f, R.drawable.img_model_momentum4),
+    MOMENTUM_5("momentum_5", "MOMENTUM 5", 65f, R.drawable.img_model_momentum5);
 
     companion object {
         fun fromPref(value: String?): HeadphoneModel? {
@@ -65,7 +68,7 @@ data class HeadphoneState(
     val deviceName: String = "ACCENTUM Plus",
     val deviceAddress: String = "",
     val model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
-    val batteryLevel: Int = -1, // 0..100 or -1 if unavailable
+    val batteryLevel: Int = -1,
     val ancMode: AncMode = AncMode.ANC,
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L

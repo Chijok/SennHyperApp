@@ -9,6 +9,8 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.sennheiser.hyperisland.MainActivity
 import com.sennheiser.hyperisland.R
@@ -21,15 +23,19 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Posts native Xiaomi HyperOS 3 Hyper Island / HyperOS 2 Focus Notifications
- * with model-specific icons, configurable battery percentage placement (left vs inside ring),
- * and interactive ANC toggle buttons (ANC / Transparency / Off) in the expanded card.
+ * Posts native Xiaomi HyperOS 3 Hyper Island notifications using:
+ * - Expanded card: Template #12 (`chatInfo` + `actions`) so the 3 ANC toggle buttons
+ *   (ANC / Transparency / Off) render natively inside the expanded Hyper Island card.
+ * - Summary pill: Supports 3 user-selectable layouts (Smart Control ring around photo + % right,
+ *   left text + clean ring, or photo left + % inside ring).
+ * - Proper Xiaomi Super Island cancellation (`cancel: true` + NotificationManager.cancel).
  */
 class HyperIslandNotifier(private val context: Context) {
 
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val prefs = AppPreferences(context)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     init {
         ensureChannel()
@@ -51,10 +57,7 @@ class HyperIslandNotifier(private val context: Context) {
 
     fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean) {
         val displayMode = prefs.batteryDisplayMode
-        val showPercentInRing = displayMode == BatteryDisplayMode.INSIDE_RING_ONLY
-        val showPercentOnLeft = displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING
-
-        val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "Підключено"
+        val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val subtitleText = if (state.batteryLevel in 0..100) {
             "${state.ancMode.fullLabel} · ≈ ${state.estimatedHoursLeft} год"
         } else {
@@ -74,48 +77,53 @@ class HyperIslandNotifier(private val context: Context) {
             state = state,
             batteryText = batteryText,
             subtitleText = subtitleText,
-            showPercentOnLeft = showPercentOnLeft,
+            displayMode = displayMode,
             expandIsland = expandIsland
         )
 
-        // Render model-specific headphone badge, battery ring, and ANC action icons
-        val headphoneBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(state.model, 128)
-        val batteryRingBitmap = HeadphoneIconRenderer.createBatteryRingBitmap(
-            batteryPercent = state.batteryLevel,
-            showTextInside = showPercentInRing,
-            sizePx = 128
+        // Headphone photo for expanded chatInfo + left pill area (with ring in Smart Control mode)
+        val pillLeftBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = state.model,
+            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
+                state.batteryLevel
+            } else {
+                null
+            },
+            sizePx = 144
         )
+        val expandedPhotoBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = state.model,
+            batteryPercentForRing = state.batteryLevel,
+            sizePx = 144
+        )
+
+        val pillRightBitmap = when (displayMode) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, sizePx = 128)
+        }
+
         val ancOnBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.ANC, state.ancMode == AncMode.ANC)
         val ancTransBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.TRANSPARENCY, state.ancMode == AncMode.TRANSPARENCY)
         val ancOffBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.OFF, state.ancMode == AncMode.OFF)
 
         val picsBundle = Bundle().apply {
-            putParcelable(PIC_HEADPHONE, Icon.createWithBitmap(headphoneBitmap))
-            putParcelable(PIC_BATTERY_RING, Icon.createWithBitmap(batteryRingBitmap))
+            putParcelable(PIC_HEADPHONE_PILL, Icon.createWithBitmap(pillLeftBitmap))
+            putParcelable(PIC_HEADPHONE_CARD, Icon.createWithBitmap(expandedPhotoBitmap))
+            putParcelable(PIC_RIGHT_BADGE, Icon.createWithBitmap(pillRightBitmap))
             putParcelable(PIC_ANC_ON, Icon.createWithBitmap(ancOnBmp))
             putParcelable(PIC_ANC_TRANSPARENCY, Icon.createWithBitmap(ancTransBmp))
             putParcelable(PIC_ANC_OFF, Icon.createWithBitmap(ancOffBmp))
         }
 
-        // Build Notification.Actions for Xiaomi miui.focus.actions (ANC / Transparency / Off)
-        val ancOnAction = buildAncAction(
-            requestCode = 101,
-            broadcastAction = AncActionReceiver.ACTION_ANC_ON,
-            title = AncMode.ANC.shortLabel,
-            icon = Icon.createWithBitmap(ancOnBmp)
-        )
-        val ancTransAction = buildAncAction(
-            requestCode = 102,
-            broadcastAction = AncActionReceiver.ACTION_ANC_TRANSPARENCY,
-            title = AncMode.TRANSPARENCY.shortLabel,
-            icon = Icon.createWithBitmap(ancTransBmp)
-        )
-        val ancOffAction = buildAncAction(
-            requestCode = 103,
-            broadcastAction = AncActionReceiver.ACTION_ANC_OFF,
-            title = AncMode.OFF.shortLabel,
-            icon = Icon.createWithBitmap(ancOffBmp)
-        )
+        val ancOnAction = buildAncAction(101, AncActionReceiver.ACTION_ANC_ON, AncMode.ANC.shortLabel, Icon.createWithBitmap(ancOnBmp))
+        val ancTransAction = buildAncAction(102, AncActionReceiver.ACTION_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, Icon.createWithBitmap(ancTransBmp))
+        val ancOffAction = buildAncAction(103, AncActionReceiver.ACTION_ANC_OFF, AncMode.OFF.shortLabel, Icon.createWithBitmap(ancOffBmp))
 
         val focusActionsBundle = Bundle().apply {
             putParcelable(ACTION_KEY_ANC_ON, ancOnAction)
@@ -135,7 +143,6 @@ class HyperIslandNotifier(private val context: Context) {
             .setContentTitle("${state.deviceName} · $batteryText")
             .setContentText(subtitleText)
             .setContentIntent(openAppIntent)
-            // Allow swiping away in test mode; keep persistent during real connection
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -148,8 +155,36 @@ class HyperIslandNotifier(private val context: Context) {
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
+    /**
+     * Reliably dismisses Xiaomi Hyper Island by sending `cancel: true` first
+     * (official Xiaomi Super Island termination protocol), then cancelling the notification.
+     */
     fun dismiss() {
+        try {
+            val cancelJson = JSONObject().apply {
+                put("param_v2", JSONObject().apply {
+                    put("protocol", 1)
+                    put("business", "iot")
+                    put("cancel", true)
+                })
+            }.toString()
+
+            val extras = Bundle().apply {
+                putString("miui.focus.param", cancelJson)
+            }
+            val cancelNotification = Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_accentum_plus)
+                .setContentTitle("")
+                .setContentText("")
+                .setOngoing(false)
+                .addExtras(extras)
+                .build()
+
+            notificationManager.notify(NOTIFICATION_ID, cancelNotification)
+        } catch (_: Throwable) {
+        }
         notificationManager.cancel(NOTIFICATION_ID)
+        mainHandler.postDelayed({ notificationManager.cancel(NOTIFICATION_ID) }, 180L)
     }
 
     private fun buildAncAction(
@@ -174,29 +209,28 @@ class HyperIslandNotifier(private val context: Context) {
         state: HeadphoneState,
         batteryText: String,
         subtitleText: String,
-        showPercentOnLeft: Boolean,
+        displayMode: BatteryDisplayMode,
         expandIsland: Boolean
     ): String {
-        val picHeadphoneInfo = JSONObject().apply {
+        val picLeftInfo = JSONObject().apply {
             put("type", 1)
-            put("pic", PIC_HEADPHONE)
+            put("pic", PIC_HEADPHONE_PILL)
         }
 
-        val picRingInfo = JSONObject().apply {
+        val picRightInfo = JSONObject().apply {
             put("type", 1)
-            put("pic", PIC_BATTERY_RING)
+            put("pic", PIC_RIGHT_BADGE)
         }
 
         val imageTextInfoLeft = JSONObject().apply {
             put("type", 1)
-            put("picInfo", picHeadphoneInfo)
-            if (showPercentOnLeft) {
+            put("picInfo", picLeftInfo)
+            if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
                 put("textInfo", JSONObject().apply {
                     put("title", batteryText)
                     put("showHighlightColor", state.batteryLevel in 0..20)
                 })
             } else {
-                // Keep left side clean (headphone icon only) when % is shown inside the ring
                 put("textInfo", JSONObject().apply {
                     put("title", "")
                 })
@@ -205,11 +239,11 @@ class HyperIslandNotifier(private val context: Context) {
 
         val bigIslandArea = JSONObject().apply {
             put("imageTextInfoLeft", imageTextInfoLeft)
-            put("picInfo", picRingInfo)
+            put("picInfo", picRightInfo)
         }
 
         val smallIslandArea = JSONObject().apply {
-            put("picInfo", picRingInfo)
+            put("picInfo", picLeftInfo)
         }
 
         val paramIsland = JSONObject().apply {
@@ -218,14 +252,13 @@ class HyperIslandNotifier(private val context: Context) {
             put("smallIslandArea", smallIslandArea)
         }
 
-        val baseInfo = JSONObject().apply {
-            put("type", 2)
-            put("title", "${state.deviceName} — $batteryText")
+        // Template #12: chatInfo + actions (officially supports up to 3 circular action buttons!)
+        val chatInfo = JSONObject().apply {
+            put("picProfile", PIC_HEADPHONE_CARD)
+            put("title", "${state.deviceName} · $batteryText")
             put("content", subtitleText)
-            put("colorTitle", state.batteryHexColor)
         }
 
-        // Expanded card interactive ANC buttons (Template 3.10: actions, up to 3 circular buttons)
         val actionsArray = JSONArray().apply {
             put(buildFocusActionItem(ACTION_KEY_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC))
             put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY))
@@ -242,18 +275,12 @@ class HyperIslandNotifier(private val context: Context) {
             put("timeout", if (state.isTestMode) 1 else 720)
             put("filterWhenNoPermission", false)
             put("ticker", "${state.deviceName} $batteryText")
-            put("tickerPic", PIC_HEADPHONE)
+            put("tickerPic", PIC_HEADPHONE_PILL)
             put("aodTitle", "${state.deviceName} · $batteryText")
-            put("aodPic", PIC_HEADPHONE)
+            put("aodPic", PIC_HEADPHONE_PILL)
             put("param_island", paramIsland)
-            put("baseInfo", baseInfo)
+            put("chatInfo", chatInfo)
             put("actions", actionsArray)
-            if (state.batteryLevel in 0..100) {
-                put("progressInfo", JSONObject().apply {
-                    put("progress", state.batteryLevel)
-                    put("colorProgress", state.batteryHexColor)
-                })
-            }
         }
 
         return JSONObject().apply {
@@ -280,8 +307,9 @@ class HyperIslandNotifier(private val context: Context) {
     companion object {
         const val CHANNEL_ID = "sennheiser_hyper_island_channel"
         const val NOTIFICATION_ID = 4201
-        private const val PIC_HEADPHONE = "miui.focus.pic_headphone"
-        private const val PIC_BATTERY_RING = "miui.focus.pic_battery_ring"
+        private const val PIC_HEADPHONE_PILL = "miui.focus.pic_headphone_pill"
+        private const val PIC_HEADPHONE_CARD = "miui.focus.pic_headphone_card"
+        private const val PIC_RIGHT_BADGE = "miui.focus.pic_right_badge"
         private const val PIC_ANC_ON = "miui.focus.pic_anc_on"
         private const val PIC_ANC_TRANSPARENCY = "miui.focus.pic_anc_transparency"
         private const val PIC_ANC_OFF = "miui.focus.pic_anc_off"

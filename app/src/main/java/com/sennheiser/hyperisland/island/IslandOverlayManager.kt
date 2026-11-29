@@ -23,10 +23,6 @@ import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.prefs.AppPreferences
 
-/**
- * AirPods / Xiaomi Buds-style animated punch-hole pill overlay using WindowManager.
- * Optional fallback if native Xiaomi Hyper Island is restricted on a device.
- */
 class IslandOverlayManager(private val context: Context) {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -61,7 +57,7 @@ class IslandOverlayManager(private val context: Context) {
                 rootView = container
                 animateIn(container)
 
-                val durationMs = prefs.overlayDurationSeconds * 1000L
+                val durationMs = prefs.islandAutoHideSeconds * 1000L
                 val runnable = Runnable { dismiss() }
                 dismissRunnable = runnable
                 mainHandler.postDelayed(runnable, durationMs)
@@ -95,7 +91,7 @@ class IslandOverlayManager(private val context: Context) {
     }
 
     private fun buildIslandPillView(state: HeadphoneState): View {
-        val showPercentInRing = prefs.batteryDisplayMode == BatteryDisplayMode.INSIDE_RING_ONLY
+        val displayMode = prefs.batteryDisplayMode
         val batteryLabel = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else ""
 
         val pill = LinearLayout(context).apply {
@@ -113,9 +109,15 @@ class IslandOverlayManager(private val context: Context) {
             setOnClickListener { dismiss() }
         }
 
+        val leftBmp = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = state.model,
+            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) state.batteryLevel else null,
+            sizePx = 144
+        )
         val headphoneIcon = ImageView(context).apply {
-            setImageBitmap(HeadphoneIconRenderer.createHeadphoneBadgeBitmap(state.model, 128))
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            setImageBitmap(leftBmp)
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
                 marginEnd = dp(12)
             }
         }
@@ -127,7 +129,7 @@ class IslandOverlayManager(private val context: Context) {
         }
 
         val titleView = TextView(context).apply {
-            text = if (!showPercentInRing && batteryLabel.isNotEmpty()) {
+            text = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && batteryLabel.isNotEmpty()) {
                 "${state.deviceName} · $batteryLabel"
             } else {
                 state.deviceName
@@ -153,19 +155,22 @@ class IslandOverlayManager(private val context: Context) {
         textColumn.addView(subtitleView)
         pill.addView(textColumn)
 
-        val batteryRing = ImageView(context).apply {
-            setImageBitmap(
-                HeadphoneIconRenderer.createBatteryRingBitmap(
-                    batteryPercent = state.batteryLevel,
-                    showTextInside = showPercentInRing,
-                    sizePx = 128
-                )
-            )
+        val rightBmp = when (displayMode) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, sizePx = 128)
+        }
+
+        val rightView = ImageView(context).apply {
+            setImageBitmap(rightBmp)
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
                 marginStart = dp(12)
             }
         }
-        pill.addView(batteryRing)
+        pill.addView(rightView)
 
         return pill
     }

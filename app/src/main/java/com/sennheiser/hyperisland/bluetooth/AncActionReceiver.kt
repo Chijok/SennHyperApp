@@ -5,9 +5,6 @@ import android.content.Context
 import android.content.Intent
 import com.sennheiser.hyperisland.model.AncMode
 
-/**
- * Receives clicks from the ANC toggle buttons inside the expanded Xiaomi Hyper Island card.
- */
 class AncActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {

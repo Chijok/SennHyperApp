@@ -26,15 +26,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
         set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
 
-    var overlayDurationSeconds: Int
-        get() = prefs.getInt(KEY_OVERLAY_DURATION, 6)
-        set(value) = prefs.edit().putInt(KEY_OVERLAY_DURATION, value.coerceIn(3, 20)).apply()
+    var islandAutoHideSeconds: Int
+        get() = prefs.getInt(KEY_ISLAND_DURATION, 6)
+        set(value) = prefs.edit().putInt(KEY_ISLAND_DURATION, value.coerceIn(3, 20)).apply()
 
     var batteryDisplayMode: BatteryDisplayMode
         get() = BatteryDisplayMode.fromPref(prefs.getString(KEY_BATTERY_DISPLAY_MODE, null))
         set(value) = prefs.edit().putString(KEY_BATTERY_DISPLAY_MODE, value.prefValue).apply()
 
-    /** "auto" or HeadphoneModel.prefValue */
     var manualModelPref: String
         get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_MANUAL_MODEL, value).apply()
@@ -64,7 +63,7 @@ class AppPreferences(context: Context) {
         private const val KEY_NAME_FILTER = "target_name_filter"
         private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
-        private const val KEY_OVERLAY_DURATION = "overlay_duration_seconds"
+        private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"

@@ -79,7 +79,11 @@ class HeadphoneMonitorService : Service() {
             ACTION_REFRESH_ISLAND -> {
                 val current = HeadphoneStateStore.state.value
                 if (current.isConnected) {
-                    val updated = current.copy(model = prefs.resolveModel(current.deviceName))
+                    val resolved = prefs.resolveModel(current.deviceName)
+                    val updated = current.copy(
+                        model = resolved,
+                        deviceName = if (current.isTestMode) resolved.displayName else current.deviceName
+                    )
                     HeadphoneStateStore.update(updated)
                     dispatchIsland(updated, expandIsland = false)
                 }
@@ -106,12 +110,9 @@ class HeadphoneMonitorService : Service() {
 
             ACTION_DISMISS_TEST -> {
                 cancelScheduledTestDismiss()
-                val current = HeadphoneStateStore.state.value
-                if (current.isTestMode) {
-                    HeadphoneStateStore.markDisconnected()
-                    hyperIslandNotifier.dismiss()
-                    overlayManager.dismiss()
-                }
+                HeadphoneStateStore.markDisconnected()
+                hyperIslandNotifier.dismiss()
+                overlayManager.dismiss()
             }
         }
         return START_STICKY
@@ -133,7 +134,7 @@ class HeadphoneMonitorService : Service() {
 
     private fun scheduleTestAutoDismiss() {
         cancelScheduledTestDismiss()
-        val delayMs = prefs.overlayDurationSeconds * 1000L
+        val delayMs = prefs.islandAutoHideSeconds * 1000L
         val runnable = Runnable {
             val current = HeadphoneStateStore.state.value
             if (current.isTestMode) {
@@ -257,7 +258,6 @@ class HeadphoneMonitorService : Service() {
         if (current.isConnected) {
             dispatchIsland(current, expandIsland = false)
             if (current.isTestMode) {
-                // Reset auto-dismiss timer when user interacts with ANC buttons in test mode
                 scheduleTestAutoDismiss()
             }
         }

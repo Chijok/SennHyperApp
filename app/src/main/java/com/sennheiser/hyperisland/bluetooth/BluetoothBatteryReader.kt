@@ -14,11 +14,6 @@ import android.util.Log
 import com.sennheiser.hyperisland.model.BatterySource
 import java.util.UUID
 
-/**
- * Reads Bluetooth headphone battery level using:
- * 1. Standard Android BluetoothDevice.getBatteryLevel() (HFP / Hands-Free Profile)
- * 2. Fallback to BLE GATT Battery Service (0x180F / 0x2A19) if HFP returns -1.
- */
 object BluetoothBatteryReader {
 
     private const val TAG = "BtBatteryReader"

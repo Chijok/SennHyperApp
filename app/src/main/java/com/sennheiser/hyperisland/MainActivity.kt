@@ -136,7 +136,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
 
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
-    var overlayDuration by remember { mutableFloatStateOf(prefs.overlayDurationSeconds.toFloat()) }
+    var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
     var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
@@ -165,20 +165,32 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Sennheiser Hyper Island",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Sennheiser Island",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = "v1.2.0",
+                    fontSize = 12.sp,
+                    color = Color(0xFF64748B)
+                )
+            }
 
-            // Live Hyper Island Preview matching current model & battery placement
+            // Live Hyper Island Preview matching selected model & style
             HyperIslandPreview(
+                context = context,
                 state = state.copy(model = previewModel),
                 displayMode = batteryDisplayMode
             )
 
-            // Test + Dismiss Test Row
+            // Test + Dismiss Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -193,47 +205,22 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Тест (${overlayDuration.roundToInt()}с)", fontWeight = FontWeight.SemiBold)
+                    Text("Тест (${autoHideSeconds.roundToInt()}с)", fontWeight = FontWeight.SemiBold)
                 }
 
-                if (state.isTestMode) {
-                    OutlinedButton(
-                        onClick = { HeadphoneMonitorService.dismissTestIsland(context) },
-                        modifier = Modifier.height(50.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Приховати")
-                    }
-                }
-            }
-
-            // ANC Quick Control Card
-            SectionCard(title = "Режим шумозаглушення (ANC)") {
-                Text(
-                    text = "Ці ж перемикачі доступні прямо всередині розгорнутого Hyper Island:",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 12.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                OutlinedButton(
+                    onClick = { HeadphoneMonitorService.dismissTestIsland(context) },
+                    modifier = Modifier.height(50.dp),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    AncMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = state.ancMode == mode,
-                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                            label = { Text(mode.shortLabel) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    Icon(Icons.Rounded.Close, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Приховати")
                 }
             }
 
-            // Battery percentage placement selector
-            SectionCard(title = "Відображення відсотка заряду") {
+            // Display Style Selector (3 options including Smart Control)
+            SectionCard(title = "Стиль відображення на острові") {
                 BatteryDisplayMode.entries.forEach { mode ->
                     FilterChip(
                         selected = batteryDisplayMode == mode,
@@ -242,15 +229,15 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                             prefs.batteryDisplayMode = mode
                             HeadphoneMonitorService.refreshIsland(context)
                         },
-                        label = { Text(mode.label) },
+                        label = { Text(mode.label, fontSize = 13.sp) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(6.dp))
                 }
             }
 
-            // Sennheiser Model Assets selector
-            SectionCard(title = "Модель та іконка навушників") {
+            // Model Assets Selector with real product renders
+            SectionCard(title = "Модель та фото навушників") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -278,8 +265,31 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 }
             }
 
-            // Display Modes & Duration
-            SectionCard(title = "Режими відображення") {
+            // ANC Quick Control Card
+            SectionCard(title = "Режим шумозаглушення (ANC)") {
+                Text(
+                    text = "Також перемикається кнопками всередині розгорнутого Hyper Island:",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AncMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = state.ancMode == mode,
+                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                            label = { Text(mode.shortLabel) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Display Modes & Auto-Hide Timer
+            SectionCard(title = "Режими та таймер") {
                 ToggleRow(
                     title = "Нативний Xiaomi Hyper Island",
                     subtitle = "Системні сповіщення miui.focus.param (HyperOS 2/3)",
@@ -301,15 +311,15 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Автоприховування тесту / overlay: ${overlayDuration.roundToInt()} сек",
+                    text = "Автоприховування Hyper Island у тесті: ${autoHideSeconds.roundToInt()} сек",
                     color = Color(0xFFCBD5E1),
                     fontSize = 13.sp
                 )
                 Slider(
-                    value = overlayDuration,
+                    value = autoHideSeconds,
                     onValueChange = {
-                        overlayDuration = it
-                        prefs.overlayDurationSeconds = it.roundToInt()
+                        autoHideSeconds = it
+                        prefs.islandAutoHideSeconds = it.roundToInt()
                     },
                     valueRange = 3f..20f,
                     steps = 16
@@ -396,17 +406,30 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
 
 @Composable
 private fun HyperIslandPreview(
+    context: Context,
     state: HeadphoneState,
     displayMode: BatteryDisplayMode
 ) {
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
-    val showInRing = displayMode == BatteryDisplayMode.INSIDE_RING_ONLY
 
-    val headphoneBmp = remember(state.model) {
-        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(state.model, 128).asImageBitmap()
+    val leftBmp = remember(state.model, displayLevel, displayMode) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = state.model,
+            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
+            sizePx = 144
+        ).asImageBitmap()
     }
-    val ringBmp = remember(displayLevel, showInRing) {
-        HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showInRing, 128).asImageBitmap()
+
+    val rightBmp = remember(displayLevel, displayMode) {
+        when (displayMode) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, sizePx = 128)
+        }.asImageBitmap()
     }
 
     Box(
@@ -422,14 +445,18 @@ private fun HyperIslandPreview(
             modifier = Modifier.fillMaxWidth()
         ) {
             Image(
-                bitmap = headphoneBmp,
+                bitmap = leftBmp,
                 contentDescription = state.model.displayName,
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(46.dp)
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (!showInRing) "$displayLevel% · ${state.model.displayName}" else state.model.displayName,
+                    text = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+                        "$displayLevel% · ${state.model.displayName}"
+                    } else {
+                        state.model.displayName
+                    },
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -441,9 +468,9 @@ private fun HyperIslandPreview(
                 )
             }
             Image(
-                bitmap = ringBmp,
+                bitmap = rightBmp,
                 contentDescription = "Заряд $displayLevel%",
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(44.dp)
             )
         }
     }
