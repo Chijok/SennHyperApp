@@ -38,8 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
@@ -78,6 +76,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -88,11 +87,9 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
-import com.sennheiser.hyperisland.model.ChangelogRepository
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
-import com.sennheiser.hyperisland.model.ReleaseKind
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import kotlin.math.roundToInt
 
@@ -265,7 +262,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = "v1.7.0",
+                    text = "v1.7.1",
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -303,7 +300,13 @@ private fun SennHyperAppRoot(
                         batteryColorTheme = it
                         prefs.batteryColorTheme = it
                         HeadphoneMonitorService.refreshIsland(context)
-                    },
+                    }
+                )
+
+                AppTab.SETTINGS -> SettingsTabContent(
+                    context = context,
+                    appUiTheme = appUiTheme,
+                    onAppUiThemeChange = onAppUiThemeChange,
                     selectedModelPref = selectedModelPref,
                     onModelPrefChange = {
                         selectedModelPref = it
@@ -324,13 +327,7 @@ private fun SennHyperAppRoot(
                     onAutoHideChange = {
                         autoHideSeconds = it
                         prefs.islandAutoHideSeconds = it.roundToInt()
-                    }
-                )
-
-                AppTab.SETTINGS -> SettingsTabContent(
-                    context = context,
-                    appUiTheme = appUiTheme,
-                    onAppUiThemeChange = onAppUiThemeChange,
+                    },
                     pinnedMac = pinnedMac,
                     onPinnedMacChange = {
                         pinnedMac = it
@@ -422,7 +419,6 @@ private fun StatsTabContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearanceTabContent(
     context: Context,
@@ -435,15 +431,7 @@ private fun AppearanceTabContent(
     customExpandedEnabled: Boolean,
     onCustomExpandedChange: (Boolean) -> Unit,
     colorTheme: BatteryColorTheme,
-    onColorThemeChange: (BatteryColorTheme) -> Unit,
-    selectedModelPref: String,
-    onModelPrefChange: (String) -> Unit,
-    nativeIslandEnabled: Boolean,
-    onNativeIslandChange: (Boolean) -> Unit,
-    overlayEnabled: Boolean,
-    onOverlayChange: (Boolean) -> Unit,
-    autoHideSeconds: Float,
-    onAutoHideChange: (Float) -> Unit
+    onColorThemeChange: (BatteryColorTheme) -> Unit
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
 
@@ -509,7 +497,8 @@ private fun AppearanceTabContent(
                 modifier = Modifier.weight(1f)
             )
             ColorThemeCard(
-                title = "Smart Control",
+                title = "Smart
+Control",
                 dotColors = listOf(Color(0xFF009CDE)),
                 selected = colorTheme == BatteryColorTheme.SENNHEISER_BLUE,
                 accentColor = accentColor,
@@ -526,70 +515,22 @@ private fun AppearanceTabContent(
             )
         }
     }
-
-    SectionCard(title = "Модель навушників") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = selectedModelPref == "auto",
-                onClick = { onModelPrefChange("auto") },
-                label = { Text("Авто") }
-            )
-            HeadphoneModel.entries.forEach { model ->
-                FilterChip(
-                    selected = selectedModelPref == model.prefValue,
-                    onClick = { onModelPrefChange(model.prefValue) },
-                    leadingIcon = {
-                        Image(
-                            painter = painterResource(id = model.imageRes),
-                            contentDescription = model.displayName,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                        )
-                    },
-                    label = { Text(model.displayName) }
-                )
-            }
-        }
-    }
-
-    SectionCard(title = "Режими та таймер") {
-        ToggleRow(
-            title = "Нативний Xiaomi Hyper Island",
-            subtitle = "Системні сповіщення HyperOS 2/3",
-            checked = nativeIslandEnabled,
-            onCheckedChange = onNativeIslandChange
-        )
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Overlay-острівець (резерв)",
-            subtitle = "Додаткова капсула поверх камери",
-            checked = overlayEnabled,
-            onCheckedChange = onOverlayChange
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp
-        )
-        Slider(
-            value = autoHideSeconds,
-            onValueChange = onAutoHideChange,
-            valueRange = 3f..20f,
-            steps = 16
-        )
-    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsTabContent(
     context: Context,
     appUiTheme: AppUiTheme,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
+    selectedModelPref: String,
+    onModelPrefChange: (String) -> Unit,
+    nativeIslandEnabled: Boolean,
+    onNativeIslandChange: (Boolean) -> Unit,
+    overlayEnabled: Boolean,
+    onOverlayChange: (Boolean) -> Unit,
+    autoHideSeconds: Float,
+    onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
     onPinnedMacChange: (String) -> Unit,
     onRequestPermissions: () -> Unit
@@ -606,9 +547,8 @@ private fun SettingsTabContent(
         .isIgnoringBatteryOptimizations(context.packageName)
 
     val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
-    var showChangelog by remember { mutableStateOf(false) }
 
-    // 1. App UI Theme Selector (HyperOS / Smart Control / Material You)
+    // 1. App UI Theme Selector
     SectionCard(title = "Тема додатку") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppUiTheme.entries.forEach { theme ->
@@ -651,7 +591,66 @@ private fun SettingsTabContent(
         }
     }
 
-    // 2. Permissions & HyperOS Diagnostics
+    // 2. Model Selection (moved from Appearance)
+    SectionCard(title = "Модель навушників") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = selectedModelPref == "auto",
+                onClick = { onModelPrefChange("auto") },
+                label = { Text("Авто") }
+            )
+            HeadphoneModel.entries.forEach { model ->
+                FilterChip(
+                    selected = selectedModelPref == model.prefValue,
+                    onClick = { onModelPrefChange(model.prefValue) },
+                    leadingIcon = {
+                        Image(
+                            painter = painterResource(id = model.imageRes),
+                            contentDescription = model.displayName,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                        )
+                    },
+                    label = { Text(model.displayName) }
+                )
+            }
+        }
+    }
+
+    // 3. Modes & Timer (moved from Appearance)
+    SectionCard(title = "Режими та таймер") {
+        ToggleRow(
+            title = "Нативний Xiaomi Hyper Island",
+            subtitle = "Системні сповіщення HyperOS 2/3",
+            checked = nativeIslandEnabled,
+            onCheckedChange = onNativeIslandChange
+        )
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            title = "Overlay-острівець (резерв)",
+            subtitle = "Додаткова капсула поверх камери",
+            checked = overlayEnabled,
+            onCheckedChange = onOverlayChange
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp
+        )
+        Slider(
+            value = autoHideSeconds,
+            onValueChange = onAutoHideChange,
+            valueRange = 3f..20f,
+            steps = 16
+        )
+    }
+
+    // 4. Permissions & HyperOS Diagnostics
     SectionCard(title = "Дозволи та діагностика HyperOS") {
         DiagnosticRow("Версія HyperOS", hyperOsVersion, ok = hyperOsVersion != "Не визначено")
         DiagnosticRow("Дозвіл Bluetooth", if (hasBtPerm) "Надано" else "Потрібен", ok = hasBtPerm)
@@ -697,7 +696,7 @@ private fun SettingsTabContent(
         }
     }
 
-    // 3. Bluetooth & Target Device
+    // 5. Bluetooth & Target Device
     SectionCard(title = "Bluetooth і пристрій") {
         Text(
             text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання Sennheiser:",
@@ -720,7 +719,7 @@ private fun SettingsTabContent(
         }
     }
 
-    // 4. About, GitHub Repository & Changelog
+    // 6. About & GitHub Repository (no in-app changelog)
     SectionCard(title = "Про додаток") {
         Row(
             modifier = Modifier
@@ -739,72 +738,6 @@ private fun SettingsTabContent(
                 Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp)
             }
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { showChangelog = !showChangelog }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Історія оновлень (фічі / фікси)", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Версія v1.7.0", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-            Icon(
-                imageVector = if (showChangelog) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (showChangelog) {
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChangelogRepository.entries.forEach { entry ->
-                    val badgeBg = when (entry.kind) {
-                        ReleaseKind.FEATURE -> accentColor.copy(alpha = 0.22f)
-                        ReleaseKind.FIX -> Color(0x3334C759)
-                        ReleaseKind.RELEASE -> Color(0x338B5CF6)
-                    }
-                    val badgeText = when (entry.kind) {
-                        ReleaseKind.FEATURE -> accentColor
-                        ReleaseKind.FIX -> Color(0xFF34C759)
-                        ReleaseKind.RELEASE -> Color(0xFFA78BFA)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(entry.version, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = entry.kind.badge,
-                                color = badgeText,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(badgeBg)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                        entry.items.forEach { bullet ->
-                            Text("• $bullet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -1067,12 +1000,14 @@ private fun ColorThemeCard(
 
     Column(
         modifier = modifier
+            .height(78.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             dotColors.forEach { c ->
@@ -1084,13 +1019,15 @@ private fun ColorThemeCard(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = title,
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            textAlign = TextAlign.Center,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1
+            maxLines = 2
         )
     }
 }

@@ -269,65 +269,110 @@ object HeadphoneIconRenderer {
         return bmp
     }
 
+    /**
+     * Renders the 3 Xiaomi HyperOS-style Noise Control circular icons (person silhouette + halo):
+     * - Selected: outer colored ring + gap + inner filled accent circle
+     * - ANC: solid white arc around head
+     * - Transparency: 11 white dots in an arc around head
+     * - Off: muted semi-transparent arc around head
+     */
     fun createAncButtonBitmap(
         mode: AncMode,
         isSelected: Boolean,
         activeAccentColor: Int = Color.parseColor("#009CDE"),
-        sizePx: Int = 96
+        sizePx: Int = 128
     ): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val cx = sizePx / 2f
-        val cy = sizePx / 2f
+        val s = sizePx.toFloat()
+        val cx = s / 2f
+        val cy = s / 2f
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isSelected) activeAccentColor else Color.parseColor("#2A2F3B")
+        if (isSelected) {
+            // Outer accent ring (matching active blue ring style)
+            val outerStroke = s * 0.062f
+            val outerRadius = s * 0.45f
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = activeAccentColor
+                style = Paint.Style.STROKE
+                strokeWidth = outerStroke
+            }
+            canvas.drawCircle(cx, cy, outerRadius, ringPaint)
+
+            // Inner filled accent circle with clean dark separation gap
+            val innerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = activeAccentColor
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, s * 0.365f, innerFill)
+        } else {
+            // Unselected dark gray circle
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#4A4D55")
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, s * 0.435f, bgPaint)
+        }
+
+        val fgColor = if (isSelected && isColorBright(activeAccentColor)) {
+            Color.parseColor("#0B0D12")
+        } else {
+            Color.WHITE
+        }
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fgColor
             style = Paint.Style.FILL
         }
-        canvas.drawCircle(cx, cy, sizePx * 0.46f, bgPaint)
 
-        val fgColor = if (isSelected) {
-            if (isColorBright(activeAccentColor)) Color.parseColor("#0B0D12") else Color.WHITE
-        } else {
-            Color.parseColor("#CBD5E1")
-        }
+        // Person head circle (slightly above center)
+        val headCy = cy - s * 0.045f
+        val headRadius = s * 0.095f
+        canvas.drawCircle(cx, headCy, headRadius, fillPaint)
 
-        val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = fgColor
-            style = Paint.Style.STROKE
-            strokeWidth = sizePx * 0.065f
-            strokeCap = Paint.Cap.ROUND
-        }
+        // Person rounded shoulders capsule
+        val shoulderTop = cy + s * 0.105f
+        val shoulderBottom = cy + s * 0.235f
+        val shoulderHalfW = s * 0.165f
+        val shoulderRect = RectF(cx - shoulderHalfW, shoulderTop, cx + shoulderHalfW, shoulderBottom)
+        val shoulderCorner = (shoulderBottom - shoulderTop) / 2f
+        canvas.drawRoundRect(shoulderRect, shoulderCorner, shoulderCorner, fillPaint)
+
+        // Halo around the head (224-degree arch from 158 deg clockwise over top to 22 deg)
+        val haloRadius = s * 0.162f
+        val haloRect = RectF(cx - haloRadius, headCy - haloRadius, cx + haloRadius, headCy + haloRadius)
 
         when (mode) {
             AncMode.ANC -> {
-                canvas.drawCircle(cx, cy, sizePx * 0.16f, fgPaint)
-                canvas.drawArc(
-                    RectF(cx - sizePx * 0.30f, cy - sizePx * 0.30f, cx + sizePx * 0.30f, cy + sizePx * 0.30f),
-                    -45f, 90f, false, fgPaint
-                )
-                canvas.drawArc(
-                    RectF(cx - sizePx * 0.30f, cy - sizePx * 0.30f, cx + sizePx * 0.30f, cy + sizePx * 0.30f),
-                    135f, 90f, false, fgPaint
-                )
+                val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fgColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = s * 0.036f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                canvas.drawArc(haloRect, 158f, 224f, false, arcPaint)
             }
             AncMode.TRANSPARENCY -> {
-                val fillDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = fgColor
-                    style = Paint.Style.FILL
+                val dotCount = 11
+                val dotRadius = s * 0.019f
+                val startDeg = 158.0
+                val sweepDeg = 224.0
+                for (i in 0 until dotCount) {
+                    val angleRad = Math.toRadians(startDeg + sweepDeg * i / (dotCount - 1))
+                    val dx = cx + (haloRadius * Math.cos(angleRad)).toFloat()
+                    val dy = headCy + (haloRadius * Math.sin(angleRad)).toFloat()
+                    canvas.drawCircle(dx, dy, dotRadius, fillPaint)
                 }
-                canvas.drawCircle(cx, cy, sizePx * 0.09f, fillDot)
-                canvas.drawCircle(cx, cy, sizePx * 0.22f, fgPaint)
-                fgPaint.alpha = 150
-                canvas.drawCircle(cx, cy, sizePx * 0.34f, fgPaint)
             }
             AncMode.OFF -> {
-                canvas.drawCircle(cx, cy, sizePx * 0.24f, fgPaint)
-                canvas.drawLine(
-                    cx - sizePx * 0.20f, cy + sizePx * 0.20f,
-                    cx + sizePx * 0.20f, cy - sizePx * 0.20f,
-                    fgPaint
-                )
+                val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fgColor
+                    alpha = 115
+                    style = Paint.Style.STROKE
+                    strokeWidth = s * 0.036f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                canvas.drawArc(haloRect, 158f, 224f, false, mutedPaint)
             }
         }
 
