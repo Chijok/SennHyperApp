@@ -142,6 +142,8 @@ class HyperIslandNotifier(private val context: Context) {
             putBoolean("android.requestPromotedOngoing", true)
 
             // Attach the custom redesigned expanded card (miui.focus.rv / rvNight)
+            // IMPORTANT: HyperOS 3 requires `miui.focus.param.custom` alongside `miui.focus.rv`
+            // so the collapsed summary pill (`param_island`) renders instead of smallIcon fallback.
             if (prefs.enableCustomExpandedCard) {
                 val customRv = buildExpandedRemoteViews(
                     state = state,
@@ -154,6 +156,7 @@ class HyperIslandNotifier(private val context: Context) {
                     ancTransPending = ancTransPending,
                     ancOffPending = ancOffPending
                 )
+                putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, displayMode))
                 putParcelable("miui.focus.rv", customRv)
                 putParcelable("miui.focus.rvNight", customRv)
             }
@@ -370,6 +373,67 @@ class HyperIslandNotifier(private val context: Context) {
             put("actions", actionsArray)
         }
 
+        return JSONObject().apply {
+            put("param_v2", paramV2)
+        }.toString()
+    }
+
+    /**
+     * Builds the `miui.focus.param.custom` JSON payload used by HyperOS 3 when `miui.focus.rv`
+     * is present, keeping `param_island` + `ticker` + `aodTitle` without conflicting template nodes.
+     */
+    private fun buildCustomIslandJson(
+        state: HeadphoneState,
+        batteryText: String,
+        displayMode: BatteryDisplayMode
+    ): String {
+        val picLeftInfo = JSONObject().apply {
+            put("type", 1)
+            put("pic", PIC_HEADPHONE_PILL)
+        }
+        val picRightInfo = JSONObject().apply {
+            put("type", 1)
+            put("pic", PIC_RIGHT_BADGE)
+        }
+        val imageTextInfoLeft = JSONObject().apply {
+            put("type", 1)
+            put("picInfo", picLeftInfo)
+            if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+                put("textInfo", JSONObject().apply {
+                    put("title", batteryText)
+                    put("showHighlightColor", state.batteryLevel in 0..20)
+                })
+            } else {
+                put("textInfo", JSONObject().apply {
+                    put("title", "")
+                })
+            }
+        }
+        val paramIsland = JSONObject().apply {
+            put("islandProperty", 1)
+            put("bigIslandArea", JSONObject().apply {
+                put("imageTextInfoLeft", imageTextInfoLeft)
+                put("picInfo", picRightInfo)
+            })
+            put("smallIslandArea", JSONObject().apply {
+                put("picInfo", picLeftInfo)
+            })
+        }
+        val paramV2 = JSONObject().apply {
+            put("protocol", 1)
+            put("business", "iot")
+            put("islandFirstFloat", false)
+            put("enableFloat", false)
+            put("updatable", true)
+            put("reopen", "reopen")
+            put("timeout", if (state.isTestMode) 1 else 720)
+            put("filterWhenNoPermission", false)
+            put("ticker", "${state.deviceName} $batteryText")
+            put("tickerPic", PIC_HEADPHONE_PILL)
+            put("aodTitle", "${state.deviceName} · $batteryText")
+            put("aodPic", PIC_HEADPHONE_PILL)
+            put("param_island", paramIsland)
+        }
         return JSONObject().apply {
             put("param_v2", paramV2)
         }.toString()

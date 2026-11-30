@@ -184,7 +184,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                     color = Color.White
                 )
                 Text(
-                    text = "v1.4.1",
+                    text = "v1.4.2",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
