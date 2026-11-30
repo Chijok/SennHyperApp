@@ -11,16 +11,6 @@ import com.sennheiser.hyperisland.model.AncMode
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/**
- * Controls ANC / Transparency / Off on Sennheiser ACCENTUM, ACCENTUM Plus, MOMENTUM 4/5
- * using the confirmed Sennheiser/Qualcomm GAIA v3 Bluetooth Classic RFCOMM protocol:
- * - SDP Service UUID: a2129ff3-081b-4c45-8afe-469d9c4842ec
- * - Vendor ID: 0x0495 (Sennheiser)
- * - Frame: [0xFF, 0x03, 0x00, payloadLen, 0x04, 0x95, cmdHi, cmdLo, ...payload]
- * - Commands:
- *   - 0x1A05: Set Noise Control Master (0x00 = OFF, 0x01 = ON)
- *   - 0x1A03: Set Transparency Mix (0x00 = 100% ANC, 0x64 = 100% Transparency)
- */
 object SennheiserAncController {
 
     private const val TAG = "SennheiserAncCtrl"
@@ -47,7 +37,6 @@ object SennheiserAncController {
 
         executor.execute {
             var socket: BluetoothSocket? = null
-            // Watchdog to unblock connect() after 4.5s
             val watchdog = Runnable {
                 try {
                     socket?.close()
@@ -76,7 +65,6 @@ object SennheiserAncController {
                         out.flush()
                     }
                     AncMode.ANC -> {
-                        // 1) Master ON -> 2) Adaptive OFF (switch to Custom) -> 3) Transparency 0% (Full ANC)
                         out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
                         out.flush()
                         Thread.sleep(100L)
@@ -87,7 +75,6 @@ object SennheiserAncController {
                         out.flush()
                     }
                     AncMode.TRANSPARENCY -> {
-                        // 1) Master ON -> 2) Adaptive OFF (switch to Custom) -> 3) Transparency 100%
                         out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
                         out.flush()
                         Thread.sleep(100L)

@@ -139,6 +139,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
     val state by HeadphoneStateStore.state.collectAsState()
 
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
+    var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
@@ -183,7 +184,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                     color = Color.White
                 )
                 Text(
-                    text = "v1.3.2",
+                    text = "v1.4.0",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
@@ -226,7 +227,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 }
             }
 
-            // Visual Island Style Picker (live mini-pills instead of text descriptions!)
+            // Visual Island Style Picker (4 live mini-pills including HyperOS Battery!)
             SectionCard(title = "Стиль відображення на острові") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BatteryDisplayMode.entries.forEach { mode ->
@@ -247,7 +248,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 }
             }
 
-            // Battery Color Theme Toggle (Dynamic Green/Yellow/Red vs Smart Control Blue)
+            // Battery Color Theme Toggle
             SectionCard(title = "Колір індикатора заряду") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -316,7 +317,7 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                 }
             }
 
-            // ANC Quick Control Card with real Sennheiser GAIA v3 status
+            // ANC Quick Control Card
             SectionCard(title = "Режим шумозаглушення (ANC)") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -350,6 +351,17 @@ private fun AccentumIslandScreen(onRequestPermissions: () -> Unit) {
                     onCheckedChange = {
                         nativeIslandEnabled = it
                         prefs.enableNativeHyperIsland = it
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
+                ToggleRow(
+                    title = "Новий дизайн розгорнутої картки",
+                    subtitle = "Велике фото, кодек, 3 кнопки ANC та перехід у Smart Control",
+                    checked = customExpandedEnabled,
+                    onCheckedChange = {
+                        customExpandedEnabled = it
+                        prefs.enableCustomExpandedCard = it
+                        HeadphoneMonitorService.refreshIsland(context)
                     }
                 )
                 Spacer(Modifier.height(12.dp))
@@ -472,6 +484,8 @@ private fun VisualStyleOptionPill(
     }
     val rightBmp = remember(batteryLevel, mode, colorTheme) {
         when (mode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -495,7 +509,6 @@ private fun VisualStyleOptionPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Miniature simulated Hyper Island pill
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(24.dp))
@@ -518,19 +531,22 @@ private fun VisualStyleOptionPill(
                     fontWeight = FontWeight.Bold
                 )
             }
-            // Camera punch-hole spacer in the middle of the pill
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
             Box(
                 modifier = Modifier
                     .size(12.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF151922))
             )
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
             Image(
                 bitmap = rightBmp,
                 contentDescription = null,
-                modifier = Modifier.size(30.dp)
+                modifier = if (mode == BatteryDisplayMode.HYPER_OS_BATTERY) {
+                    Modifier.width(42.dp).height(26.dp)
+                } else {
+                    Modifier.size(30.dp)
+                }
             )
         }
 
@@ -602,6 +618,7 @@ private fun HyperIslandPreview(
     colorTheme: BatteryColorTheme
 ) {
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
+    val codecLabel = state.codecName.ifBlank { "aptX Adaptive" }
 
     val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme) {
         HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
@@ -615,6 +632,8 @@ private fun HyperIslandPreview(
 
     val rightBmp = remember(displayLevel, displayMode, colorTheme) {
         when (displayMode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -654,7 +673,7 @@ private fun HyperIslandPreview(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${state.ancMode.shortLabel} · ≈ ${state.estimatedHoursLeft} год",
+                    text = "${state.ancMode.shortLabel} · $codecLabel · ≈ ${state.estimatedHoursLeft} год",
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp
                 )
@@ -662,7 +681,11 @@ private fun HyperIslandPreview(
             Image(
                 bitmap = rightBmp,
                 contentDescription = "Заряд $displayLevel%",
-                modifier = Modifier.size(44.dp)
+                modifier = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY) {
+                    Modifier.width(56.dp).height(34.dp)
+                } else {
+                    Modifier.size(44.dp)
+                }
             )
         }
     }

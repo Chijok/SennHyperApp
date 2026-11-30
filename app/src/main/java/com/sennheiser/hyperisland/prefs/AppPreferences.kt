@@ -23,6 +23,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_NATIVE_ISLAND, true)
         set(value) = prefs.edit().putBoolean(KEY_NATIVE_ISLAND, value).apply()
 
+    var enableCustomExpandedCard: Boolean
+        get() = prefs.getBoolean(KEY_CUSTOM_EXPANDED_CARD, true)
+        set(value) = prefs.edit().putBoolean(KEY_CUSTOM_EXPANDED_CARD, value).apply()
+
     var enableOverlayFallback: Boolean
         get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
         set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
@@ -67,6 +71,7 @@ class AppPreferences(context: Context) {
         private const val KEY_TARGET_MAC = "target_device_mac"
         private const val KEY_NAME_FILTER = "target_name_filter"
         private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
+        private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"

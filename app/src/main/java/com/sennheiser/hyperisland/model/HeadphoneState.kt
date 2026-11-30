@@ -15,7 +15,7 @@ enum class BatterySource(val label: String) {
 }
 
 enum class AncMode(val shortLabel: String, val fullLabel: String) {
-    ANC("ANC", "Шумозаглушення (ANC)"),
+    ANC("ANC", "Шумопоглинання"),
     TRANSPARENCY("Проз.", "Режим прозорості"),
     OFF("Вимк", "ANC вимкнено")
 }
@@ -32,6 +32,7 @@ enum class BatteryColorTheme(val prefValue: String, val label: String) {
 }
 
 enum class BatteryDisplayMode(val prefValue: String, val shortTitle: String) {
+    HYPER_OS_BATTERY("hyperos_battery", "HyperOS"),
     RING_AROUND_ICON_RIGHT_TEXT("smart_control", "Smart Control"),
     LEFT_TEXT_CLEAN_RING("left_text", "% зліва"),
     INSIDE_RING_ONLY("inside_ring", "% у кільці");
@@ -80,6 +81,7 @@ data class HeadphoneState(
     val deviceAddress: String = "",
     val model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
     val batteryLevel: Int = -1,
+    val codecName: String = "",
     val ancMode: AncMode = AncMode.ANC,
     val lastAncStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
@@ -93,18 +95,6 @@ data class HeadphoneState(
         } else {
             0
         }
-
-    fun resolveBatteryHexColor(theme: BatteryColorTheme): String {
-        if (theme == BatteryColorTheme.SENNHEISER_BLUE) {
-            return if (batteryLevel in 0..15) "#FF3B30" else "#1D8CFF"
-        }
-        return when {
-            batteryLevel < 0 -> "#1D8CFF"
-            batteryLevel <= 20 -> "#FF3B30"
-            batteryLevel <= 45 -> "#FF9F0A"
-            else -> "#34C759"
-        }
-    }
 }
 
 object HeadphoneStateStore {
@@ -113,6 +103,11 @@ object HeadphoneStateStore {
 
     fun update(newState: HeadphoneState) {
         _state.value = newState
+    }
+
+    fun updateCodec(codec: String) {
+        if (codec.isBlank()) return
+        _state.value = _state.value.copy(codecName = codec)
     }
 
     fun updateAncMode(mode: AncMode, statusText: String = "") {
@@ -132,6 +127,7 @@ object HeadphoneStateStore {
         _state.value = current.copy(
             isConnected = false,
             isTestMode = false,
+            codecName = "",
             lastUpdatedMs = System.currentTimeMillis()
         )
     }

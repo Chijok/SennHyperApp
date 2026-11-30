@@ -142,9 +142,10 @@ class IslandOverlayManager(private val context: Context) {
             maxLines = 1
         }
 
+        val codecPart = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
         val subtitleView = TextView(context).apply {
             text = if (state.batteryLevel in 0..100) {
-                "${state.ancMode.shortLabel} · ≈ ${state.estimatedHoursLeft} год"
+                "${state.ancMode.shortLabel}$codecPart · ≈ ${state.estimatedHoursLeft} год"
             } else {
                 "Підключено по Bluetooth"
             }
@@ -158,6 +159,8 @@ class IslandOverlayManager(private val context: Context) {
         pill.addView(textColumn)
 
         val rightBmp = when (displayMode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -166,9 +169,11 @@ class IslandOverlayManager(private val context: Context) {
                 HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }
 
+        val rightWidth = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY) dp(52) else dp(44)
+        val rightHeight = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY) dp(32) else dp(44)
         val rightView = ImageView(context).apply {
             setImageBitmap(rightBmp)
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            layoutParams = LinearLayout.LayoutParams(rightWidth, rightHeight).apply {
                 marginStart = dp(12)
             }
         }

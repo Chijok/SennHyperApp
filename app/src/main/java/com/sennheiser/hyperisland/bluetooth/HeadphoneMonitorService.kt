@@ -35,7 +35,7 @@ class HeadphoneMonitorService : Service() {
     private var dynamicReceiver: BluetoothEventReceiver? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var testDismissRunnable: Runnable? = null
+    private var autoDismissRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -51,7 +51,7 @@ class HeadphoneMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DEVICE_CONNECTED -> {
-                cancelScheduledTestDismiss()
+                cancelScheduledAutoDismiss()
                 val device = getDeviceExtra(intent)
                 if (device != null) {
                     handleDeviceConnected(device)
@@ -66,7 +66,7 @@ class HeadphoneMonitorService : Service() {
                 val device = getDeviceExtra(intent)
                 val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
                 if (device != null && level in 0..100) {
-                    handleBatteryUpdate(device, level, BatterySource.HFP, expandIsland = false)
+                    handleBatteryUpdate(device, level, BatterySource.HFP, isInitialConnect = false)
                 }
             }
 
@@ -99,6 +99,7 @@ class HeadphoneMonitorService : Service() {
                     deviceAddress = "00:1B:66:XX:XX:XX",
                     model = selectedModel,
                     batteryLevel = battery,
+                    codecName = "aptX Adaptive",
                     ancMode = HeadphoneStateStore.state.value.ancMode,
                     source = BatterySource.SIMULATED,
                     lastUpdatedMs = System.currentTimeMillis()
@@ -109,7 +110,7 @@ class HeadphoneMonitorService : Service() {
             }
 
             ACTION_DISMISS_TEST -> {
-                cancelScheduledTestDismiss()
+                cancelScheduledAutoDismiss()
                 HeadphoneStateStore.markDisconnected()
                 hyperIslandNotifier.dismiss()
                 overlayManager.dismiss()
@@ -119,7 +120,7 @@ class HeadphoneMonitorService : Service() {
     }
 
     override fun onDestroy() {
-        cancelScheduledTestDismiss()
+        cancelScheduledAutoDismiss()
         dynamicReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -133,7 +134,7 @@ class HeadphoneMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun scheduleAutoDismiss() {
-        cancelScheduledTestDismiss()
+        cancelScheduledAutoDismiss()
         val delayMs = prefs.islandAutoHideSeconds * 1000L
         val runnable = Runnable {
             val current = HeadphoneStateStore.state.value
@@ -143,13 +144,13 @@ class HeadphoneMonitorService : Service() {
                 HeadphoneStateStore.markDisconnected()
             }
         }
-        testDismissRunnable = runnable
+        autoDismissRunnable = runnable
         mainHandler.postDelayed(runnable, delayMs)
     }
 
-    private fun cancelScheduledTestDismiss() {
-        testDismissRunnable?.let { mainHandler.removeCallbacks(it) }
-        testDismissRunnable = null
+    private fun cancelScheduledAutoDismiss() {
+        autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        autoDismissRunnable = null
     }
 
     private fun startForegroundNotification() {
@@ -210,7 +211,10 @@ class HeadphoneMonitorService : Service() {
                 if (!prefs.matchesDevice(device.name, device.address)) continue
                 val level = BluetoothBatteryReader.readHfpBatteryLevel(device)
                 if (level in 0..100) {
-                    handleBatteryUpdate(device, level, BatterySource.HFP, expandIsland = false)
+                    handleBatteryUpdate(device, level, BatterySource.HFP, isInitialConnect = false)
+                    BluetoothCodecReader.readActiveCodec(this, device) { codec ->
+                        HeadphoneStateStore.updateCodec(codec)
+                    }
                     break
                 }
             }
@@ -220,8 +224,15 @@ class HeadphoneMonitorService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun handleDeviceConnected(device: BluetoothDevice) {
+        BluetoothCodecReader.readActiveCodec(this, device) { codec ->
+            HeadphoneStateStore.updateCodec(codec)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode) {
+                dispatchIsland(cur, expandIsland = false)
+            }
+        }
         BluetoothBatteryReader.readBatteryWithFallback(this, device) { level, source ->
-            handleBatteryUpdate(device, level, source, expandIsland = true)
+            handleBatteryUpdate(device, level, source, isInitialConnect = true)
         }
     }
 
@@ -230,7 +241,7 @@ class HeadphoneMonitorService : Service() {
         device: BluetoothDevice,
         batteryLevel: Int,
         source: BatterySource,
-        expandIsland: Boolean
+        isInitialConnect: Boolean
     ) {
         val name = device.name?.takeIf { it.isNotBlank() } ?: "ACCENTUM Plus"
         val resolvedModel = prefs.resolveModel(name)
@@ -241,14 +252,15 @@ class HeadphoneMonitorService : Service() {
             deviceAddress = device.address ?: "",
             model = resolvedModel,
             batteryLevel = batteryLevel,
+            codecName = HeadphoneStateStore.state.value.codecName,
             ancMode = HeadphoneStateStore.state.value.ancMode,
             lastAncStatus = HeadphoneStateStore.state.value.lastAncStatus,
             source = source,
             lastUpdatedMs = System.currentTimeMillis()
         )
         HeadphoneStateStore.update(newState)
-        dispatchIsland(newState, expandIsland)
-        if (expandIsland) {
+        dispatchIsland(newState, expandIsland = isInitialConnect)
+        if (isInitialConnect) {
             scheduleAutoDismiss()
         }
     }
@@ -271,7 +283,7 @@ class HeadphoneMonitorService : Service() {
     }
 
     private fun handleDeviceDisconnected() {
-        cancelScheduledTestDismiss()
+        cancelScheduledAutoDismiss()
         HeadphoneStateStore.markDisconnected()
         hyperIslandNotifier.dismiss()
         overlayManager.dismiss()

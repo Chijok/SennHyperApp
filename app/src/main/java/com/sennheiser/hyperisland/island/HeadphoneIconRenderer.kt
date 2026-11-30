@@ -91,6 +91,83 @@ object HeadphoneIconRenderer {
         return out
     }
 
+    /**
+     * Renders the signature Xiaomi HyperOS horizontal rounded battery pill in color,
+     * with proportional fill bar, positive terminal nub, and crisp centered percentage digits.
+     */
+    fun createHyperOsBatteryBitmap(
+        batteryPercent: Int,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        widthPx: Int = 160,
+        heightPx: Int = 100
+    ): Bitmap {
+        val clamped = batteryPercent.coerceIn(0, 100)
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val fillColor = batteryColor(batteryPercent, colorTheme)
+        val padY = heightPx * 0.14f
+        val padLeft = widthPx * 0.04f
+        val nubWidth = widthPx * 0.07f
+        val nubHeight = heightPx * 0.30f
+        val bodyRight = widthPx - nubWidth - widthPx * 0.04f
+        val bodyRect = RectF(padLeft, padY, bodyRight, heightPx - padY)
+        val cornerRadius = bodyRect.height() * 0.34f
+
+        // Dark translucent battery body track
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#474E5C")
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(bodyRect, cornerRadius, cornerRadius, trackPaint)
+
+        // Positive terminal nub on the right
+        val nubRect = RectF(
+            bodyRight - 2f,
+            (heightPx - nubHeight) / 2f,
+            bodyRight + nubWidth,
+            (heightPx + nubHeight) / 2f
+        )
+        val nubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (clamped >= 98) fillColor else Color.parseColor("#586070")
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(nubRect, nubWidth * 0.45f, nubWidth * 0.45f, nubPaint)
+
+        // Proportional colored fill clipped cleanly inside the rounded battery body
+        val clipPath = Path().apply {
+            addRoundRect(bodyRect, cornerRadius, cornerRadius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+        val fillFraction = if (batteryPercent < 0) 0.5f else (clamped / 100f)
+        val fillRight = bodyRect.left + bodyRect.width() * fillFraction
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(bodyRect.left, bodyRect.top, fillRight, bodyRect.bottom, fillPaint)
+        canvas.restore()
+
+        // Bold HyperOS-style centered battery number (e.g. "84")
+        val label = if (batteryPercent < 0) "—" else "$clamped"
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (colorTheme == BatteryColorTheme.DYNAMIC && clamped > 20) {
+                Color.parseColor("#0B0D12")
+            } else {
+                Color.WHITE
+            }
+            textAlign = Paint.Align.CENTER
+            textSize = bodyRect.height() * 0.64f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(2f, 0f, 1f, Color.parseColor("#33000000"))
+        }
+        val textY = bodyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(label, bodyRect.centerX(), textY, textPaint)
+
+        return bmp
+    }
+
     fun createBatteryRingBitmap(
         batteryPercent: Int,
         showTextInside: Boolean,
