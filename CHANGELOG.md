@@ -2,6 +2,10 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.7.5 — Фікси
+- Додано пряме читання активного Bluetooth-кодека безпосередньо з навушників через протокол **Sennheiser GAIA v3** (команда `0x0800`, vendor `0x0495`) — без root, Shizuku чи привілейованих системних API Android.
+- Підтримується повна таблиця кодеків Smart Control (`SBC`, `AAC`, `aptX`, `aptX LL`, `aptX HD`, `aptX Adaptive`, `aptX Lossless`, `LC3`).
+
 ## v1.7.4 — Фікси
 - Розширено визначення Bluetooth-кодеків у `BluetoothCodecReader`: додано підтримку **aptX Lossless**, **LDAC**, **aptX Adaptive**, **aptX HD**, **aptX**, **LHDC / LHDC V5**, **LC3**, **Opus**, **AAC**, **SBC**.
 - Додано динамічний приймач системної події `ACTION_CODEC_CONFIG_CHANGED` та резервний виклик `getCodecStatus()` + чесний статус у вкладці «Статистика», якщо Android блокує `@SystemApi` без привілеїв.

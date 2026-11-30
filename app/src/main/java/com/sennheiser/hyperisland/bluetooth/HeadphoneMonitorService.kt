@@ -307,10 +307,22 @@ class HeadphoneMonitorService : Service() {
             resetTimer = showIsland
         )
         BluetoothCodecReader.readActiveCodec(this, device) { codec, note ->
-            HeadphoneStateStore.updateCodec(codec, note)
-            val cur = HeadphoneStateStore.state.value
-            if (codec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
-                dispatchIsland(cur, expandIsland = false)
+            if (codec.isNotBlank()) {
+                HeadphoneStateStore.updateCodec(codec, "")
+                val cur = HeadphoneStateStore.state.value
+                if (cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                    dispatchIsland(cur, expandIsland = false)
+                }
+            } else {
+                val addr = device.address ?: ""
+                SennheiserAncController.queryActiveCodec(this, addr) { gaiaCodec, gaiaNote ->
+                    val finalNote = gaiaNote.ifBlank { note }
+                    HeadphoneStateStore.updateCodec(gaiaCodec, finalNote)
+                    val cur = HeadphoneStateStore.state.value
+                    if (gaiaCodec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                        dispatchIsland(cur, expandIsland = false)
+                    }
+                }
             }
         }
     }
@@ -319,10 +331,22 @@ class HeadphoneMonitorService : Service() {
     private fun handleDeviceConnected(device: BluetoothDevice) {
         lastRealConnectMs = System.currentTimeMillis()
         BluetoothCodecReader.readActiveCodec(this, device) { codec, note ->
-            HeadphoneStateStore.updateCodec(codec, note)
-            val cur = HeadphoneStateStore.state.value
-            if (codec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
-                dispatchIsland(cur, expandIsland = false)
+            if (codec.isNotBlank()) {
+                HeadphoneStateStore.updateCodec(codec, "")
+                val cur = HeadphoneStateStore.state.value
+                if (cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                    dispatchIsland(cur, expandIsland = false)
+                }
+            } else {
+                val addr = device.address ?: ""
+                SennheiserAncController.queryActiveCodec(this, addr) { gaiaCodec, gaiaNote ->
+                    val finalNote = gaiaNote.ifBlank { note }
+                    HeadphoneStateStore.updateCodec(gaiaCodec, finalNote)
+                    val cur = HeadphoneStateStore.state.value
+                    if (gaiaCodec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                        dispatchIsland(cur, expandIsland = false)
+                    }
+                }
             }
         }
         BluetoothBatteryReader.readBatteryWithFallback(this, device) { level, source ->
