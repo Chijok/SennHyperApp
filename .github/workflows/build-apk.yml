@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -29,14 +31,14 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Decode Release Keystore
-        if: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
+        if: env.HAS_SIGNING_KEY == 'true'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
         run: |
           echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/sennhyper-release.jks"
 
       - name: Build Signed Release APK
-        if: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
+        if: env.HAS_SIGNING_KEY == 'true'
         env:
           SIGNING_KEY_STORE_PATH: ${{ runner.temp }}/sennhyper-release.jks
           SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -45,7 +47,7 @@ jobs:
         run: gradle assembleRelease --stacktrace
 
       - name: Upload Signed Release APK
-        if: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
+        if: env.HAS_SIGNING_KEY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SennHyperApp-release-apk
