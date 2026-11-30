@@ -65,15 +65,6 @@ class HyperIslandNotifier(private val context: Context) {
             "${state.ancMode.fullLabel}$codecSuffix"
         }
 
-        val openAppIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val islandJson = buildHyperIslandJson(
             state = state,
             batteryText = batteryText,
@@ -145,7 +136,6 @@ class HyperIslandNotifier(private val context: Context) {
             .setSmallIcon(R.drawable.ic_accentum_plus)
             .setContentTitle("${state.deviceName} · $batteryText")
             .setContentText(subtitleText)
-            .setContentIntent(openAppIntent)
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -469,6 +459,18 @@ class HyperIslandNotifier(private val context: Context) {
     }
 
     companion object {
+        fun openSmartControl(context: Context) {
+            val pm = context.packageManager
+            val intent = pm.getLaunchIntentForPackage("com.sonova.chb.control")
+                ?: pm.getLaunchIntentForPackage("com.sennheiser.control")
+                ?: Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=com.sonova.chb.control")
+                )
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        }
+
         const val CHANNEL_ID = "sennheiser_hyper_island_channel"
         const val NOTIFICATION_ID = 4201
         private const val PIC_HEADPHONE_PILL = "miui.focus.pic_headphone_pill"

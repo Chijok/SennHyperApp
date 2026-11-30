@@ -394,6 +394,18 @@ private fun StatsTabContent(
         StatRow("Джерело заряду", state.source.label)
     }
 
+    OutlinedButton(
+        onClick = { HyperIslandNotifier.openSmartControl(context) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Text("Відкрити Smart Control", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+    }
+
     SectionCard(title = "Керування ANC") {
         Row(
             modifier = Modifier.fillMaxWidth(),

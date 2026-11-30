@@ -37,6 +37,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:resizeableActivity="false"
             android:theme="@style/Theme.SennheiserHyperIsland">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
