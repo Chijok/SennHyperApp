@@ -136,6 +136,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            HeadphoneMonitorService.syncConnectedState(this)
+        }
+    }
+
     private fun requestRuntimePermissions() {
         val needed = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
@@ -262,7 +271,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = "v1.7.1",
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.7.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
