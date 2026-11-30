@@ -9,27 +9,71 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
 object HeadphoneIconRenderer {
 
-    fun batteryColor(batteryPercent: Int, theme: BatteryColorTheme): Int {
+    /** Resolves Material You wallpaper accent color on Android 12+ (minSdk = 31). */
+    fun getMaterialYouAccent(context: Context): Int {
+        return try {
+            ContextCompat.getColor(context, android.R.color.system_accent1_300)
+        } catch (_: Throwable) {
+            Color.parseColor("#009CDE")
+        }
+    }
+
+    /** Resolves active UI/ANC accent color based on theme (Material You, Custom RGB, or Sennheiser Blue). */
+    fun resolveAccentColor(
+        context: Context,
+        theme: BatteryColorTheme,
+        customRgb: Int
+    ): Int {
+        return when (theme) {
+            BatteryColorTheme.MATERIAL_YOU -> getMaterialYouAccent(context)
+            BatteryColorTheme.CUSTOM_RGB -> customRgb
+            BatteryColorTheme.HYPER_OS -> Color.WHITE
+            BatteryColorTheme.SENNHEISER_BLUE, BatteryColorTheme.DYNAMIC -> Color.parseColor("#009CDE")
+        }
+    }
+
+    fun batteryColor(
+        context: Context,
+        batteryPercent: Int,
+        theme: BatteryColorTheme,
+        customRgb: Int = Color.parseColor("#009CDE")
+    ): Int {
         val clamped = batteryPercent.coerceIn(0, 100)
-        if (theme == BatteryColorTheme.SENNHEISER_BLUE) {
-            return if (batteryPercent in 0..15) {
-                Color.parseColor("#FF3B30")
-            } else {
-                Color.parseColor("#1D8CFF")
+        return when (theme) {
+            BatteryColorTheme.SENNHEISER_BLUE ->
+                if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else Color.parseColor("#009CDE")
+            BatteryColorTheme.HYPER_OS ->
+                if (batteryPercent in 0..20) Color.parseColor("#FF3B30") else Color.parseColor("#F2F4F8")
+            BatteryColorTheme.MATERIAL_YOU ->
+                if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else getMaterialYouAccent(context)
+            BatteryColorTheme.CUSTOM_RGB ->
+                if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else customRgb
+            BatteryColorTheme.DYNAMIC -> when {
+                batteryPercent < 0 -> Color.parseColor("#009CDE")
+                clamped <= 20 -> Color.parseColor("#FF3B30")
+                clamped <= 45 -> Color.parseColor("#FF9F0A")
+                else -> Color.parseColor("#34C759")
             }
         }
-        return when {
-            batteryPercent < 0 -> Color.parseColor("#1D8CFF")
-            clamped <= 20 -> Color.parseColor("#FF3B30")
-            clamped <= 45 -> Color.parseColor("#FF9F0A")
-            else -> Color.parseColor("#34C759")
-        }
+    }
+
+    fun toHexColor(colorInt: Int): String {
+        return String.format("#%06X", 0xFFFFFF and colorInt)
+    }
+
+    fun isColorBright(colorInt: Int): Boolean {
+        val r = Color.red(colorInt)
+        val g = Color.green(colorInt)
+        val b = Color.blue(colorInt)
+        val lum = 0.299 * r + 0.587 * g + 0.114 * b
+        return lum > 155.0
     }
 
     fun createHeadphoneBadgeBitmap(
@@ -37,6 +81,7 @@ object HeadphoneIconRenderer {
         model: HeadphoneModel,
         batteryPercentForRing: Int? = null,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        customRgb: Int = Color.parseColor("#009CDE"),
         sizePx: Int = 144
     ): Bitmap {
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -79,7 +124,7 @@ object HeadphoneIconRenderer {
             canvas.drawArc(oval, 0f, 360f, false, trackPaint)
 
             val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = batteryColor(batteryPercentForRing, colorTheme)
+                color = batteryColor(context, batteryPercentForRing, colorTheme, customRgb)
                 style = Paint.Style.STROKE
                 strokeWidth = ringStroke
                 strokeCap = Paint.Cap.ROUND
@@ -91,13 +136,11 @@ object HeadphoneIconRenderer {
         return out
     }
 
-    /**
-     * Renders the signature Xiaomi HyperOS horizontal rounded battery pill in color,
-     * with proportional fill bar, positive terminal nub, and crisp centered percentage digits.
-     */
     fun createHyperOsBatteryBitmap(
+        context: Context,
         batteryPercent: Int,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        customRgb: Int = Color.parseColor("#009CDE"),
         widthPx: Int = 160,
         heightPx: Int = 100
     ): Bitmap {
@@ -105,7 +148,7 @@ object HeadphoneIconRenderer {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val fillColor = batteryColor(batteryPercent, colorTheme)
+        val fillColor = batteryColor(context, batteryPercent, colorTheme, customRgb)
         val padY = heightPx * 0.14f
         val padLeft = widthPx * 0.04f
         val nubWidth = widthPx * 0.07f
@@ -114,14 +157,16 @@ object HeadphoneIconRenderer {
         val bodyRect = RectF(padLeft, padY, bodyRight, heightPx - padY)
         val cornerRadius = bodyRect.height() * 0.34f
 
-        // Dark translucent battery body track
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#474E5C")
+            color = if (colorTheme == BatteryColorTheme.HYPER_OS) {
+                Color.parseColor("#6E7482")
+            } else {
+                Color.parseColor("#474E5C")
+            }
             style = Paint.Style.FILL
         }
         canvas.drawRoundRect(bodyRect, cornerRadius, cornerRadius, trackPaint)
 
-        // Positive terminal nub on the right
         val nubRect = RectF(
             bodyRight - 2f,
             (heightPx - nubHeight) / 2f,
@@ -134,7 +179,6 @@ object HeadphoneIconRenderer {
         }
         canvas.drawRoundRect(nubRect, nubWidth * 0.45f, nubWidth * 0.45f, nubPaint)
 
-        // Proportional colored fill clipped cleanly inside the rounded battery body
         val clipPath = Path().apply {
             addRoundRect(bodyRect, cornerRadius, cornerRadius, Path.Direction.CW)
         }
@@ -149,14 +193,14 @@ object HeadphoneIconRenderer {
         canvas.drawRect(bodyRect.left, bodyRect.top, fillRight, bodyRect.bottom, fillPaint)
         canvas.restore()
 
-        // Bold HyperOS-style centered battery number (e.g. "84")
         val label = if (batteryPercent < 0) "—" else "$clamped"
+        val useDarkDigits = if (colorTheme == BatteryColorTheme.HYPER_OS && clamped > 20) {
+            true
+        } else {
+            isColorBright(fillColor) && clamped >= 45
+        }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (colorTheme == BatteryColorTheme.DYNAMIC && clamped > 20) {
-                Color.parseColor("#0B0D12")
-            } else {
-                Color.WHITE
-            }
+            color = if (useDarkDigits) Color.parseColor("#0B0D12") else Color.WHITE
             textAlign = Paint.Align.CENTER
             textSize = bodyRect.height() * 0.64f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -169,9 +213,11 @@ object HeadphoneIconRenderer {
     }
 
     fun createBatteryRingBitmap(
+        context: Context,
         batteryPercent: Int,
         showTextInside: Boolean,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        customRgb: Int = Color.parseColor("#009CDE"),
         sizePx: Int = 128
     ): Bitmap {
         val clamped = batteryPercent.coerceIn(0, 100)
@@ -180,7 +226,7 @@ object HeadphoneIconRenderer {
         val stroke = sizePx * (if (showTextInside) 0.11f else 0.16f)
         val inset = stroke / 2f + sizePx * 0.08f
         val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
-        val ringColor = batteryColor(batteryPercent, colorTheme)
+        val ringColor = batteryColor(context, batteryPercent, colorTheme, customRgb)
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#33FFFFFF")
@@ -220,15 +266,17 @@ object HeadphoneIconRenderer {
     }
 
     fun createPercentTextBitmap(
+        context: Context,
         batteryPercent: Int,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        customRgb: Int = Color.parseColor("#009CDE"),
         sizePx: Int = 128
     ): Bitmap {
         val clamped = batteryPercent.coerceIn(0, 100)
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = batteryColor(batteryPercent, colorTheme)
+            color = batteryColor(context, batteryPercent, colorTheme, customRgb)
             textAlign = Paint.Align.CENTER
             textSize = sizePx * 0.40f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -239,20 +287,31 @@ object HeadphoneIconRenderer {
         return bmp
     }
 
-    fun createAncButtonBitmap(mode: AncMode, isSelected: Boolean, sizePx: Int = 96): Bitmap {
+    fun createAncButtonBitmap(
+        mode: AncMode,
+        isSelected: Boolean,
+        activeAccentColor: Int = Color.parseColor("#009CDE"),
+        sizePx: Int = 96
+    ): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val cx = sizePx / 2f
         val cy = sizePx / 2f
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isSelected) Color.parseColor("#1D8CFF") else Color.parseColor("#2A2F3B")
+            color = if (isSelected) activeAccentColor else Color.parseColor("#2A2F3B")
             style = Paint.Style.FILL
         }
         canvas.drawCircle(cx, cy, sizePx * 0.46f, bgPaint)
 
+        val fgColor = if (isSelected) {
+            if (isColorBright(activeAccentColor)) Color.parseColor("#0B0D12") else Color.WHITE
+        } else {
+            Color.parseColor("#CBD5E1")
+        }
+
         val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isSelected) Color.WHITE else Color.parseColor("#CBD5E1")
+            color = fgColor
             style = Paint.Style.STROKE
             strokeWidth = sizePx * 0.065f
             strokeCap = Paint.Cap.ROUND
@@ -272,7 +331,7 @@ object HeadphoneIconRenderer {
             }
             AncMode.TRANSPARENCY -> {
                 val fillDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = fgPaint.color
+                    color = fgColor
                     style = Paint.Style.FILL
                 }
                 canvas.drawCircle(cx, cy, sizePx * 0.09f, fillDot)

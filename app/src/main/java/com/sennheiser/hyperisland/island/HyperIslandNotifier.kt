@@ -54,6 +54,10 @@ class HyperIslandNotifier(private val context: Context) {
     fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean) {
         val displayMode = prefs.batteryDisplayMode
         val colorTheme = prefs.batteryColorTheme
+        val customRgb = prefs.customAccentRgb
+        val activeAccent = HeadphoneIconRenderer.resolveAccentColor(context, colorTheme, customRgb)
+        val activeAccentHex = HeadphoneIconRenderer.toHexColor(activeAccent)
+
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val codecSuffix = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
         val subtitleText = if (state.batteryLevel in 0..100) {
@@ -75,7 +79,8 @@ class HyperIslandNotifier(private val context: Context) {
             state = state,
             batteryText = batteryText,
             subtitleText = subtitleText,
-            displayMode = displayMode
+            displayMode = displayMode,
+            activeAccentHex = activeAccentHex
         )
 
         val pillLeftBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
@@ -87,6 +92,7 @@ class HyperIslandNotifier(private val context: Context) {
                 null
             },
             colorTheme = colorTheme,
+            customRgb = customRgb,
             sizePx = 144
         )
         val expandedPhotoBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
@@ -94,23 +100,24 @@ class HyperIslandNotifier(private val context: Context) {
             model = state.model,
             batteryPercentForRing = state.batteryLevel,
             colorTheme = colorTheme,
+            customRgb = customRgb,
             sizePx = 144
         )
 
         val pillRightBitmap = when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(context, state.batteryLevel, colorTheme, customRgb)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
+                HeadphoneIconRenderer.createPercentTextBitmap(context, state.batteryLevel, colorTheme, customRgb, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(context, state.batteryLevel, showTextInside = false, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
             BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(context, state.batteryLevel, showTextInside = true, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
         }
 
-        val ancOnBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.ANC, state.ancMode == AncMode.ANC)
-        val ancTransBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.TRANSPARENCY, state.ancMode == AncMode.TRANSPARENCY)
-        val ancOffBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.OFF, state.ancMode == AncMode.OFF)
+        val ancOnBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.ANC, state.ancMode == AncMode.ANC, activeAccent)
+        val ancTransBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.TRANSPARENCY, state.ancMode == AncMode.TRANSPARENCY, activeAccent)
+        val ancOffBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.OFF, state.ancMode == AncMode.OFF, activeAccent)
 
         val picsBundle = Bundle().apply {
             putParcelable(PIC_HEADPHONE_PILL, Icon.createWithBitmap(pillLeftBitmap))
@@ -147,14 +154,11 @@ class HyperIslandNotifier(private val context: Context) {
             .setCategory(Notification.CATEGORY_STATUS)
 
         val notification = if (prefs.enableCustomExpandedCard) {
-            // Custom Mode (verified against D4vidDf/HyperIsland-ToolKit buildCustomExtras):
-            // - Flat `miui.focus.param.custom` (NO param_v2 wrapper, reopen is Boolean)
-            // - `miui.focus.pics`, `miui.focus.ticker`, `miui.focus.rv`, `miui.focus.rvNight`
-            // - Do NOT mix `miui.focus.param` with Custom Mode
             val customRv = buildExpandedRemoteViews(
                 state = state,
                 batteryText = batteryText,
                 colorTheme = colorTheme,
+                customRgb = customRgb,
                 ancOnBmp = ancOnBmp,
                 ancTransBmp = ancTransBmp,
                 ancOffBmp = ancOffBmp,
@@ -172,9 +176,6 @@ class HyperIslandNotifier(private val context: Context) {
             }
             builder.addExtras(customExtras).build()
         } else {
-            // Standard Mode (verified against D4vidDf/HyperIsland-ToolKit 2-step build):
-            // Step 1: attach pics + actions via addExtras() before build()
-            // Step 2: write `miui.focus.param` directly to notification.extras AFTER build()
             val resourceBundle = Bundle().apply {
                 putBundle("miui.focus.pics", picsBundle)
                 putBundle("miui.focus.actions", focusActionsBundle)
@@ -197,6 +198,7 @@ class HyperIslandNotifier(private val context: Context) {
         state: HeadphoneState,
         batteryText: String,
         colorTheme: BatteryColorTheme,
+        customRgb: Int,
         ancOnBmp: Bitmap,
         ancTransBmp: Bitmap,
         ancOffBmp: Bitmap,
@@ -214,7 +216,7 @@ class HyperIslandNotifier(private val context: Context) {
         rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
 
         rv.setTextViewText(R.id.tv_island_battery, batteryText)
-        rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme))
+        rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(context, state.batteryLevel, colorTheme, customRgb))
 
         if (state.codecName.isNotBlank()) {
             rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
@@ -238,7 +240,6 @@ class HyperIslandNotifier(private val context: Context) {
         rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
         rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
 
-        // Open Sennheiser Smart Control Plus (or legacy Smart Control, or fallback to SennHyperApp)
         val smartControlIntent = buildSmartControlLaunchIntent()
         val smartControlPending = PendingIntent.getActivity(
             context,
@@ -315,7 +316,8 @@ class HyperIslandNotifier(private val context: Context) {
         state: HeadphoneState,
         batteryText: String,
         subtitleText: String,
-        displayMode: BatteryDisplayMode
+        displayMode: BatteryDisplayMode,
+        activeAccentHex: String
     ): String {
         val picLeftInfo = JSONObject().apply {
             put("type", 1)
@@ -364,9 +366,9 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         val actionsArray = JSONArray().apply {
-            put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC))
-            put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY))
-            put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF))
+            put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
+            put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
+            put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF, activeAccentHex))
         }
 
         val paramV2 = JSONObject().apply {
@@ -392,12 +394,6 @@ class HyperIslandNotifier(private val context: Context) {
         }.toString()
     }
 
-    /**
-     * Builds the flat `ParamCustom` JSON payload for `miui.focus.param.custom`
-     * matching D4vidDf/HyperIsland-ToolKit's `ParamCustom` schema:
-     * top-level `ticker`, `tickerPic`, `enableFloat`, `updatable`, `isShowNotification`,
-     * `islandFirstFloat`, `timeout` (ms), `reopen` (Boolean), `aodTitle`, `aodPic`, `param_island`.
-     */
     private fun buildCustomIslandJson(
         state: HeadphoneState,
         batteryText: String,
@@ -456,7 +452,8 @@ class HyperIslandNotifier(private val context: Context) {
         broadcastAction: String,
         picKey: String,
         title: String,
-        isSelected: Boolean
+        isSelected: Boolean,
+        activeAccentHex: String
     ): JSONObject {
         val intentUri = buildAncIntent(broadcastAction).toUri(Intent.URI_INTENT_SCHEME)
         return JSONObject().apply {
@@ -464,8 +461,13 @@ class HyperIslandNotifier(private val context: Context) {
             put("action", actionKey)
             put("actionIcon", picKey)
             put("actionTitle", title)
-            put("actionBgColor", if (isSelected) "#1D8CFF" else "#2A2F3B")
-            put("actionTitleColor", "#FFFFFF")
+            val brightAccent = try {
+                HeadphoneIconRenderer.isColorBright(android.graphics.Color.parseColor(activeAccentHex))
+            } catch (_: Throwable) {
+                false
+            }
+            put("actionBgColor", if (isSelected) activeAccentHex else "#2A2F3B")
+            put("actionTitleColor", if (isSelected && brightAccent) "#0B0D12" else "#FFFFFF")
             put("actionIntentType", 2)
             put("actionIntent", intentUri)
         }

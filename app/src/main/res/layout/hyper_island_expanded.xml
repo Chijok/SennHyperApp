@@ -9,7 +9,6 @@
     android:paddingEnd="16dp"
     android:paddingBottom="12dp">
 
-    <!-- Top Row: Transparent Headphone Photo (left) + Model / Battery / Codec / ANC Status (right) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -53,7 +52,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="84%"
-                    android:textColor="#1D8CFF"
+                    android:textColor="#009CDE"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -86,7 +85,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom Row: 3 Circular ANC Buttons (left) + Open Smart Control Button (right) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -16,9 +16,9 @@ object SennheiserAncController {
     private const val TAG = "SennheiserAncCtrl"
     private val SENNHEISER_GAIA_UUID: UUID = UUID.fromString("a2129ff3-081b-4c45-8afe-469d9c4842ec")
     private const val VENDOR_SENNHEISER = 0x0495
-    private const val CMD_SET_NOISE_MODE = 0x1A00           // [0x03, 0x00] = Adaptive OFF
-    private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A02   // 0x00 = full ANC, 0x64 = 100% Transparency
-    private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A04 // 0x00 = OFF, 0x01 = ON
+    private const val CMD_SET_NOISE_MODE = 0x1A00
+    private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A02
+    private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A04
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())

@@ -22,7 +22,10 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
 
 enum class BatteryColorTheme(val prefValue: String, val label: String) {
     DYNAMIC("dynamic", "Динамічний"),
-    SENNHEISER_BLUE("sennheiser_blue", "Smart Control Синій");
+    SENNHEISER_BLUE("sennheiser_blue", "Smart Control"),
+    HYPER_OS("hyper_os", "HyperOS"),
+    MATERIAL_YOU("material_you", "Material You"),
+    CUSTOM_RGB("custom_rgb", "Свій RGB");
 
     companion object {
         fun fromPref(value: String?): BatteryColorTheme {

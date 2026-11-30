@@ -10,10 +10,6 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.util.Log
 
-/**
- * Reads the active Bluetooth A2DP audio codec (SBC, AAC, aptX, aptX HD, aptX Adaptive, LDAC)
- * for the connected Sennheiser headphones.
- */
 object BluetoothCodecReader {
 
     private const val TAG = "BtCodecReader"
@@ -60,7 +56,6 @@ object BluetoothCodecReader {
 
     private fun mapCodecName(config: BluetoothCodecConfig?): String {
         if (config == null) return ""
-        // Try Android 14+ BluetoothCodecType.getCodecName() first if present
         try {
             val getType = config.javaClass.getMethod("getExtendedCodecType")
             val codecTypeObj = getType.invoke(config)

@@ -12,8 +12,8 @@ android {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.4.3"
+        versionCode = 12
+        versionName = "1.6.0"
     }
 
     buildTypes {
