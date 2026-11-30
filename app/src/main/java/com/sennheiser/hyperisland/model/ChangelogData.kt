@@ -15,6 +15,13 @@ data class ChangelogEntry(
 object ChangelogRepository {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "v1.6.1",
+            kind = ReleaseKind.FIX,
+            items = listOf(
+                "Виправлено помилку компіляції в MainActivity.kt (Color.WHITE → Color.White)"
+            )
+        ),
+        ChangelogEntry(
             version = "v1.6.0",
             kind = ReleaseKind.FEATURE,
             items = listOf(

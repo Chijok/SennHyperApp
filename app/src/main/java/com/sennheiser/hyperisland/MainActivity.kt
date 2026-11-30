@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                 HeadphoneIconRenderer.resolveAccentColor(context, colorTheme, customRgb)
             }
             val accentComposeColor = Color(accentInt)
-            val onAccentColor = if (HeadphoneIconRenderer.isColorBright(accentInt)) Color(0xFF0B0D12) else Color.WHITE
+            val onAccentColor = if (HeadphoneIconRenderer.isColorBright(accentInt)) Color(0xFF0B0D12) else Color.White
 
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -252,7 +252,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = "v1.6.0",
+                    text = "v1.6.1",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
