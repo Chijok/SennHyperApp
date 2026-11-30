@@ -497,8 +497,7 @@ private fun AppearanceTabContent(
                 modifier = Modifier.weight(1f)
             )
             ColorThemeCard(
-                title = "Smart
-Control",
+                title = "Smart Control",
                 dotColors = listOf(Color(0xFF009CDE)),
                 selected = colorTheme == BatteryColorTheme.SENNHEISER_BLUE,
                 accentColor = accentColor,
