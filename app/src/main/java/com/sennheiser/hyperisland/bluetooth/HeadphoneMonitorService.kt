@@ -88,6 +88,17 @@ class HeadphoneMonitorService : Service() {
                 }
             }
 
+            ACTION_CODEC_UPDATED -> {
+                val codec = intent.getStringExtra(EXTRA_CODEC_NAME).orEmpty()
+                if (codec.isNotBlank()) {
+                    HeadphoneStateStore.updateCodec(codec, "")
+                    val cur = HeadphoneStateStore.state.value
+                    if (cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                        dispatchIsland(cur, expandIsland = false)
+                    }
+                }
+            }
+
             ACTION_ANC_MODE_CHANGED -> {
                 val modeName = intent.getStringExtra(EXTRA_ANC_MODE)
                 val mode = AncMode.entries.firstOrNull { it.name == modeName } ?: return START_STICKY
@@ -119,7 +130,7 @@ class HeadphoneMonitorService : Service() {
                     deviceAddress = "00:1B:66:XX:XX:XX",
                     model = selectedModel,
                     batteryLevel = battery,
-                    codecName = "aptX Adaptive",
+                    codecName = selectedModel.defaultPreviewCodec,
                     ancMode = HeadphoneStateStore.state.value.ancMode,
                     source = BatterySource.SIMULATED,
                     lastUpdatedMs = System.currentTimeMillis()
@@ -219,6 +230,7 @@ class HeadphoneMonitorService : Service() {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(BluetoothEventReceiver.ACTION_BATTERY_LEVEL_CHANGED)
+            addAction(BluetoothCodecReader.ACTION_CODEC_CONFIG_CHANGED)
         }
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         dynamicReceiver = receiver
@@ -294,10 +306,10 @@ class HeadphoneMonitorService : Service() {
             showIsland = showIsland,
             resetTimer = showIsland
         )
-        BluetoothCodecReader.readActiveCodec(this, device) { codec ->
-            HeadphoneStateStore.updateCodec(codec)
+        BluetoothCodecReader.readActiveCodec(this, device) { codec, note ->
+            HeadphoneStateStore.updateCodec(codec, note)
             val cur = HeadphoneStateStore.state.value
-            if (cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+            if (codec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
                 dispatchIsland(cur, expandIsland = false)
             }
         }
@@ -306,10 +318,10 @@ class HeadphoneMonitorService : Service() {
     @SuppressLint("MissingPermission")
     private fun handleDeviceConnected(device: BluetoothDevice) {
         lastRealConnectMs = System.currentTimeMillis()
-        BluetoothCodecReader.readActiveCodec(this, device) { codec ->
-            HeadphoneStateStore.updateCodec(codec)
+        BluetoothCodecReader.readActiveCodec(this, device) { codec, note ->
+            HeadphoneStateStore.updateCodec(codec, note)
             val cur = HeadphoneStateStore.state.value
-            if (cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+            if (codec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
                 dispatchIsland(cur, expandIsland = false)
             }
         }
@@ -343,6 +355,7 @@ class HeadphoneMonitorService : Service() {
             model = resolvedModel,
             batteryLevel = batteryLevel,
             codecName = prev.codecName,
+            codecStatusNote = prev.codecStatusNote,
             ancMode = prev.ancMode,
             lastAncStatus = prev.lastAncStatus,
             source = source,
@@ -406,6 +419,7 @@ class HeadphoneMonitorService : Service() {
         private const val ACTION_DEVICE_CONNECTED = "com.sennheiser.hyperisland.ACTION_CONNECTED"
         private const val ACTION_DEVICE_DISCONNECTED = "com.sennheiser.hyperisland.ACTION_DISCONNECTED"
         private const val ACTION_BATTERY_UPDATED = "com.sennheiser.hyperisland.ACTION_BATTERY_UPDATED"
+        private const val ACTION_CODEC_UPDATED = "com.sennheiser.hyperisland.ACTION_CODEC_UPDATED"
         private const val ACTION_ANC_MODE_CHANGED = "com.sennheiser.hyperisland.ACTION_ANC_MODE_CHANGED"
         private const val ACTION_REFRESH_ISLAND = "com.sennheiser.hyperisland.ACTION_REFRESH_ISLAND"
         private const val ACTION_SYNC_STATE = "com.sennheiser.hyperisland.ACTION_SYNC_STATE"
@@ -414,6 +428,7 @@ class HeadphoneMonitorService : Service() {
 
         private const val EXTRA_BATTERY_LEVEL = "extra_battery_level"
         private const val EXTRA_ANC_MODE = "extra_anc_mode"
+        private const val EXTRA_CODEC_NAME = "extra_codec_name"
 
         fun startService(context: Context) {
             val intent = Intent(context, HeadphoneMonitorService::class.java)
@@ -447,6 +462,14 @@ class HeadphoneMonitorService : Service() {
                 action = ACTION_BATTERY_UPDATED
                 putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                 putExtra(EXTRA_BATTERY_LEVEL, level)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifyCodecChanged(context: Context, codecName: String) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_CODEC_UPDATED
+                putExtra(EXTRA_CODEC_NAME, codecName)
             }
             ContextCompat.startForegroundService(context, intent)
         }

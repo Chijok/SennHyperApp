@@ -63,12 +63,13 @@ enum class HeadphoneModel(
     val prefValue: String,
     val displayName: String,
     val ratedHours: Float,
+    val defaultPreviewCodec: String,
     @DrawableRes val imageRes: Int
 ) {
-    ACCENTUM("accentum", "ACCENTUM", 50f, R.drawable.img_model_accentum),
-    ACCENTUM_PLUS("accentum_plus", "ACCENTUM Plus", 50f, R.drawable.img_model_accentum_plus),
-    MOMENTUM_4("momentum_4", "MOMENTUM 4", 60f, R.drawable.img_model_momentum4),
-    MOMENTUM_5("momentum_5", "MOMENTUM 5", 65f, R.drawable.img_model_momentum5);
+    ACCENTUM("accentum", "ACCENTUM", 50f, "aptX HD", R.drawable.img_model_accentum),
+    ACCENTUM_PLUS("accentum_plus", "ACCENTUM Plus", 50f, "aptX Adaptive", R.drawable.img_model_accentum_plus),
+    MOMENTUM_4("momentum_4", "MOMENTUM 4", 60f, "aptX Adaptive", R.drawable.img_model_momentum4),
+    MOMENTUM_5("momentum_5", "MOMENTUM 5", 65f, "aptX Lossless", R.drawable.img_model_momentum5);
 
     companion object {
         fun fromPref(value: String?): HeadphoneModel? {
@@ -97,6 +98,7 @@ data class HeadphoneState(
     val model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
     val batteryLevel: Int = -1,
     val codecName: String = "",
+    val codecStatusNote: String = "",
     val ancMode: AncMode = AncMode.ANC,
     val lastAncStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
@@ -120,9 +122,12 @@ object HeadphoneStateStore {
         _state.value = newState
     }
 
-    fun updateCodec(codec: String) {
-        if (codec.isBlank()) return
-        _state.value = _state.value.copy(codecName = codec)
+    fun updateCodec(codec: String, note: String = "") {
+        val current = _state.value
+        _state.value = current.copy(
+            codecName = if (codec.isNotBlank()) codec else current.codecName,
+            codecStatusNote = if (codec.isNotBlank()) "" else note.ifBlank { current.codecStatusNote }
+        )
     }
 
     fun updateAncMode(mode: AncMode, statusText: String = "") {
@@ -143,6 +148,7 @@ object HeadphoneStateStore {
             isConnected = false,
             isTestMode = false,
             codecName = "",
+            codecStatusNote = "",
             lastUpdatedMs = System.currentTimeMillis()
         )
     }

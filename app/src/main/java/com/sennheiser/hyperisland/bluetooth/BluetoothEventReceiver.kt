@@ -2,6 +2,7 @@ package com.sennheiser.hyperisland.bluetooth
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothCodecStatus
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothProfile
@@ -56,6 +57,19 @@ class BluetoothEventReceiver : BroadcastReceiver() {
                 val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
                 if (level in 0..100) {
                     HeadphoneMonitorService.notifyBatteryChanged(context, device, level)
+                }
+            }
+
+            BluetoothCodecReader.ACTION_CODEC_CONFIG_CHANGED -> {
+                val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(BluetoothCodecReader.EXTRA_CODEC_STATUS, BluetoothCodecStatus::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(BluetoothCodecReader.EXTRA_CODEC_STATUS)
+                }
+                val codec = BluetoothCodecReader.mapCodecName(status?.codecConfig)
+                if (codec.isNotBlank()) {
+                    HeadphoneMonitorService.notifyCodecChanged(context, codec)
                 }
             }
         }

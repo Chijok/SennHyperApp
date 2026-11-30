@@ -291,7 +291,7 @@ private fun SennHyperAppRoot(
                     previewModel = previewModel,
                     previewLevel = previewLevel,
                     ancMode = state.ancMode,
-                    codecName = state.codecName.ifBlank { "aptX Adaptive" },
+                    codecName = state.codecName.ifBlank { previewModel.defaultPreviewCodec },
                     displayMode = batteryDisplayMode,
                     onDisplayModeChange = {
                         batteryDisplayMode = it
@@ -399,7 +399,7 @@ private fun StatsTabContent(
         StatRow("Статус", if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено")
         StatRow("Модель", state.model.displayName)
         StatRow("Заряд", if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—")
-        StatRow("Кодек", state.codecName.ifBlank { "—" })
+        StatRow("Кодек", state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } })
         StatRow("Джерело заряду", state.source.label)
     }
 
@@ -1060,7 +1060,7 @@ private fun HyperIslandPreview(
     colorTheme: BatteryColorTheme
 ) {
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
-    val codecLabel = state.codecName.ifBlank { "aptX Adaptive" }
+    val codecLabel = if (state.isConnected && !state.isTestMode) state.codecName else state.codecName.ifBlank { state.model.defaultPreviewCodec }
 
     val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme) {
         HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
@@ -1115,7 +1115,7 @@ private fun HyperIslandPreview(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${state.ancMode.shortLabel} · $codecLabel · ≈ ${state.estimatedHoursLeft} год",
+                    text = listOfNotNull(state.ancMode.shortLabel, codecLabel.takeIf { it.isNotBlank() }, "≈ ${state.estimatedHoursLeft} год").joinToString(" · "),
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp
                 )
