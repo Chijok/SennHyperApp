@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0E1015</color>
+    <color name="ic_launcher_background">#000000</color>
     <color name="accent_blue">#009CDE</color>
+    <color name="hyperos_blue">#007BE5</color>
 </resources>

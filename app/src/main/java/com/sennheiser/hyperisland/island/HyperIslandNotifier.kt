@@ -54,8 +54,7 @@ class HyperIslandNotifier(private val context: Context) {
     fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean) {
         val displayMode = prefs.batteryDisplayMode
         val colorTheme = prefs.batteryColorTheme
-        val customRgb = prefs.customAccentRgb
-        val activeAccent = HeadphoneIconRenderer.resolveAccentColor(context, colorTheme, customRgb)
+        val activeAccent = HeadphoneIconRenderer.resolveAppAccentColor(context, prefs.appUiTheme)
         val activeAccentHex = HeadphoneIconRenderer.toHexColor(activeAccent)
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
@@ -92,7 +91,6 @@ class HyperIslandNotifier(private val context: Context) {
                 null
             },
             colorTheme = colorTheme,
-            customRgb = customRgb,
             sizePx = 144
         )
         val expandedPhotoBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
@@ -100,19 +98,18 @@ class HyperIslandNotifier(private val context: Context) {
             model = state.model,
             batteryPercentForRing = state.batteryLevel,
             colorTheme = colorTheme,
-            customRgb = customRgb,
             sizePx = 144
         )
 
         val pillRightBitmap = when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(context, state.batteryLevel, colorTheme, customRgb)
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(context, state.batteryLevel, colorTheme, customRgb, 128)
+                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(context, state.batteryLevel, showTextInside = false, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
             BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(context, state.batteryLevel, showTextInside = true, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }
 
         val ancOnBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.ANC, state.ancMode == AncMode.ANC, activeAccent)
@@ -158,7 +155,6 @@ class HyperIslandNotifier(private val context: Context) {
                 state = state,
                 batteryText = batteryText,
                 colorTheme = colorTheme,
-                customRgb = customRgb,
                 ancOnBmp = ancOnBmp,
                 ancTransBmp = ancTransBmp,
                 ancOffBmp = ancOffBmp,
@@ -198,7 +194,6 @@ class HyperIslandNotifier(private val context: Context) {
         state: HeadphoneState,
         batteryText: String,
         colorTheme: BatteryColorTheme,
-        customRgb: Int,
         ancOnBmp: Bitmap,
         ancTransBmp: Bitmap,
         ancOffBmp: Bitmap,
@@ -216,7 +211,7 @@ class HyperIslandNotifier(private val context: Context) {
         rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
 
         rv.setTextViewText(R.id.tv_island_battery, batteryText)
-        rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(context, state.batteryLevel, colorTheme, customRgb))
+        rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme))
 
         if (state.codecName.isNotBlank()) {
             rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
@@ -456,16 +451,16 @@ class HyperIslandNotifier(private val context: Context) {
         activeAccentHex: String
     ): JSONObject {
         val intentUri = buildAncIntent(broadcastAction).toUri(Intent.URI_INTENT_SCHEME)
+        val brightAccent = try {
+            HeadphoneIconRenderer.isColorBright(android.graphics.Color.parseColor(activeAccentHex))
+        } catch (_: Throwable) {
+            false
+        }
         return JSONObject().apply {
             put("type", 0)
             put("action", actionKey)
             put("actionIcon", picKey)
             put("actionTitle", title)
-            val brightAccent = try {
-                HeadphoneIconRenderer.isColorBright(android.graphics.Color.parseColor(activeAccentHex))
-            } catch (_: Throwable) {
-                false
-            }
             put("actionBgColor", if (isSelected) activeAccentHex else "#2A2F3B")
             put("actionTitleColor", if (isSelected && brightAccent) "#0B0D12" else "#FFFFFF")
             put("actionIntentType", 2)

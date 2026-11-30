@@ -11,39 +11,32 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
 object HeadphoneIconRenderer {
 
-    /** Resolves Material You wallpaper accent color on Android 12+ (minSdk = 31). */
     fun getMaterialYouAccent(context: Context): Int {
         return try {
             ContextCompat.getColor(context, android.R.color.system_accent1_300)
         } catch (_: Throwable) {
-            Color.parseColor("#009CDE")
+            Color.parseColor("#007BE5")
         }
     }
 
-    /** Resolves active UI/ANC accent color based on theme (Material You, Custom RGB, or Sennheiser Blue). */
-    fun resolveAccentColor(
-        context: Context,
-        theme: BatteryColorTheme,
-        customRgb: Int
-    ): Int {
-        return when (theme) {
-            BatteryColorTheme.MATERIAL_YOU -> getMaterialYouAccent(context)
-            BatteryColorTheme.CUSTOM_RGB -> customRgb
-            BatteryColorTheme.HYPER_OS -> Color.WHITE
-            BatteryColorTheme.SENNHEISER_BLUE, BatteryColorTheme.DYNAMIC -> Color.parseColor("#009CDE")
+    /** Resolves active ANC button / accent color matching the selected AppUiTheme. */
+    fun resolveAppAccentColor(context: Context, appTheme: AppUiTheme): Int {
+        return when (appTheme) {
+            AppUiTheme.HYPER_OS -> Color.parseColor("#007BE5")
+            AppUiTheme.SMART_CONTROL -> Color.parseColor("#009CDE")
+            AppUiTheme.MATERIAL_YOU -> getMaterialYouAccent(context)
         }
     }
 
     fun batteryColor(
-        context: Context,
         batteryPercent: Int,
-        theme: BatteryColorTheme,
-        customRgb: Int = Color.parseColor("#009CDE")
+        theme: BatteryColorTheme
     ): Int {
         val clamped = batteryPercent.coerceIn(0, 100)
         return when (theme) {
@@ -51,10 +44,6 @@ object HeadphoneIconRenderer {
                 if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else Color.parseColor("#009CDE")
             BatteryColorTheme.HYPER_OS ->
                 if (batteryPercent in 0..20) Color.parseColor("#FF3B30") else Color.parseColor("#F2F4F8")
-            BatteryColorTheme.MATERIAL_YOU ->
-                if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else getMaterialYouAccent(context)
-            BatteryColorTheme.CUSTOM_RGB ->
-                if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else customRgb
             BatteryColorTheme.DYNAMIC -> when {
                 batteryPercent < 0 -> Color.parseColor("#009CDE")
                 clamped <= 20 -> Color.parseColor("#FF3B30")
@@ -81,7 +70,6 @@ object HeadphoneIconRenderer {
         model: HeadphoneModel,
         batteryPercentForRing: Int? = null,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        customRgb: Int = Color.parseColor("#009CDE"),
         sizePx: Int = 144
     ): Bitmap {
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -124,7 +112,7 @@ object HeadphoneIconRenderer {
             canvas.drawArc(oval, 0f, 360f, false, trackPaint)
 
             val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = batteryColor(context, batteryPercentForRing, colorTheme, customRgb)
+                color = batteryColor(batteryPercentForRing, colorTheme)
                 style = Paint.Style.STROKE
                 strokeWidth = ringStroke
                 strokeCap = Paint.Cap.ROUND
@@ -137,10 +125,8 @@ object HeadphoneIconRenderer {
     }
 
     fun createHyperOsBatteryBitmap(
-        context: Context,
         batteryPercent: Int,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        customRgb: Int = Color.parseColor("#009CDE"),
         widthPx: Int = 160,
         heightPx: Int = 100
     ): Bitmap {
@@ -148,7 +134,7 @@ object HeadphoneIconRenderer {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val fillColor = batteryColor(context, batteryPercent, colorTheme, customRgb)
+        val fillColor = batteryColor(batteryPercent, colorTheme)
         val padY = heightPx * 0.14f
         val padLeft = widthPx * 0.04f
         val nubWidth = widthPx * 0.07f
@@ -213,11 +199,9 @@ object HeadphoneIconRenderer {
     }
 
     fun createBatteryRingBitmap(
-        context: Context,
         batteryPercent: Int,
         showTextInside: Boolean,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        customRgb: Int = Color.parseColor("#009CDE"),
         sizePx: Int = 128
     ): Bitmap {
         val clamped = batteryPercent.coerceIn(0, 100)
@@ -226,7 +210,7 @@ object HeadphoneIconRenderer {
         val stroke = sizePx * (if (showTextInside) 0.11f else 0.16f)
         val inset = stroke / 2f + sizePx * 0.08f
         val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
-        val ringColor = batteryColor(context, batteryPercent, colorTheme, customRgb)
+        val ringColor = batteryColor(batteryPercent, colorTheme)
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#33FFFFFF")
@@ -266,17 +250,15 @@ object HeadphoneIconRenderer {
     }
 
     fun createPercentTextBitmap(
-        context: Context,
         batteryPercent: Int,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        customRgb: Int = Color.parseColor("#009CDE"),
         sizePx: Int = 128
     ): Bitmap {
         val clamped = batteryPercent.coerceIn(0, 100)
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = batteryColor(context, batteryPercent, colorTheme, customRgb)
+            color = batteryColor(batteryPercent, colorTheme)
             textAlign = Paint.Align.CENTER
             textSize = sizePx * 0.40f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)

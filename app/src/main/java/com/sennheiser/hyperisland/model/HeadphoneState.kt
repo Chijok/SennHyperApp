@@ -20,12 +20,24 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
     OFF("Вимк", "ANC вимкнено")
 }
 
+/** Theme of the SennHyperApp interface itself. */
+enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
+    HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi #007BE5"),
+    SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser #009CDE"),
+    MATERIAL_YOU("material_you", "Material You", "Динамічна палітра шпалер Android");
+
+    companion object {
+        fun fromPref(value: String?): AppUiTheme {
+            return entries.firstOrNull { it.prefValue == value } ?: HYPER_OS
+        }
+    }
+}
+
+/** Color style for the battery indicator on Hyper Island. */
 enum class BatteryColorTheme(val prefValue: String, val label: String) {
     DYNAMIC("dynamic", "Динамічний"),
     SENNHEISER_BLUE("sennheiser_blue", "Smart Control"),
-    HYPER_OS("hyper_os", "HyperOS"),
-    MATERIAL_YOU("material_you", "Material You"),
-    CUSTOM_RGB("custom_rgb", "Свій RGB");
+    HYPER_OS("hyper_os", "HyperOS");
 
     companion object {
         fun fromPref(value: String?): BatteryColorTheme {

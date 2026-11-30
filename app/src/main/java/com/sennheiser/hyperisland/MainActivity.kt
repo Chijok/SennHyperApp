@@ -6,7 +6,6 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,15 +38,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,15 +59,14 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +85,7 @@ import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
 import com.sennheiser.hyperisland.island.HyperIslandNotifier
 import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.ChangelogRepository
@@ -93,10 +96,12 @@ import com.sennheiser.hyperisland.model.ReleaseKind
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import kotlin.math.roundToInt
 
+private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
+
 private enum class AppTab(val label: String) {
     STATS("Статистика"),
-    SETTINGS("Налаштування"),
-    CHANGELOG("Оновлення")
+    APPEARANCE("Оформлення"),
+    SETTINGS("Налаштування")
 }
 
 class MainActivity : ComponentActivity() {
@@ -116,35 +121,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val prefs = remember { AppPreferences(context) }
-            var colorTheme by remember { mutableStateOf(prefs.batteryColorTheme) }
-            var customRgb by remember { mutableIntStateOf(prefs.customAccentRgb) }
+            var appUiTheme by remember { mutableStateOf(prefs.appUiTheme) }
 
-            val accentInt = remember(colorTheme, customRgb) {
-                HeadphoneIconRenderer.resolveAccentColor(context, colorTheme, customRgb)
-            }
-            val accentComposeColor = Color(accentInt)
-            val onAccentColor = if (HeadphoneIconRenderer.isColorBright(accentInt)) Color(0xFF0B0D12) else Color.White
+            val scheme = remember(appUiTheme) { buildAppColorScheme(context, appUiTheme) }
 
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = accentComposeColor,
-                    onPrimary = onAccentColor,
-                    background = Color(0xFF0B0D12),
-                    surface = Color(0xFF151922)
-                )
-            ) {
+            MaterialTheme(colorScheme = scheme) {
                 SennHyperAppRoot(
-                    colorTheme = colorTheme,
-                    customRgb = customRgb,
-                    accentColor = accentComposeColor,
-                    onColorThemeChange = {
-                        colorTheme = it
-                        prefs.batteryColorTheme = it
-                        HeadphoneMonitorService.refreshIsland(context)
-                    },
-                    onCustomRgbChange = {
-                        customRgb = it
-                        prefs.customAccentRgb = it
+                    appUiTheme = appUiTheme,
+                    onAppUiThemeChange = {
+                        appUiTheme = it
+                        prefs.appUiTheme = it
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     onRequestPermissions = { requestRuntimePermissions() }
@@ -172,13 +158,36 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
+    return when (theme) {
+        AppUiTheme.HYPER_OS -> darkColorScheme(
+            primary = Color(0xFF007BE5),
+            onPrimary = Color.White,
+            background = Color(0xFF000000),
+            surface = Color(0xFF1C1C1E),
+            surfaceVariant = Color(0xFF262629),
+            onBackground = Color.White,
+            onSurface = Color.White,
+            onSurfaceVariant = Color(0xFF9E9EA4)
+        )
+        AppUiTheme.SMART_CONTROL -> darkColorScheme(
+            primary = Color(0xFF009CDE),
+            onPrimary = Color.White,
+            background = Color(0xFF000000),
+            surface = Color(0xFF141416),
+            surfaceVariant = Color(0xFF1E1F23),
+            onBackground = Color.White,
+            onSurface = Color.White,
+            onSurfaceVariant = Color(0xFF9A9CA3)
+        )
+        AppUiTheme.MATERIAL_YOU -> dynamicDarkColorScheme(context)
+    }
+}
+
 @Composable
 private fun SennHyperAppRoot(
-    colorTheme: BatteryColorTheme,
-    customRgb: Int,
-    accentColor: Color,
-    onColorThemeChange: (BatteryColorTheme) -> Unit,
-    onCustomRgbChange: (Int) -> Unit,
+    appUiTheme: AppUiTheme,
+    onAppUiThemeChange: (AppUiTheme) -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     val context = LocalContext.current
@@ -192,17 +201,22 @@ private fun SennHyperAppRoot(
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
+    var batteryColorTheme by remember { mutableStateOf(prefs.batteryColorTheme) }
     var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
 
     val previewModel = remember(selectedModelPref, state.deviceName) {
         HeadphoneModel.fromPref(selectedModelPref) ?: state.model
     }
     val previewLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
+    val accentColor = MaterialTheme.colorScheme.primary
+    val bgColor = MaterialTheme.colorScheme.background
+    val cardColor = MaterialTheme.colorScheme.surface
+    val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
 
     Scaffold(
-        containerColor = Color(0xFF0B0D12),
+        containerColor = bgColor,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF11151E)) {
+            NavigationBar(containerColor = cardColor) {
                 NavigationBarItem(
                     selected = selectedTab == AppTab.STATS,
                     onClick = { selectedTab = AppTab.STATS },
@@ -210,16 +224,16 @@ private fun SennHyperAppRoot(
                     label = { Text(AppTab.STATS.label) }
                 )
                 NavigationBarItem(
-                    selected = selectedTab == AppTab.SETTINGS,
-                    onClick = { selectedTab = AppTab.SETTINGS },
-                    icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
-                    label = { Text(AppTab.SETTINGS.label) }
+                    selected = selectedTab == AppTab.APPEARANCE,
+                    onClick = { selectedTab = AppTab.APPEARANCE },
+                    icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                    label = { Text(AppTab.APPEARANCE.label) }
                 )
                 NavigationBarItem(
-                    selected = selectedTab == AppTab.CHANGELOG,
-                    onClick = { selectedTab = AppTab.CHANGELOG },
-                    icon = { Icon(Icons.Rounded.History, contentDescription = null) },
-                    label = { Text(AppTab.CHANGELOG.label) }
+                    selected = selectedTab == AppTab.SETTINGS,
+                    onClick = { selectedTab = AppTab.SETTINGS },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                    label = { Text(AppTab.SETTINGS.label) }
                 )
             }
         }
@@ -232,7 +246,6 @@ private fun SennHyperAppRoot(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // App Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -243,7 +256,7 @@ private fun SennHyperAppRoot(
                         text = "SennHyperApp",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = selectedTab.label,
@@ -252,9 +265,9 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = "v1.6.1",
+                    text = "v1.7.0",
                     fontSize = 12.sp,
-                    color = Color(0xFF64748B)
+                    color = subtleText
                 )
             }
 
@@ -263,14 +276,11 @@ private fun SennHyperAppRoot(
                     context = context,
                     state = state.copy(model = previewModel),
                     displayMode = batteryDisplayMode,
-                    colorTheme = colorTheme,
-                    customRgb = customRgb,
-                    accentColor = accentColor,
-                    autoHideSeconds = autoHideSeconds.roundToInt(),
-                    onRequestPermissions = onRequestPermissions
+                    colorTheme = batteryColorTheme,
+                    autoHideSeconds = autoHideSeconds.roundToInt()
                 )
 
-                AppTab.SETTINGS -> SettingsTabContent(
+                AppTab.APPEARANCE -> AppearanceTabContent(
                     context = context,
                     previewModel = previewModel,
                     previewLevel = previewLevel,
@@ -288,11 +298,12 @@ private fun SennHyperAppRoot(
                         prefs.enableCustomExpandedCard = it
                         HeadphoneMonitorService.refreshIsland(context)
                     },
-                    colorTheme = colorTheme,
-                    customRgb = customRgb,
-                    accentColor = accentColor,
-                    onColorThemeChange = onColorThemeChange,
-                    onCustomRgbChange = onCustomRgbChange,
+                    colorTheme = batteryColorTheme,
+                    onColorThemeChange = {
+                        batteryColorTheme = it
+                        prefs.batteryColorTheme = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
                     selectedModelPref = selectedModelPref,
                     onModelPrefChange = {
                         selectedModelPref = it
@@ -313,15 +324,20 @@ private fun SennHyperAppRoot(
                     onAutoHideChange = {
                         autoHideSeconds = it
                         prefs.islandAutoHideSeconds = it.roundToInt()
-                    },
+                    }
+                )
+
+                AppTab.SETTINGS -> SettingsTabContent(
+                    context = context,
+                    appUiTheme = appUiTheme,
+                    onAppUiThemeChange = onAppUiThemeChange,
                     pinnedMac = pinnedMac,
                     onPinnedMacChange = {
                         pinnedMac = it
                         prefs.targetDeviceMac = it
-                    }
+                    },
+                    onRequestPermissions = onRequestPermissions
                 )
-
-                AppTab.CHANGELOG -> ChangelogTabContent(accentColor = accentColor)
             }
         }
     }
@@ -333,26 +349,13 @@ private fun StatsTabContent(
     state: HeadphoneState,
     displayMode: BatteryDisplayMode,
     colorTheme: BatteryColorTheme,
-    customRgb: Int,
-    accentColor: Color,
-    autoHideSeconds: Int,
-    onRequestPermissions: () -> Unit
+    autoHideSeconds: Int
 ) {
-    val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
-    val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
-    val hasOverlayPerm = Settings.canDrawOverlays(context)
-    val hasBtPerm = ContextCompat.checkSelfPermission(
-        context, Manifest.permission.BLUETOOTH_CONNECT
-    ) == PackageManager.PERMISSION_GRANTED
-    val ignoringBatteryOpt = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
-        .isIgnoringBatteryOptimizations(context.packageName)
-
     HyperIslandPreview(
         context = context,
         state = state,
         displayMode = displayMode,
-        colorTheme = colorTheme,
-        customRgb = customRgb
+        colorTheme = colorTheme
     )
 
     Row(
@@ -366,7 +369,7 @@ private fun StatsTabContent(
                 .height(50.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = accentColor,
+                containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
@@ -386,7 +389,6 @@ private fun StatsTabContent(
         }
     }
 
-    // Live Telemetry Card
     SectionCard(title = "Стан підключення") {
         StatRow("Статус", if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено")
         StatRow("Модель", state.model.displayName)
@@ -395,7 +397,6 @@ private fun StatsTabContent(
         StatRow("Джерело заряду", state.source.label)
     }
 
-    // ANC Control Card
     SectionCard(title = "Керування ANC") {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -414,14 +415,244 @@ private fun StatsTabContent(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = state.lastAncStatus,
-                color = Color(0xFF94A3B8),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
     }
+}
 
-    // HyperOS Diagnostics & Permissions
-    SectionCard(title = "Діагностика Xiaomi HyperOS") {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceTabContent(
+    context: Context,
+    previewModel: HeadphoneModel,
+    previewLevel: Int,
+    ancMode: AncMode,
+    codecName: String,
+    displayMode: BatteryDisplayMode,
+    onDisplayModeChange: (BatteryDisplayMode) -> Unit,
+    customExpandedEnabled: Boolean,
+    onCustomExpandedChange: (Boolean) -> Unit,
+    colorTheme: BatteryColorTheme,
+    onColorThemeChange: (BatteryColorTheme) -> Unit,
+    selectedModelPref: String,
+    onModelPrefChange: (String) -> Unit,
+    nativeIslandEnabled: Boolean,
+    onNativeIslandChange: (Boolean) -> Unit,
+    overlayEnabled: Boolean,
+    onOverlayChange: (Boolean) -> Unit,
+    autoHideSeconds: Float,
+    onAutoHideChange: (Float) -> Unit
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+
+    SectionCard(title = "Стиль згорнутого острівця") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BatteryDisplayMode.entries.forEach { mode ->
+                VisualStyleOptionPill(
+                    context = context,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    mode = mode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = displayMode == mode,
+                    onClick = { onDisplayModeChange(mode) }
+                )
+            }
+        }
+    }
+
+    SectionCard(title = "Дизайн розгорнутої картки") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExpandedCardStyleVisual(
+                title = "Новий стиль (RemoteViews)",
+                subtitle = "Фото, кодек, ANC та Smart Control",
+                isNewStyle = true,
+                model = previewModel,
+                batteryLevel = previewLevel,
+                codecName = codecName,
+                ancMode = ancMode,
+                colorTheme = colorTheme,
+                accentColor = accentColor,
+                selected = customExpandedEnabled,
+                onClick = { onCustomExpandedChange(true) }
+            )
+            ExpandedCardStyleVisual(
+                title = "Старий стиль (HyperOS Шаблон)",
+                subtitle = "Компактна системна картка + кнопки ANC",
+                isNewStyle = false,
+                model = previewModel,
+                batteryLevel = previewLevel,
+                codecName = codecName,
+                ancMode = ancMode,
+                colorTheme = colorTheme,
+                accentColor = accentColor,
+                selected = !customExpandedEnabled,
+                onClick = { onCustomExpandedChange(false) }
+            )
+        }
+    }
+
+    SectionCard(title = "Колір індикатора острівця") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ColorThemeCard(
+                title = "Динамічний",
+                dotColors = listOf(Color(0xFF34C759), Color(0xFFFF9F0A), Color(0xFFFF3B30)),
+                selected = colorTheme == BatteryColorTheme.DYNAMIC,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.DYNAMIC) },
+                modifier = Modifier.weight(1f)
+            )
+            ColorThemeCard(
+                title = "Smart Control",
+                dotColors = listOf(Color(0xFF009CDE)),
+                selected = colorTheme == BatteryColorTheme.SENNHEISER_BLUE,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.SENNHEISER_BLUE) },
+                modifier = Modifier.weight(1f)
+            )
+            ColorThemeCard(
+                title = "HyperOS",
+                dotColors = listOf(Color(0xFFF2F4F8), Color(0xFF6E7482)),
+                selected = colorTheme == BatteryColorTheme.HYPER_OS,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.HYPER_OS) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    SectionCard(title = "Модель навушників") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = selectedModelPref == "auto",
+                onClick = { onModelPrefChange("auto") },
+                label = { Text("Авто") }
+            )
+            HeadphoneModel.entries.forEach { model ->
+                FilterChip(
+                    selected = selectedModelPref == model.prefValue,
+                    onClick = { onModelPrefChange(model.prefValue) },
+                    leadingIcon = {
+                        Image(
+                            painter = painterResource(id = model.imageRes),
+                            contentDescription = model.displayName,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                        )
+                    },
+                    label = { Text(model.displayName) }
+                )
+            }
+        }
+    }
+
+    SectionCard(title = "Режими та таймер") {
+        ToggleRow(
+            title = "Нативний Xiaomi Hyper Island",
+            subtitle = "Системні сповіщення HyperOS 2/3",
+            checked = nativeIslandEnabled,
+            onCheckedChange = onNativeIslandChange
+        )
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            title = "Overlay-острівець (резерв)",
+            subtitle = "Додаткова капсула поверх камери",
+            checked = overlayEnabled,
+            onCheckedChange = onOverlayChange
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp
+        )
+        Slider(
+            value = autoHideSeconds,
+            onValueChange = onAutoHideChange,
+            valueRange = 3f..20f,
+            steps = 16
+        )
+    }
+}
+
+@Composable
+private fun SettingsTabContent(
+    context: Context,
+    appUiTheme: AppUiTheme,
+    onAppUiThemeChange: (AppUiTheme) -> Unit,
+    pinnedMac: String,
+    onPinnedMacChange: (String) -> Unit,
+    onRequestPermissions: () -> Unit
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    val materialYouDot = remember { Color(HeadphoneIconRenderer.getMaterialYouAccent(context)) }
+    val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
+    val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
+    val hasOverlayPerm = Settings.canDrawOverlays(context)
+    val hasBtPerm = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.BLUETOOTH_CONNECT
+    ) == PackageManager.PERMISSION_GRANTED
+    val ignoringBatteryOpt = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+        .isIgnoringBatteryOptimizations(context.packageName)
+
+    val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
+    var showChangelog by remember { mutableStateOf(false) }
+
+    // 1. App UI Theme Selector (HyperOS / Smart Control / Material You)
+    SectionCard(title = "Тема додатку") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppUiTheme.entries.forEach { theme ->
+                val swatchColor = when (theme) {
+                    AppUiTheme.HYPER_OS -> Color(0xFF007BE5)
+                    AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+                    AppUiTheme.MATERIAL_YOU -> materialYouDot
+                }
+                val selected = appUiTheme == theme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) accentColor else Color(0x22FFFFFF),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onAppUiThemeChange(theme) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    if (selected) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Permissions & HyperOS Diagnostics
+    SectionCard(title = "Дозволи та діагностика HyperOS") {
         DiagnosticRow("Версія HyperOS", hyperOsVersion, ok = hyperOsVersion != "Не визначено")
         DiagnosticRow("Дозвіл Bluetooth", if (hasBtPerm) "Надано" else "Потрібен", ok = hasBtPerm)
         DiagnosticRow("Поверх інших вікон", if (hasOverlayPerm) "Надано" else "Вимкнено", ok = hasOverlayPerm)
@@ -465,193 +696,15 @@ private fun StatsTabContent(
             }
         }
     }
-}
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SettingsTabContent(
-    context: Context,
-    previewModel: HeadphoneModel,
-    previewLevel: Int,
-    ancMode: AncMode,
-    codecName: String,
-    displayMode: BatteryDisplayMode,
-    onDisplayModeChange: (BatteryDisplayMode) -> Unit,
-    customExpandedEnabled: Boolean,
-    onCustomExpandedChange: (Boolean) -> Unit,
-    colorTheme: BatteryColorTheme,
-    customRgb: Int,
-    accentColor: Color,
-    onColorThemeChange: (BatteryColorTheme) -> Unit,
-    onCustomRgbChange: (Int) -> Unit,
-    selectedModelPref: String,
-    onModelPrefChange: (String) -> Unit,
-    nativeIslandEnabled: Boolean,
-    onNativeIslandChange: (Boolean) -> Unit,
-    overlayEnabled: Boolean,
-    onOverlayChange: (Boolean) -> Unit,
-    autoHideSeconds: Float,
-    onAutoHideChange: (Float) -> Unit,
-    pinnedMac: String,
-    onPinnedMacChange: (String) -> Unit
-) {
-    val hasBtPerm = ContextCompat.checkSelfPermission(
-        context, Manifest.permission.BLUETOOTH_CONNECT
-    ) == PackageManager.PERMISSION_GRANTED
-    val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
-    val materialYouColor = remember { Color(HeadphoneIconRenderer.getMaterialYouAccent(context)) }
-
-    // 1. Visual Island Pill Styles
-    SectionCard(title = "Стиль згорнутого острівця") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            BatteryDisplayMode.entries.forEach { mode ->
-                VisualStyleOptionPill(
-                    context = context,
-                    model = previewModel,
-                    batteryLevel = previewLevel,
-                    mode = mode,
-                    colorTheme = colorTheme,
-                    customRgb = customRgb,
-                    accentColor = accentColor,
-                    selected = displayMode == mode,
-                    onClick = { onDisplayModeChange(mode) }
-                )
-            }
-        }
-    }
-
-    // 2. Visual Expanded Card Style Picker (New vs Old)
-    SectionCard(title = "Дизайн розгорнутої картки") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExpandedCardStyleVisual(
-                context = context,
-                title = "Новий стиль (RemoteViews)",
-                subtitle = "Фото, кодек, ANC та Smart Control",
-                isNewStyle = true,
-                model = previewModel,
-                batteryLevel = previewLevel,
-                codecName = codecName,
-                ancMode = ancMode,
-                colorTheme = colorTheme,
-                customRgb = customRgb,
-                accentColor = accentColor,
-                selected = customExpandedEnabled,
-                onClick = { onCustomExpandedChange(true) }
-            )
-            ExpandedCardStyleVisual(
-                context = context,
-                title = "Старий стиль (HyperOS Шаблон)",
-                subtitle = "Компактна системна картка + кнопки ANC",
-                isNewStyle = false,
-                model = previewModel,
-                batteryLevel = previewLevel,
-                codecName = codecName,
-                ancMode = ancMode,
-                colorTheme = colorTheme,
-                customRgb = customRgb,
-                accentColor = accentColor,
-                selected = !customExpandedEnabled,
-                onClick = { onCustomExpandedChange(false) }
-            )
-        }
-    }
-
-    // 3. Exact Color Settings (Dynamic, Smart Control, Material You, Custom RGB)
-    SectionCard(title = "Колір індикатора та акценту") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ColorThemeCard(
-                    title = "Динамічний",
-                    dotColors = listOf(Color(0xFF34C759), Color(0xFFFF9F0A), Color(0xFFFF3B30)),
-                    selected = colorTheme == BatteryColorTheme.DYNAMIC,
-                    accentColor = accentColor,
-                    onClick = { onColorThemeChange(BatteryColorTheme.DYNAMIC) },
-                    modifier = Modifier.weight(1f)
-                )
-                ColorThemeCard(
-                    title = "Smart Control",
-                    dotColors = listOf(Color(0xFF009CDE)),
-                    selected = colorTheme == BatteryColorTheme.SENNHEISER_BLUE,
-                    accentColor = accentColor,
-                    onClick = { onColorThemeChange(BatteryColorTheme.SENNHEISER_BLUE) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ColorThemeCard(
-                    title = "HyperOS",
-                    dotColors = listOf(Color(0xFFF2F4F8), Color(0xFF6E7482)),
-                    selected = colorTheme == BatteryColorTheme.HYPER_OS,
-                    accentColor = accentColor,
-                    onClick = { onColorThemeChange(BatteryColorTheme.HYPER_OS) },
-                    modifier = Modifier.weight(1f)
-                )
-                ColorThemeCard(
-                    title = "Material You",
-                    dotColors = listOf(materialYouColor),
-                    selected = colorTheme == BatteryColorTheme.MATERIAL_YOU,
-                    accentColor = accentColor,
-                    onClick = { onColorThemeChange(BatteryColorTheme.MATERIAL_YOU) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            ColorThemeCard(
-                title = "Свій RGB",
-                dotColors = listOf(Color(customRgb)),
-                selected = colorTheme == BatteryColorTheme.CUSTOM_RGB,
-                accentColor = accentColor,
-                onClick = { onColorThemeChange(BatteryColorTheme.CUSTOM_RGB) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (colorTheme == BatteryColorTheme.CUSTOM_RGB) {
-                Spacer(Modifier.height(4.dp))
-                RgbColorPickerPanel(
-                    currentRgb = customRgb,
-                    onRgbChanged = onCustomRgbChange
-                )
-            }
-        }
-    }
-
-    // 4. Model & Bluetooth Device Binding
-    SectionCard(title = "Модель та Bluetooth-пристрій") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = selectedModelPref == "auto",
-                onClick = { onModelPrefChange("auto") },
-                label = { Text("Авто") }
-            )
-            HeadphoneModel.entries.forEach { model ->
-                FilterChip(
-                    selected = selectedModelPref == model.prefValue,
-                    onClick = { onModelPrefChange(model.prefValue) },
-                    leadingIcon = {
-                        Image(
-                            painter = painterResource(id = model.imageRes),
-                            contentDescription = model.displayName,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                        )
-                    },
-                    label = { Text(model.displayName) }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Text("Прив'язка до спареного пристрою:", color = Color(0xFF94A3B8), fontSize = 12.sp)
-        Spacer(Modifier.height(6.dp))
+    // 3. Bluetooth & Target Device
+    SectionCard(title = "Bluetooth і пристрій") {
+        Text(
+            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання Sennheiser:",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(8.dp))
         FilterChip(
             selected = pinnedMac.isEmpty(),
             onClick = { onPinnedMacChange("") },
@@ -667,150 +720,97 @@ private fun SettingsTabContent(
         }
     }
 
-    // 5. Modes & Timer
-    SectionCard(title = "Поведінка та таймер") {
-        ToggleRow(
-            title = "Нативний Xiaomi Hyper Island",
-            subtitle = "Системні сповіщення HyperOS 2/3",
-            checked = nativeIslandEnabled,
-            onCheckedChange = onNativeIslandChange
-        )
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Overlay-острівець (резерв)",
-            subtitle = "Додаткова капсула поверх камери",
-            checked = overlayEnabled,
-            onCheckedChange = onOverlayChange
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
-            color = Color(0xFFCBD5E1),
-            fontSize = 13.sp
-        )
-        Slider(
-            value = autoHideSeconds,
-            onValueChange = onAutoHideChange,
-            valueRange = 3f..20f,
-            steps = 16
-        )
-    }
-}
-
-@Composable
-private fun RgbColorPickerPanel(
-    currentRgb: Int,
-    onRgbChanged: (Int) -> Unit
-) {
-    val r = AndroidColor.red(currentRgb)
-    val g = AndroidColor.green(currentRgb)
-    val b = AndroidColor.blue(currentRgb)
-    val hexText = HeadphoneIconRenderer.toHexColor(currentRgb)
-
-    val presets = listOf(
-        0xFF009CDE.toInt(),
-        0xFF34C759.toInt(),
-        0xFF8B5CF6.toInt(),
-        0xFFEC4899.toInt(),
-        0xFFFF6B35.toInt(),
-        0xFFF59E0B.toInt(),
-        0xFF06B6D4.toInt(),
-        0xFFFFFFFF.toInt()
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0B0D12))
-            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    // 4. About, GitHub Repository & Changelog
+    SectionCard(title = "Про додаток") {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL))
+                    context.startActivity(intent)
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color(currentRgb))
-                        .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = hexText,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp)
             }
-            Text(
-                text = "RGB($r, $g, $b)",
-                color = Color(0xFF94A3B8),
-                fontSize = 12.sp
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { showChangelog = !showChangelog }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Історія оновлень (фічі / фікси)", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Версія v1.7.0", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            Icon(
+                imageVector = if (showChangelog) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        // Quick preset swatches
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            presets.forEach { preset ->
-                val isCurrent = (preset and 0xFFFFFF) == (currentRgb and 0xFFFFFF)
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color(preset))
-                        .border(if (isCurrent) 2.dp else 1.dp, if (isCurrent) Color.White else Color(0x33FFFFFF), CircleShape)
-                        .clickable { onRgbChanged(preset) }
-                )
+        if (showChangelog) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChangelogRepository.entries.forEach { entry ->
+                    val badgeBg = when (entry.kind) {
+                        ReleaseKind.FEATURE -> accentColor.copy(alpha = 0.22f)
+                        ReleaseKind.FIX -> Color(0x3334C759)
+                        ReleaseKind.RELEASE -> Color(0x338B5CF6)
+                    }
+                    val badgeText = when (entry.kind) {
+                        ReleaseKind.FEATURE -> accentColor
+                        ReleaseKind.FIX -> Color(0xFF34C759)
+                        ReleaseKind.RELEASE -> Color(0xFFA78BFA)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(entry.version, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = entry.kind.badge,
+                                color = badgeText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(badgeBg)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        entry.items.forEach { bullet ->
+                            Text("• $bullet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
         }
-
-        RgbChannelSlider("R", r, Color(0xFFFF453A)) { newR ->
-            onRgbChanged(AndroidColor.rgb(newR, g, b))
-        }
-        RgbChannelSlider("G", g, Color(0xFF32D74B)) { newG ->
-            onRgbChanged(AndroidColor.rgb(r, newG, b))
-        }
-        RgbChannelSlider("B", b, Color(0xFF0A84FF)) { newB ->
-            onRgbChanged(AndroidColor.rgb(r, g, newB))
-        }
-    }
-}
-
-@Composable
-private fun RgbChannelSlider(
-    label: String,
-    value: Int,
-    trackColor: Color,
-    onValueChange: (Int) -> Unit
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = trackColor, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.width(18.dp))
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 255)) },
-            valueRange = 0f..255f,
-            modifier = Modifier.weight(1f),
-            colors = SliderDefaults.colors(
-                thumbColor = trackColor,
-                activeTrackColor = trackColor
-            )
-        )
-        Text("$value", color = Color(0xFFCBD5E1), fontSize = 12.sp, modifier = Modifier.width(30.dp))
     }
 }
 
 @Composable
 private fun ExpandedCardStyleVisual(
-    context: Context,
     title: String,
     subtitle: String,
     isNewStyle: Boolean,
@@ -819,14 +819,13 @@ private fun ExpandedCardStyleVisual(
     codecName: String,
     ancMode: AncMode,
     colorTheme: BatteryColorTheme,
-    customRgb: Int,
     accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit
 ) {
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
-    val bgColor = if (selected) Color(0xFF101929) else Color(0xFF0B0D12)
-    val batteryColor = Color(HeadphoneIconRenderer.batteryColor(context, batteryLevel, colorTheme, customRgb))
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val batteryColor = Color(HeadphoneIconRenderer.batteryColor(batteryLevel, colorTheme))
 
     Column(
         modifier = Modifier
@@ -844,15 +843,14 @@ private fun ExpandedCardStyleVisual(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = Color(0xFF94A3B8), fontSize = 11.sp)
+                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
             if (selected) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
             }
         }
 
-        // Miniature visual mockup of the expanded Hyper Island card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -948,90 +946,40 @@ private fun ExpandedCardStyleVisual(
 }
 
 @Composable
-private fun ChangelogTabContent(accentColor: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "Правило версій: 2-га цифра — нові фічі, 3-тя цифра — баг-фікси.",
-            color = Color(0xFF94A3B8),
-            fontSize = 12.sp
-        )
-        ChangelogRepository.entries.forEach { entry ->
-            val badgeBg = when (entry.kind) {
-                ReleaseKind.FEATURE -> accentColor.copy(alpha = 0.22f)
-                ReleaseKind.FIX -> Color(0x3334C759)
-                ReleaseKind.RELEASE -> Color(0x338B5CF6)
-            }
-            val badgeText = when (entry.kind) {
-                ReleaseKind.FEATURE -> accentColor
-                ReleaseKind.FIX -> Color(0xFF34C759)
-                ReleaseKind.RELEASE -> Color(0xFFA78BFA)
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF151922))
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(entry.version, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = entry.kind.badge,
-                            color = badgeText,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(badgeBg)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                    entry.items.forEach { bullet ->
-                        Text("• $bullet", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun VisualStyleOptionPill(
     context: Context,
     model: HeadphoneModel,
     batteryLevel: Int,
     mode: BatteryDisplayMode,
     colorTheme: BatteryColorTheme,
-    customRgb: Int,
     accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val leftBmp = remember(model, batteryLevel, mode, colorTheme, customRgb) {
+    val leftBmp = remember(model, batteryLevel, mode, colorTheme) {
         HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
             context = context,
             model = model,
             batteryPercentForRing = if (mode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) batteryLevel else null,
             colorTheme = colorTheme,
-            customRgb = customRgb,
             sizePx = 128
         ).asImageBitmap()
     }
-    val rightBmp = remember(batteryLevel, mode, colorTheme, customRgb) {
+    val rightBmp = remember(batteryLevel, mode, colorTheme) {
         when (mode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(context, batteryLevel, colorTheme, customRgb)
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(context, batteryLevel, colorTheme, customRgb, 128)
+                HeadphoneIconRenderer.createPercentTextBitmap(batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(context, batteryLevel, showTextInside = false, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
             BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(context, batteryLevel, showTextInside = true, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }.asImageBitmap()
     }
 
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
-    val bgColor = if (selected) Color(0xFF101929) else Color(0xFF0B0D12)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
 
     Row(
         modifier = Modifier
@@ -1088,7 +1036,7 @@ private fun VisualStyleOptionPill(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = mode.shortTitle,
-                color = if (selected) Color.White else Color(0xFF94A3B8),
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
             )
@@ -1115,7 +1063,7 @@ private fun ColorThemeCard(
     modifier: Modifier = Modifier
 ) {
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
-    val bgColor = if (selected) Color(0xFF101929) else Color(0xFF0B0D12)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
 
     Column(
         modifier = modifier
@@ -1123,14 +1071,14 @@ private fun ColorThemeCard(
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             dotColors.forEach { c ->
                 Box(
                     modifier = Modifier
-                        .size(14.dp)
+                        .size(13.dp)
                         .clip(CircleShape)
                         .background(c)
                 )
@@ -1139,9 +1087,10 @@ private fun ColorThemeCard(
         Spacer(Modifier.height(8.dp))
         Text(
             text = title,
-            color = if (selected) Color.White else Color(0xFF94A3B8),
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
         )
     }
 }
@@ -1151,33 +1100,31 @@ private fun HyperIslandPreview(
     context: Context,
     state: HeadphoneState,
     displayMode: BatteryDisplayMode,
-    colorTheme: BatteryColorTheme,
-    customRgb: Int
+    colorTheme: BatteryColorTheme
 ) {
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
     val codecLabel = state.codecName.ifBlank { "aptX Adaptive" }
 
-    val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme, customRgb) {
+    val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme) {
         HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
             context = context,
             model = state.model,
             batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
             colorTheme = colorTheme,
-            customRgb = customRgb,
             sizePx = 144
         ).asImageBitmap()
     }
 
-    val rightBmp = remember(displayLevel, displayMode, colorTheme, customRgb) {
+    val rightBmp = remember(displayLevel, displayMode, colorTheme) {
         when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(context, displayLevel, colorTheme, customRgb)
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(context, displayLevel, colorTheme, customRgb, 128)
+                HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(context, displayLevel, showTextInside = false, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
             BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(context, displayLevel, showTextInside = true, colorTheme = colorTheme, customRgb = customRgb, sizePx = 128)
+                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }.asImageBitmap()
     }
 
@@ -1234,12 +1181,12 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF151922))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = title,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1257,8 +1204,8 @@ private fun StatRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = Color(0xFF94A3B8), fontSize = 13.sp)
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1274,8 +1221,8 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = Color(0xFF94A3B8), fontSize = 12.sp)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -1297,8 +1244,8 @@ private fun DiagnosticRow(label: String, value: String, ok: Boolean) {
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
-        Text(label, color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 

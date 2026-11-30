@@ -2,7 +2,7 @@ package com.sennheiser.hyperisland.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.Color
+import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
@@ -36,6 +36,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getInt(KEY_ISLAND_DURATION, 6)
         set(value) = prefs.edit().putInt(KEY_ISLAND_DURATION, value.coerceIn(3, 20)).apply()
 
+    var appUiTheme: AppUiTheme
+        get() = AppUiTheme.fromPref(prefs.getString(KEY_APP_UI_THEME, null))
+        set(value) = prefs.edit().putString(KEY_APP_UI_THEME, value.prefValue).apply()
+
     var batteryDisplayMode: BatteryDisplayMode
         get() = BatteryDisplayMode.fromPref(prefs.getString(KEY_BATTERY_DISPLAY_MODE, null))
         set(value) = prefs.edit().putString(KEY_BATTERY_DISPLAY_MODE, value.prefValue).apply()
@@ -43,10 +47,6 @@ class AppPreferences(context: Context) {
     var batteryColorTheme: BatteryColorTheme
         get() = BatteryColorTheme.fromPref(prefs.getString(KEY_BATTERY_COLOR_THEME, null))
         set(value) = prefs.edit().putString(KEY_BATTERY_COLOR_THEME, value.prefValue).apply()
-
-    var customAccentRgb: Int
-        get() = prefs.getInt(KEY_CUSTOM_ACCENT_RGB, Color.parseColor("#009CDE"))
-        set(value) = prefs.edit().putInt(KEY_CUSTOM_ACCENT_RGB, value).apply()
 
     var manualModelPref: String
         get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
@@ -79,9 +79,9 @@ class AppPreferences(context: Context) {
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
+        private const val KEY_APP_UI_THEME = "app_ui_theme"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
         private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
-        private const val KEY_CUSTOM_ACCENT_RGB = "custom_accent_rgb"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"
     }
