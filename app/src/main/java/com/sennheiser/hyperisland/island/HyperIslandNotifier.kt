@@ -135,34 +135,9 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(ACTION_KEY_ANC_OFF, ancOffAction)
         }
 
-        val extrasBundle = Bundle().apply {
-            putString("miui.focus.param", islandJson)
-            putBundle("miui.focus.pics", picsBundle)
-            putBundle("miui.focus.actions", focusActionsBundle)
-            putBoolean("android.requestPromotedOngoing", true)
+        val tickerText = "${state.deviceName} $batteryText"
 
-            // Attach the custom redesigned expanded card (miui.focus.rv / rvNight)
-            // IMPORTANT: HyperOS 3 requires `miui.focus.param.custom` alongside `miui.focus.rv`
-            // so the collapsed summary pill (`param_island`) renders instead of smallIcon fallback.
-            if (prefs.enableCustomExpandedCard) {
-                val customRv = buildExpandedRemoteViews(
-                    state = state,
-                    batteryText = batteryText,
-                    colorTheme = colorTheme,
-                    ancOnBmp = ancOnBmp,
-                    ancTransBmp = ancTransBmp,
-                    ancOffBmp = ancOffBmp,
-                    ancOnPending = ancOnPending,
-                    ancTransPending = ancTransPending,
-                    ancOffPending = ancOffPending
-                )
-                putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, displayMode))
-                putParcelable("miui.focus.rv", customRv)
-                putParcelable("miui.focus.rvNight", customRv)
-            }
-        }
-
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_accentum_plus)
             .setContentTitle("${state.deviceName} · $batteryText")
             .setContentText(subtitleText)
@@ -170,11 +145,50 @@ class HyperIslandNotifier(private val context: Context) {
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
-            .addAction(ancOnAction)
-            .addAction(ancTransAction)
-            .addAction(ancOffAction)
-            .addExtras(extrasBundle)
-            .build()
+
+        val notification = if (prefs.enableCustomExpandedCard) {
+            // Custom Mode (verified against D4vidDf/HyperIsland-ToolKit buildCustomExtras):
+            // - Flat `miui.focus.param.custom` (NO param_v2 wrapper, reopen is Boolean)
+            // - `miui.focus.pics`, `miui.focus.ticker`, `miui.focus.rv`, `miui.focus.rvNight`
+            // - Do NOT mix `miui.focus.param` with Custom Mode
+            val customRv = buildExpandedRemoteViews(
+                state = state,
+                batteryText = batteryText,
+                colorTheme = colorTheme,
+                ancOnBmp = ancOnBmp,
+                ancTransBmp = ancTransBmp,
+                ancOffBmp = ancOffBmp,
+                ancOnPending = ancOnPending,
+                ancTransPending = ancTransPending,
+                ancOffPending = ancOffPending
+            )
+            val customExtras = Bundle().apply {
+                putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
+                putBundle("miui.focus.pics", picsBundle)
+                putString("miui.focus.ticker", tickerText)
+                putParcelable("miui.focus.rv", customRv)
+                putParcelable("miui.focus.rvNight", customRv)
+                putBoolean("android.requestPromotedOngoing", true)
+            }
+            builder.addExtras(customExtras).build()
+        } else {
+            // Standard Mode (verified against D4vidDf/HyperIsland-ToolKit 2-step build):
+            // Step 1: attach pics + actions via addExtras() before build()
+            // Step 2: write `miui.focus.param` directly to notification.extras AFTER build()
+            val resourceBundle = Bundle().apply {
+                putBundle("miui.focus.pics", picsBundle)
+                putBundle("miui.focus.actions", focusActionsBundle)
+                putBoolean("android.requestPromotedOngoing", true)
+            }
+            val built = builder
+                .addAction(ancOnAction)
+                .addAction(ancTransAction)
+                .addAction(ancOffAction)
+                .addExtras(resourceBundle)
+                .build()
+            built.extras.putString("miui.focus.param", islandJson)
+            built
+        }
 
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
@@ -379,12 +393,15 @@ class HyperIslandNotifier(private val context: Context) {
     }
 
     /**
-     * Builds the `miui.focus.param.custom` JSON payload used by HyperOS 3 when `miui.focus.rv`
-     * is present, keeping `param_island` + `ticker` + `aodTitle` without conflicting template nodes.
+     * Builds the flat `ParamCustom` JSON payload for `miui.focus.param.custom`
+     * matching D4vidDf/HyperIsland-ToolKit's `ParamCustom` schema:
+     * top-level `ticker`, `tickerPic`, `enableFloat`, `updatable`, `isShowNotification`,
+     * `islandFirstFloat`, `timeout` (ms), `reopen` (Boolean), `aodTitle`, `aodPic`, `param_island`.
      */
     private fun buildCustomIslandJson(
         state: HeadphoneState,
         batteryText: String,
+        tickerText: String,
         displayMode: BatteryDisplayMode
     ): String {
         val picLeftInfo = JSONObject().apply {
@@ -419,23 +436,18 @@ class HyperIslandNotifier(private val context: Context) {
                 put("picInfo", picLeftInfo)
             })
         }
-        val paramV2 = JSONObject().apply {
-            put("protocol", 1)
-            put("business", "iot")
-            put("islandFirstFloat", false)
+        return JSONObject().apply {
+            put("ticker", tickerText)
+            put("tickerPic", PIC_HEADPHONE_PILL)
             put("enableFloat", false)
             put("updatable", true)
-            put("reopen", "reopen")
-            put("timeout", if (state.isTestMode) 1 else 720)
-            put("filterWhenNoPermission", false)
-            put("ticker", "${state.deviceName} $batteryText")
-            put("tickerPic", PIC_HEADPHONE_PILL)
+            put("isShowNotification", true)
+            put("islandFirstFloat", false)
+            put("timeout", if (state.isTestMode) prefs.islandAutoHideSeconds * 1000L else 600_000L)
+            put("reopen", true)
             put("aodTitle", "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
             put("param_island", paramIsland)
-        }
-        return JSONObject().apply {
-            put("param_v2", paramV2)
         }.toString()
     }
 
