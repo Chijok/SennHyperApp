@@ -91,6 +91,25 @@ import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextOverflow
+import com.sennheiser.hyperisland.media.MediaPlaybackController
+import com.sennheiser.hyperisland.media.MediaPlaybackState
 import kotlin.math.roundToInt
 
 private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
@@ -100,6 +119,8 @@ private enum class AppTab(val label: String) {
     APPEARANCE("Оформлення"),
     SETTINGS("Налаштування")
 }
+
+private val LocalAppUiTheme = staticCompositionLocalOf { AppUiTheme.HYPER_OS }
 
 class MainActivity : ComponentActivity() {
 
@@ -123,7 +144,8 @@ class MainActivity : ComponentActivity() {
             val scheme = remember(appUiTheme) { buildAppColorScheme(context, appUiTheme) }
 
             MaterialTheme(colorScheme = scheme) {
-                SennHyperAppRoot(
+                CompositionLocalProvider(LocalAppUiTheme provides appUiTheme) {
+                    SennHyperAppRoot(
                     appUiTheme = appUiTheme,
                     onAppUiThemeChange = {
                         appUiTheme = it
@@ -131,13 +153,15 @@ class MainActivity : ComponentActivity() {
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     onRequestPermissions = { requestRuntimePermissions() }
-                )
+                    )
+                }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        MediaPlaybackController.refresh(this)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
             == PackageManager.PERMISSION_GRANTED
         ) {
@@ -222,26 +246,11 @@ private fun SennHyperAppRoot(
     Scaffold(
         containerColor = bgColor,
         bottomBar = {
-            NavigationBar(containerColor = cardColor) {
-                NavigationBarItem(
-                    selected = selectedTab == AppTab.STATS,
-                    onClick = { selectedTab = AppTab.STATS },
-                    icon = { Icon(Icons.Rounded.Headphones, contentDescription = null) },
-                    label = { Text(AppTab.STATS.label) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == AppTab.APPEARANCE,
-                    onClick = { selectedTab = AppTab.APPEARANCE },
-                    icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                    label = { Text(AppTab.APPEARANCE.label) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == AppTab.SETTINGS,
-                    onClick = { selectedTab = AppTab.SETTINGS },
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                    label = { Text(AppTab.SETTINGS.label) }
-                )
-            }
+            ThemedBottomNavBar(
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it },
+                cardColor = cardColor
+            )
         }
     ) { innerPadding ->
         Column(
@@ -421,10 +430,10 @@ private fun StatsTabContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AncMode.entries.forEach { mode ->
-                FilterChip(
+                ThemedChip(
                     selected = state.ancMode == mode,
                     onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                    label = { Text(mode.shortLabel) },
+                    label = mode.shortLabel,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -438,6 +447,12 @@ private fun StatsTabContent(
             )
         }
     }
+
+    val mediaState by MediaPlaybackController.state.collectAsState()
+    SystemMediaPlayerCard(
+        context = context,
+        media = mediaState
+    )
 }
 
 @Composable
@@ -617,25 +632,25 @@ private fun SettingsTabContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
+            ThemedChip(
                 selected = selectedModelPref == "auto",
                 onClick = { onModelPrefChange("auto") },
-                label = { Text("Авто") }
+                label = "Авто"
             )
             HeadphoneModel.entries.forEach { model ->
-                FilterChip(
+                ThemedChip(
                     selected = selectedModelPref == model.prefValue,
                     onClick = { onModelPrefChange(model.prefValue) },
-                    leadingIcon = {
+                    label = model.displayName,
+                    leadingContent = {
                         Image(
                             painter = painterResource(id = model.imageRes),
                             contentDescription = model.displayName,
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(20.dp)
                                 .clip(CircleShape)
                         )
-                    },
-                    label = { Text(model.displayName) }
+                    }
                 )
             }
         }
@@ -662,11 +677,11 @@ private fun SettingsTabContent(
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp
         )
-        Slider(
+        Spacer(Modifier.height(8.dp))
+        ThemedSlider(
             value = autoHideSeconds,
             onValueChange = onAutoHideChange,
-            valueRange = 3f..20f,
-            steps = 16
+            valueRange = 3f..20f
         )
     }
 
@@ -724,17 +739,17 @@ private fun SettingsTabContent(
             fontSize = 12.sp
         )
         Spacer(Modifier.height(8.dp))
-        FilterChip(
+        ThemedChip(
             selected = pinnedMac.isEmpty(),
             onClick = { onPinnedMacChange("") },
-            label = { Text("Авто (усі Sennheiser)") }
+            label = "Авто (усі Sennheiser)"
         )
         pairedDevices.forEach { (name, mac) ->
-            Spacer(Modifier.height(4.dp))
-            FilterChip(
+            Spacer(Modifier.height(6.dp))
+            ThemedChip(
                 selected = pinnedMac.equals(mac, ignoreCase = true),
                 onClick = { onPinnedMacChange(mac) },
-                label = { Text("$name ($mac)") }
+                label = "$name ($mac)"
             )
         }
     }
@@ -1182,7 +1197,7 @@ private fun ToggleRow(
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        ThemedSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -1221,5 +1236,430 @@ private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<S
             ?: emptyList()
     } catch (_: Throwable) {
         emptyList()
+    }
+}
+@Composable
+private fun ThemedBottomNavBar(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+    cardColor: Color
+) {
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        NavigationBar(containerColor = cardColor) {
+            NavigationBarItem(
+                selected = selectedTab == AppTab.STATS,
+                onClick = { onSelectTab(AppTab.STATS) },
+                icon = { Icon(Icons.Rounded.Headphones, contentDescription = null) },
+                label = { Text(AppTab.STATS.label) }
+            )
+            NavigationBarItem(
+                selected = selectedTab == AppTab.APPEARANCE,
+                onClick = { onSelectTab(AppTab.APPEARANCE) },
+                icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                label = { Text(AppTab.APPEARANCE.label) }
+            )
+            NavigationBarItem(
+                selected = selectedTab == AppTab.SETTINGS,
+                onClick = { onSelectTab(AppTab.SETTINGS) },
+                icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                label = { Text(AppTab.SETTINGS.label) }
+            )
+        }
+        return
+    }
+
+    // HyperOS (pure white active, no pill) & Smart Control (#009CDE active, no pill)
+    val activeColor = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF009CDE) else Color.White
+    val inactiveColor = Color(0xFF6E737D)
+    val items = listOf(
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF000000))
+            .navigationBarsPadding()
+    ) {
+        HorizontalDivider(color = Color(0xFF1C1C1E), thickness = 0.6.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (tab, icon, label) ->
+                val selected = selectedTab == tab
+                val tint = if (selected) activeColor else inactiveColor
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelectTab(tab) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(23.dp)
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = label,
+                        color = tint,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemedSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        return
+    }
+
+    val trackColor = when {
+        checked && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        checked -> Color(0xFF007BE5)
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF272B33)
+        else -> Color(0xFF3A3A3C)
+    }
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 3.dp,
+        label = "switchThumb"
+    )
+
+    Box(
+        modifier = Modifier
+            .width(48.dp)
+            .height(28.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+@Composable
+private fun ThemedSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>
+) {
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = (valueRange.endInclusive - valueRange.start).roundToInt() - 1
+        )
+        return
+    }
+
+    val accent = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF009CDE) else Color(0xFF007BE5)
+    val trackBg = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF262A32) else Color(0xFF3A3A3C)
+    val barHeight = if (uiTheme == AppUiTheme.HYPER_OS) 28.dp else 22.dp
+    val thumbSize = if (uiTheme == AppUiTheme.HYPER_OS) 22.dp else 18.dp
+
+    val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+    var widthPx by remember { mutableStateOf(1f) }
+
+    fun updateFromX(x: Float) {
+        val f = (x / widthPx).coerceIn(0f, 1f)
+        val raw = valueRange.start + f * (valueRange.endInclusive - valueRange.start)
+        onValueChange(raw.roundToInt().toFloat().coerceIn(valueRange.start, valueRange.endInclusive))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .clip(CircleShape)
+            .background(trackBg)
+            .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+            .pointerInput(valueRange) {
+                detectTapGestures { offset -> updateFromX(offset.x) }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    updateFromX(change.position.x)
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Filled capsule
+        val fillFraction = fraction.coerceAtLeast(0.11f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fillFraction)
+                .height(barHeight)
+                .clip(CircleShape)
+                .background(accent),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 3.dp)
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemedChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null
+) {
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            leadingIcon = leadingContent,
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = modifier
+        )
+        return
+    }
+
+    val shape = if (uiTheme == AppUiTheme.SMART_CONTROL) RoundedCornerShape(12.dp) else RoundedCornerShape(14.dp)
+    val bgColor = when {
+        selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        selected -> Color(0x28007BE5)
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF14161A)
+        else -> Color(0xFF1C1C1E)
+    }
+    val borderColor = when {
+        selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        selected -> Color(0xFF007BE5)
+        else -> Color(0x26FFFFFF)
+    }
+    val textColor = when {
+        selected -> Color.White
+        else -> Color(0xFFB6BCC6)
+    }
+
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .clip(shape)
+            .background(bgColor)
+            .border(width = if (selected) 1.5.dp else 1.dp, color = borderColor, shape = shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SystemMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState
+) {
+    val uiTheme = LocalAppUiTheme.current
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+
+    val cardShape = when (uiTheme) {
+        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(28.dp)
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(16.dp)
+        AppUiTheme.HYPER_OS -> RoundedCornerShape(22.dp)
+    }
+    val cardBg = when (uiTheme) {
+        AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.surfaceVariant
+        AppUiTheme.SMART_CONTROL -> Color(0xFF121417)
+        AppUiTheme.HYPER_OS -> Color(0xFF161618)
+    }
+    val artShape = when (uiTheme) {
+        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(18.dp)
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(10.dp)
+        AppUiTheme.HYPER_OS -> RoundedCornerShape(14.dp)
+    }
+    val playBtnShape = when (uiTheme) {
+        AppUiTheme.MATERIAL_YOU -> if (media.isPlaying) RoundedCornerShape(14.dp) else CircleShape
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(12.dp)
+        AppUiTheme.HYPER_OS -> CircleShape
+    }
+
+    val titleText = media.title.ifBlank {
+        if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр"
+    }
+    val subtitleText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) {
+            if (media.isPlaying) "Системне відтворення" else "На паузі"
+        } else {
+            "Керування активним плеєром"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .then(
+                if (uiTheme == AppUiTheme.SMART_CONTROL) {
+                    Modifier.border(1.dp, Color(0xFF20252E), cardShape)
+                } else {
+                    Modifier
+                }
+            )
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(artShape)
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (media.artwork != null) {
+                    Image(
+                        bitmap = media.artwork.asImageBitmap(),
+                        contentDescription = titleText,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = titleText,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitleText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.width(6.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { MediaPlaybackController.skipPrevious(context) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Попередній трек",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(2.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(playBtnShape)
+                        .background(accent)
+                        .clickable { MediaPlaybackController.togglePlayPause(context) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        tint = onAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(2.dp))
+
+                IconButton(
+                    onClick = { MediaPlaybackController.skipNext(context) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Наступний трек",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+
+        if (!media.hasNotificationAccess) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable {
+                    MediaPlaybackController.openNotificationAccessSettings(context)
+                }
+            )
+        }
     }
 }
