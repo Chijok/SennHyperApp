@@ -4,11 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
@@ -21,9 +23,24 @@ data class MediaPlaybackState(
     val title: String = "",
     val artist: String = "",
     val artwork: Bitmap? = null,
+    val artworkColors: List<Int> = emptyList(),
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val playbackSpeed: Float = 1f,
+    val lastUpdateElapsedMs: Long = 0L,
     val hasNotificationAccess: Boolean = false,
     val sourcePackage: String = ""
-)
+) {
+    fun currentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
+        if (durationMs <= 0L) return positionMs.coerceAtLeast(0L)
+        val raw = if (isPlaying && lastUpdateElapsedMs > 0L) {
+            positionMs + ((nowElapsedMs - lastUpdateElapsedMs) * playbackSpeed).toLong()
+        } else {
+            positionMs
+        }
+        return raw.coerceIn(0L, durationMs)
+    }
+}
 
 object MediaPlaybackController {
 
@@ -68,9 +85,6 @@ object MediaPlaybackController {
             val playing = audio?.isMusicActive == true
             _state.value = MediaPlaybackState(
                 isPlaying = playing,
-                title = "",
-                artist = "",
-                artwork = null,
                 hasNotificationAccess = false
             )
             return
@@ -133,16 +147,62 @@ object MediaPlaybackController {
         val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        val playing = ctrl.playbackState?.state == PlaybackState.STATE_PLAYING
+        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        val pb = ctrl.playbackState
+        val playing = pb?.state == PlaybackState.STATE_PLAYING
+        val pos = pb?.position ?: 0L
+        val speed = pb?.playbackSpeed?.takeIf { it > 0f } ?: 1f
+        val lastUpd = pb?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+        val colors = if (art != null) extractVibrantColors(art) else emptyList()
 
         _state.value = MediaPlaybackState(
             isPlaying = playing,
             title = title,
             artist = artist,
             artwork = art,
+            artworkColors = colors,
+            positionMs = pos.coerceAtLeast(0L),
+            durationMs = duration.coerceAtLeast(0L),
+            playbackSpeed = speed,
+            lastUpdateElapsedMs = lastUpd,
             hasNotificationAccess = true,
             sourcePackage = ctrl.packageName ?: ""
         )
+    }
+
+    private fun extractVibrantColors(bmp: Bitmap): List<Int> {
+        return try {
+            val scaled = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+            val hsv = FloatArray(3)
+            val candidates = mutableListOf<Pair<Float, Int>>()
+            for (y in 0 until 16 step 2) {
+                for (x in 0 until 16 step 2) {
+                    val px = scaled.getPixel(x, y)
+                    Color.colorToHSV(px, hsv)
+                    val sat = hsv[1]
+                    val value = hsv[2]
+                    if (sat > 0.28f && value > 0.22f) {
+                        val boosted = Color.HSVToColor(floatArrayOf(hsv[0], sat.coerceIn(0.45f, 0.95f), value.coerceIn(0.45f, 0.85f)))
+                        candidates += (sat * value) to boosted
+                    }
+                }
+            }
+            if (scaled != bmp) scaled.recycle()
+            if (candidates.isEmpty()) return emptyList()
+            val sorted = candidates.sortedByDescending { it.first }
+            val first = sorted.first().second
+            val firstHsv = FloatArray(3)
+            Color.colorToHSV(first, firstHsv)
+            val second = sorted.firstOrNull { (_, c) ->
+                val h2 = FloatArray(3)
+                Color.colorToHSV(c, h2)
+                val diff = kotlin.math.abs(h2[0] - firstHsv[0])
+                minOf(diff, 360f - diff) > 35f
+            }?.second ?: Color.HSVToColor(floatArrayOf((firstHsv[0] + 45f) % 360f, 0.72f, 0.65f))
+            listOf(first, second)
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     fun togglePlayPause(context: Context) {
@@ -172,6 +232,16 @@ object MediaPlaybackController {
             return
         }
         dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+    }
+
+    fun seekTo(context: Context, positionMs: Long) {
+        val ctrl = activeController ?: return
+        val target = positionMs.coerceAtLeast(0L)
+        runCatching { ctrl.transportControls.seekTo(target) }
+        _state.value = _state.value.copy(
+            positionMs = target,
+            lastUpdateElapsedMs = SystemClock.elapsedRealtime()
+        )
     }
 
     private fun dispatchMediaKey(context: Context, keyCode: Int) {

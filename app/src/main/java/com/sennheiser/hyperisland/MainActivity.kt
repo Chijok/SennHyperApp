@@ -92,6 +92,23 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -191,11 +208,11 @@ class MainActivity : ComponentActivity() {
 private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
     return when (theme) {
         AppUiTheme.HYPER_OS -> darkColorScheme(
-            primary = Color(0xFF007BE5),
+            primary = Color(0xFF267AF7),
             onPrimary = Color.White,
             background = Color(0xFF000000),
-            surface = Color(0xFF1C1C1E),
-            surfaceVariant = Color(0xFF262629),
+            surface = Color(0xFF202022),
+            surfaceVariant = Color(0xFF2A2A2D),
             onBackground = Color.White,
             onSurface = Color.White,
             onSurfaceVariant = Color(0xFF9E9EA4)
@@ -1269,9 +1286,8 @@ private fun ThemedBottomNavBar(
         return
     }
 
-    // HyperOS (pure white active, no pill) & Smart Control (#009CDE active, no pill)
     val activeColor = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF009CDE) else Color.White
-    val inactiveColor = Color(0xFF6E737D)
+    val inactiveColor = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF8A8F98) else Color(0xFF6E737D)
     val items = listOf(
         Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
         Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
@@ -1333,21 +1349,46 @@ private fun ThemedSwitch(
         return
     }
 
-    val trackColor = when {
-        checked && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
-        checked -> Color(0xFF007BE5)
-        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF272B33)
-        else -> Color(0xFF3A3A3C)
+    if (uiTheme == AppUiTheme.SMART_CONTROL) {
+        // Sennheiser Smart Control Plus switch: solid #009CDE when ON, outlined dark pill when OFF
+        val thumbOffset by animateDpAsState(
+            targetValue = if (checked) 23.dp else 4.dp,
+            label = "scSwitchThumb"
+        )
+        Box(
+            modifier = Modifier
+                .width(46.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(if (checked) Color(0xFF009CDE) else Color(0xFF141416))
+                .then(
+                    if (!checked) Modifier.border(1.5.dp, Color(0xFF7D838C), CircleShape) else Modifier
+                )
+                .clickable { onCheckedChange(!checked) },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
+        return
     }
+
+    // Xiaomi HyperOS switch: compact 44x24dp, #267AF7 ON / #424244 OFF, 18dp white thumb
+    val trackColor = if (checked) Color(0xFF267AF7) else Color(0xFF424244)
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 3.dp,
-        label = "switchThumb"
+        targetValue = if (checked) 23.dp else 3.dp,
+        label = "hyperSwitchThumb"
     )
 
     Box(
         modifier = Modifier
-            .width(48.dp)
-            .height(28.dp)
+            .width(44.dp)
+            .height(24.dp)
             .clip(CircleShape)
             .background(trackColor)
             .clickable { onCheckedChange(!checked) },
@@ -1356,7 +1397,7 @@ private fun ThemedSwitch(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(22.dp)
+                .size(18.dp)
                 .clip(CircleShape)
                 .background(Color.White)
         )
@@ -1380,11 +1421,6 @@ private fun ThemedSlider(
         return
     }
 
-    val accent = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF009CDE) else Color(0xFF007BE5)
-    val trackBg = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF262A32) else Color(0xFF3A3A3C)
-    val barHeight = if (uiTheme == AppUiTheme.HYPER_OS) 28.dp else 22.dp
-    val thumbSize = if (uiTheme == AppUiTheme.HYPER_OS) 22.dp else 18.dp
-
     val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
     var widthPx by remember { mutableStateOf(1f) }
 
@@ -1394,12 +1430,63 @@ private fun ThemedSlider(
         onValueChange(raw.roundToInt().toFloat().coerceIn(valueRange.start, valueRange.endInclusive))
     }
 
+    if (uiTheme == AppUiTheme.SMART_CONTROL) {
+        // Sennheiser Smart Control Plus thin-line slider with #009CDE circular thumb
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+                .pointerInput(valueRange) {
+                    detectTapGestures { offset -> updateFromX(offset.x) }
+                }
+                .pointerInput(valueRange) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        updateFromX(change.position.x)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cy = size.height / 2f
+                val thumbR = 7.dp.toPx()
+                val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                val cx = thumbR + usableW * fraction
+                val strokeW = 2.8.dp.toPx()
+                drawLine(
+                    color = Color(0xFF484D54),
+                    start = Offset(thumbR, cy),
+                    end = Offset(size.width - thumbR, cy),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF009CDE),
+                    start = Offset(thumbR, cy),
+                    end = Offset(cx, cy),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = Color(0xFF009CDE),
+                    radius = thumbR,
+                    center = Offset(cx, cy)
+                )
+            }
+        }
+        return
+    }
+
+    // Xiaomi HyperOS capsule slider: 24dp height, #4788FE active, #424244 inactive, 18dp white thumb
+    val barHeight = 24.dp
+    val thumbSize = 18.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(barHeight)
             .clip(CircleShape)
-            .background(trackBg)
+            .background(Color(0xFF424244))
             .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
             .pointerInput(valueRange) {
                 detectTapGestures { offset -> updateFromX(offset.x) }
@@ -1412,14 +1499,13 @@ private fun ThemedSlider(
             },
         contentAlignment = Alignment.CenterStart
     ) {
-        // Filled capsule
-        val fillFraction = fraction.coerceAtLeast(0.11f)
+        val fillFraction = fraction.coerceAtLeast(0.09f)
         Box(
             modifier = Modifier
                 .fillMaxWidth(fillFraction)
                 .height(barHeight)
                 .clip(CircleShape)
-                .background(accent),
+                .background(Color(0xFF4788FE)),
             contentAlignment = Alignment.CenterEnd
         ) {
             Box(
@@ -1427,7 +1513,7 @@ private fun ThemedSlider(
                     .padding(end = 3.dp)
                     .size(thumbSize)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(Color(0xFFF4F7FC))
             )
         }
     }
@@ -1453,20 +1539,22 @@ private fun ThemedChip(
         return
     }
 
-    val shape = if (uiTheme == AppUiTheme.SMART_CONTROL) RoundedCornerShape(12.dp) else RoundedCornerShape(14.dp)
+    val shape = if (uiTheme == AppUiTheme.SMART_CONTROL) RoundedCornerShape(10.dp) else RoundedCornerShape(14.dp)
     val bgColor = when {
         selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
-        selected -> Color(0x28007BE5)
-        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF14161A)
-        else -> Color(0xFF1C1C1E)
+        selected -> Color(0x28267AF7)
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF141416)
+        else -> Color(0xFF262629)
     }
     val borderColor = when {
         selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
-        selected -> Color(0xFF007BE5)
-        else -> Color(0x26FFFFFF)
+        selected -> Color(0xFF267AF7)
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF3A3F47)
+        else -> Color(0x22FFFFFF)
     }
     val textColor = when {
         selected -> Color.White
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFFD6DAE0)
         else -> Color(0xFFB6BCC6)
     }
 
@@ -1496,59 +1584,596 @@ private fun ThemedChip(
     }
 }
 
+private fun formatMediaTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return "%02d:%02d".format(mins, secs)
+}
+
 @Composable
 private fun SystemMediaPlayerCard(
     context: Context,
     media: MediaPlaybackState
 ) {
-    val uiTheme = LocalAppUiTheme.current
-    val accent = MaterialTheme.colorScheme.primary
-    val onAccent = MaterialTheme.colorScheme.onPrimary
-
-    val cardShape = when (uiTheme) {
-        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(28.dp)
-        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(16.dp)
-        AppUiTheme.HYPER_OS -> RoundedCornerShape(22.dp)
-    }
-    val cardBg = when (uiTheme) {
-        AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.surfaceVariant
-        AppUiTheme.SMART_CONTROL -> Color(0xFF121417)
-        AppUiTheme.HYPER_OS -> Color(0xFF161618)
-    }
-    val artShape = when (uiTheme) {
-        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(18.dp)
-        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(10.dp)
-        AppUiTheme.HYPER_OS -> RoundedCornerShape(14.dp)
-    }
-    val playBtnShape = when (uiTheme) {
-        AppUiTheme.MATERIAL_YOU -> if (media.isPlaying) RoundedCornerShape(14.dp) else CircleShape
-        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(12.dp)
-        AppUiTheme.HYPER_OS -> CircleShape
-    }
-
-    val titleText = media.title.ifBlank {
-        if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр"
-    }
-    val subtitleText = media.artist.ifBlank {
-        if (media.hasNotificationAccess) {
-            if (media.isPlaying) "Системне відтворення" else "На паузі"
-        } else {
-            "Керування активним плеєром"
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs) {
+        while (media.isPlaying) {
+            tick = android.os.SystemClock.elapsedRealtime()
+            delay(500L)
         }
     }
+    val currentPosMs = remember(media, tick) { media.currentPositionMs() }
+    val durationMs = media.durationMs
+    val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    Column(
+    when (LocalAppUiTheme.current) {
+        AppUiTheme.HYPER_OS -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
+        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
+        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
+    }
+}
+
+@Composable
+private fun HyperOsMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float
+) {
+    val c1 = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(0)?.let { Color(it) } ?: Color(0xFF7B2CBF)
+    }
+    val c2 = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(1)?.let { Color(it) } ?: Color(0xFF267AF7)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "hyperMediaGlow")
+    val glowShift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowShift"
+    )
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.36f,
+        targetValue = 0.62f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowPulse"
+    )
+    val activeAlpha = if (media.isPlaying) pulse else 0.28f
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val artistText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
+        else "Керування активним плеєром"
+    }
+
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF050507))
+    ) {
+        // Flowing ambient gradient glow along the bottom edge synced to artwork colors
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val x1 = w * (0.20f + 0.55f * glowShift)
+            val x2 = w * (0.85f - 0.55f * glowShift)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(c1.copy(alpha = activeAlpha), Color.Transparent),
+                    center = Offset(x1, h * 1.05f),
+                    radius = w * 0.72f
+                )
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(c2.copy(alpha = activeAlpha * 0.9f), Color.Transparent),
+                    center = Offset(x2, h * 1.02f),
+                    radius = w * 0.65f
+                )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1E1F24)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (media.artwork != null) {
+                        Image(
+                            bitmap = media.artwork.asImageBitmap(),
+                            contentDescription = titleText,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color(0xFF8EA8FF),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artistText,
+                        color = Color(0xFF9EA3AE),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = { HyperIslandNotifier.openSmartControl(context) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = "Аудіопристрій",
+                        tint = Color(0xFFB4B9C4),
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Centered large HyperOS transport controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { MediaPlaybackController.skipPrevious(context) },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Попередній трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                Spacer(Modifier.width(28.dp))
+                IconButton(
+                    onClick = { MediaPlaybackController.togglePlayPause(context) },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+                Spacer(Modifier.width(28.dp))
+                IconButton(
+                    onClick = { MediaPlaybackController.skipNext(context) },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Наступний трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Time + glowing white progress bar + duration
+            var barWidthPx by remember { mutableStateOf(1f) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(currentPosMs) else "--:--",
+                    color = Color(0xFF9297A3),
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(18.dp)
+                        .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0L) {
+                                    val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val h = 4.5.dp.toPx()
+                        drawLine(
+                            color = Color(0x38FFFFFF),
+                            start = Offset(0f, cy),
+                            end = Offset(size.width, cy),
+                            strokeWidth = h,
+                            cap = StrokeCap.Round
+                        )
+                        val fillEnd = (size.width * progress).coerceAtLeast(if (progress > 0f) h else 0f)
+                        if (fillEnd > 0f) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.35f),
+                                start = Offset(0f, cy),
+                                end = Offset(fillEnd, cy),
+                                strokeWidth = h * 2.1f,
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = Color(0xFFF2F4F8),
+                                start = Offset(0f, cy),
+                                end = Offset(fillEnd, cy),
+                                strokeWidth = h,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFF9297A3),
+                    fontSize = 11.sp
+                )
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    color = Color(0xFF4788FE),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        MediaPlaybackController.openNotificationAccessSettings(context)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaterialYouMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val surfaceTint = MaterialTheme.colorScheme.primaryContainer
+
+    val infiniteTransition = rememberInfiniteTransition(label = "m3Wave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavePhase"
+    )
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val artistText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
+        else "Керування активним плеєром"
+    }
+
+    val cardShape = RoundedCornerShape(28.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(cardBg)
-            .then(
-                if (uiTheme == AppUiTheme.SMART_CONTROL) {
-                    Modifier.border(1.dp, Color(0xFF20252E), cardShape)
-                } else {
-                    Modifier
-                }
+            .background(surfaceTint)
+    ) {
+        if (media.artwork != null) {
+            Image(
+                bitmap = media.artwork.asImageBitmap(),
+                contentDescription = titleText,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
             )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x88151A2E),
+                                Color(0xAA101426),
+                                Color(0xCC0D1020)
+                            )
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.28f),
+                                Color(0xFF1A1F33)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Top row: badge + output pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.9f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = onAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0x55000000))
+                        .clickable { HyperIslandNotifier.openSmartControl(context) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = "Аудіопристрій",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Middle row: Title/Artist + M3 rounded-square Play/Pause pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artistText,
+                        color = Color(0xFFD6DCE8),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                val playShape = if (media.isPlaying) RoundedCornerShape(16.dp) else CircleShape
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(46.dp)
+                        .clip(playShape)
+                        .background(accent)
+                        .clickable { MediaPlaybackController.togglePlayPause(context) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        tint = onAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Bottom row: Prev | Squiggly M3 progress bar | Next
+            var barWidthPx by remember { mutableStateOf(1f) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { MediaPlaybackController.skipPrevious(context) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Попередній трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(22.dp)
+                        .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0L) {
+                                    val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val thumbX = (size.width * progress).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+                        val amp = if (media.isPlaying) 3.2.dp.toPx() else 0f
+                        val wavelength = 24.dp.toPx()
+
+                        // Played squiggly path
+                        val path = Path()
+                        val steps = 48
+                        val endX = if (durationMs > 0L) thumbX else size.width * 0.35f
+                        for (i in 0..steps) {
+                            val x = endX * i / steps
+                            val y = cy + amp * sin((x / wavelength) * 2f * PI.toFloat() - wavePhase)
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
+                            color = Color.White,
+                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                        )
+
+                        // Remaining straight track
+                        val trackStart = (endX + 6.dp.toPx()).coerceAtMost(size.width)
+                        if (trackStart < size.width) {
+                            drawLine(
+                                color = Color(0x55FFFFFF),
+                                start = Offset(trackStart, cy),
+                                end = Offset(size.width, cy),
+                                strokeWidth = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+
+                        // Vertical pill thumb
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(endX, cy - 7.dp.toPx()),
+                            end = Offset(endX, cy + 7.dp.toPx()),
+                            strokeWidth = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = { MediaPlaybackController.skipNext(context) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Наступний трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        MediaPlaybackController.openNotificationAccessSettings(context)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartControlMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float
+) {
+    val accent = Color(0xFF009CDE)
+    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val artistText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
+        else "Керування активним плеєром"
+    }
+
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF141416))
+            .border(1.dp, Color(0xFF262A32), shape)
             .padding(14.dp)
     ) {
         Row(
@@ -1557,9 +2182,9 @@ private fun SystemMediaPlayerCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(artShape)
-                    .background(accent.copy(alpha = 0.16f)),
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1E222A)),
                 contentAlignment = Alignment.Center
             ) {
                 if (media.artwork != null) {
@@ -1574,7 +2199,7 @@ private fun SystemMediaPlayerCard(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -1584,7 +2209,7 @@ private fun SystemMediaPlayerCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = titleText,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1592,15 +2217,13 @@ private fun SystemMediaPlayerCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = subtitleText,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = artistText,
+                    color = Color(0xFF9A9CA3),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-
-            Spacer(Modifier.width(6.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
@@ -1610,17 +2233,14 @@ private fun SystemMediaPlayerCard(
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Попередній трек",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }
-
-                Spacer(Modifier.width(2.dp))
-
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(playBtnShape)
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(accent)
                         .clickable { MediaPlaybackController.togglePlayPause(context) },
                     contentAlignment = Alignment.Center
@@ -1628,13 +2248,10 @@ private fun SystemMediaPlayerCard(
                     Icon(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
-                        tint = onAccent,
-                        modifier = Modifier.size(24.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-
-                Spacer(Modifier.width(2.dp))
-
                 IconButton(
                     onClick = { MediaPlaybackController.skipNext(context) },
                     modifier = Modifier.size(36.dp)
@@ -1642,10 +2259,41 @@ private fun SystemMediaPlayerCard(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Наступний трек",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }
+            }
+        }
+
+        if (durationMs > 0L) {
+            Spacer(Modifier.height(10.dp))
+            var barWidthPx by remember { mutableStateOf(1f) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                    .pointerInput(durationMs) {
+                        detectTapGestures { offset ->
+                            val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                            MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cy = size.height / 2f
+                    val r = 4.5.dp.toPx()
+                    val cx = r + (size.width - r * 2f) * progress
+                    drawLine(Color(0xFF3E424A), Offset(r, cy), Offset(size.width - r, cy), 2.2.dp.toPx(), StrokeCap.Round)
+                    drawLine(accent, Offset(r, cy), Offset(cx, cy), 2.2.dp.toPx(), StrokeCap.Round)
+                    drawCircle(accent, r, Offset(cx, cy))
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatMediaTime(currentPosMs), color = Color(0xFF8A8F98), fontSize = 10.sp)
+                Text(formatMediaTime(durationMs), color = Color(0xFF8A8F98), fontSize = 10.sp)
             }
         }
 
