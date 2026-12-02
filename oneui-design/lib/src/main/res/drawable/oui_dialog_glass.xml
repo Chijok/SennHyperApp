@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<dev.oneuiproject.oneui.widget.HighlightedSurfaceDrawable
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:radius="28dp">
+    <solid android:color="?android:attr/colorBackgroundFloating" />
+</dev.oneuiproject.oneui.widget.HighlightedSurfaceDrawable>

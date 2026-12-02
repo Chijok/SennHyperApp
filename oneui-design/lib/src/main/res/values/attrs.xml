@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- True follows the global OS palette setting; false always uses custom colors. -->
+    <attr name="usesColorPalette" format="boolean" />
+    <declare-styleable name="OneUIComponent">
+        <attr name="usesColorPalette" />
+    </declare-styleable>
+
+    <attr name="roundedCorners" format="integer">
+        <flag name="none" value="0x00000000" />
+        <flag name="all" value="0x0000000f" />
+        <flag name="top_left" value="0x00000001" />
+        <flag name="top_right" value="0x00000002" />
+        <flag name="bottom_left" value="0x00000004" />
+        <flag name="bottom_right" value="0x00000008" />
+    </attr>
+
+    <!-- Custom Views -->
+    <declare-styleable name="ProgressiveBlurLayout">
+        <attr name="blurHeight" format="dimension" />
+        <attr name="blurTop" format="boolean" />
+        <attr name="blurBottom" format="boolean" />
+        <attr name="fadeColor" format="color" />
+    </declare-styleable>
+    <declare-styleable name="DrawerLayout">
+        <attr name="pushContentOnOpen" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="FloatingSearchBar">
+        <attr name="searchPersistent" format="boolean" />
+        <attr name="searchAiMode" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="FloatingNavigationBar">
+        <attr name="navigationMenu" format="reference" />
+        <attr name="showLabels" format="boolean" />
+        <attr name="blurEnabled" format="boolean" />
+        <attr name="actionIcon" format="reference" />
+        <attr name="actionContentDescription" format="string" />
+    </declare-styleable>
+    <declare-styleable name="OneUISlider">
+        <attr name="sliderVertical" format="boolean" />
+        <attr name="sliderFillEnabled" format="boolean" />
+        <attr name="sliderHapticEnabled" format="boolean" />
+        <attr name="sliderWarningValue" format="integer" />
+        <attr name="minValue" format="integer" />
+        <attr name="maxValue" format="integer" />
+        <attr name="sliderValue" format="integer" />
+        <attr name="stepSize" format="integer" />
+        <attr name="showTicks" format="boolean" />
+        <attr name="sliderActiveColor" format="color" />
+        <attr name="sliderTrackColor" format="color" />
+        <attr name="thumbFillColor" format="color" />
+        <attr name="leadingIcon" format="reference" />
+    </declare-styleable>
+    <declare-styleable name="OneUIThickSlider">
+        <attr name="thickVertical" format="boolean" />
+        <attr name="thickValue" format="integer" />
+        <attr name="thickMinValue" format="integer" />
+        <attr name="thickMaxValue" format="integer" />
+        <attr name="thickWarningValue" format="integer" />
+        <attr name="thickIcon" format="reference" />
+        <attr name="thickShowNumber" format="boolean" />
+        <attr name="thickShowMenuButton" format="boolean" />
+        <attr name="thickActiveColor" format="color" />
+        <attr name="thickTrackColor" format="color" />
+    </declare-styleable>
+    <declare-styleable name="FloatingToolbar">
+        <attr name="toolbarMenu" format="reference" />
+        <attr name="toolbarShowLabels" format="boolean" />
+        <attr name="toolbarLightSurface" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="RoundFrameLayout">
+        <attr name="roundedCorners" />
+        <attr name="surfaceShadowEnabled" format="boolean" />
+        <attr name="surfaceShadowElevation" format="dimension" />
+    </declare-styleable>
+
+    <declare-styleable name="RoundLinearLayout">
+        <attr name="roundedCorners" />
+        <attr name="surfaceShadowEnabled" />
+        <attr name="surfaceShadowElevation" />
+    </declare-styleable>
+
+    <declare-styleable name="RelatedCard">
+        <attr name="title" />
+    </declare-styleable>
+
+    <!-- Custom Preferences -->
+    <declare-styleable name="ColorPickerPreference">
+        <attr name="showAlphaSlider" format="boolean" />
+    </declare-styleable>
+
+    <declare-styleable name="DescriptionPreference">
+        <attr name="android:layout" />
+        <attr name="roundedCorners" />
+        <attr name="positionMode" format="integer">
+            <flag name="first_item" value="1" />
+            <flag name="normal" value="0" />
+            <flag name="subheader_item" value="2" />
+        </attr>
+    </declare-styleable>
+
+    <declare-styleable name="InsetPreferenceCategory">
+        <attr name="height" />
+        <attr name="roundedCorners" />
+    </declare-styleable>
+
+    <declare-styleable name="SeekBarPreferencePro">
+        <attr name="min" />
+        <attr name="android:max" />
+        <attr name="android:layout" />
+        <attr name="seekBarIncrement" />
+        <attr name="adjustable" />
+        <attr name="showSeekBarValue" />
+        <attr name="updatesContinuously" />
+
+        <attr name="seekBarMode">
+            <enum name="standard" value="0" />
+            <enum name="expand" value="5" />
+        </attr>
+        <attr name="seekBarSeamless" format="boolean" />
+        <attr name="showTickMark" format="boolean" />
+        <attr name="overlap" format="integer" />
+        <attr name="units" format="string" />
+    </declare-styleable>
+
+    <declare-styleable name="HorizontalRadioPreference">
+        <attr name="entriesImage" format="reference" />
+        <attr name="entries" />
+        <attr name="entriesSubtitle" format="reference" />
+        <attr name="entryValues" />
+        <attr name="viewType" format="integer">
+            <enum name="image" value="0" />
+            <enum name="noImage" value="1" />
+        </attr>
+    </declare-styleable>
+
+    <!-- Custom Layouts -->
+    <declare-styleable name="ToolbarLayout">
+        <attr name="android:layout" />
+        <!--Enable or disable the expanding toolbar. The default is true.-->
+        <attr name="expandable" format="boolean" />
+        <!--The initial state of the toolbar.-->
+        <attr name="expanded" format="boolean" />
+        <!--The toolbar's navigation icon. Don't forget to add a tooltip programmatically with setNavigationButtonTooltip(CharSequence).-->
+        <attr name="navigationIcon" format="reference" />
+        <!--The toolbar's collapsed and expanded title.-->
+        <attr name="title" format="string" />
+        <!--The toolbar's expanded title.-->
+        <attr name="subtitle" format="string" />
+        <attr name="stickyTitleEnabled" format="boolean" />
+        <attr name="stickyActionsEnabled" format="boolean" />
+        <attr name="stickyActionBlurEnabled" format="boolean" />
+    </declare-styleable>
+
+    <declare-styleable name="ToolbarLayoutParams">
+        <!--The location of the ToolbarLayout children views.-->
+        <attr name="layout_location">
+            <enum name="main_content" value="0" />
+            <enum name="appbar_header" value="1" />
+            <enum name="footer" value="2" />
+            <enum name="root" value="3" />
+            <enum name="drawer_header" value="4" />
+            <enum name="drawer_panel" value="5" />
+        </attr>
+    </declare-styleable>
+
+    <declare-styleable name="SplashLayout">
+        <!--Set the behavior of the splash screen. The default is true.-->
+        <attr name="animated" format="boolean" />
+        <!--The splash screen's title. If not specified, your App's name will be used.-->
+        <attr name="title" />
+        <!--The image resource for the static splash screen.-->
+        <attr name="image" format="reference|color" />
+        <!--The foreground layer resource for the animated splash screen.-->
+        <attr name="foreground_image" format="reference|color" />
+        <!--The background layer resource for the animated splash screen.-->
+        <attr name="background_image" format="reference|color" />
+        <!--A custom animation for the animated splash screen-->
+        <attr name="animation" format="reference" />
+    </declare-styleable>
+
+</resources>

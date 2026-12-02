@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "SennheiserHyperIsland"
 include(":app")
+include(":oneui-design")
+project(":oneui-design").projectDir = file("oneui-design/lib")
