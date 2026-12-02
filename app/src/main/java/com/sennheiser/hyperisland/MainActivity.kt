@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.view.View
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -303,46 +306,11 @@ private fun SennHyperAppRoot(
                         color = accentColor
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selectedTab == AppTab.STATS) {
-                        val headerView = LocalView.current
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isEditingStatsOrder) accentColor.copy(alpha = 0.22f) else cardColor)
-                                .border(
-                                    1.dp,
-                                    if (isEditingStatsOrder) accentColor else Color(0x26FFFFFF),
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    headerView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    isEditingStatsOrder = !isEditingStatsOrder
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SwapVert,
-                                contentDescription = "Порядок блоків",
-                                tint = if (isEditingStatsOrder) accentColor else subtleText,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (isEditingStatsOrder) "Готово" else "Порядок",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (isEditingStatsOrder) accentColor else subtleText
-                            )
-                        }
-                    }
-                    Text(
-                        text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.3") },
-                        fontSize = 12.sp,
-                        color = subtleText
-                    )
-                }
+                Text(
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.4") },
+                    fontSize = 12.sp,
+                    color = subtleText
+                )
             }
 
             when (selectedTab) {
@@ -354,6 +322,7 @@ private fun SennHyperAppRoot(
                     autoHideSeconds = autoHideSeconds.roundToInt(),
                     blockOrder = statsBlockOrder,
                     isEditingOrder = isEditingStatsOrder,
+                    onToggleEditOrder = { isEditingStatsOrder = !isEditingStatsOrder },
                     onMoveBlock = { index, delta ->
                         val target = index + delta
                         if (target in statsBlockOrder.indices) {
@@ -439,6 +408,7 @@ private fun StatsTabContent(
     autoHideSeconds: Int,
     blockOrder: List<String>,
     isEditingOrder: Boolean,
+    onToggleEditOrder: () -> Unit,
     onMoveBlock: (index: Int, delta: Int) -> Unit
 ) {
     val view = LocalView.current
@@ -457,7 +427,7 @@ private fun StatsTabContent(
     ) {
         Button(
             onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                performSystemHaptic(context, view, stronger = true)
                 HeadphoneMonitorService.triggerTestIsland(context, 84)
             },
             modifier = Modifier
@@ -476,7 +446,7 @@ private fun StatsTabContent(
 
         OutlinedButton(
             onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                performSystemHaptic(context, view, stronger = true)
                 HeadphoneMonitorService.dismissTestIsland(context)
             },
             modifier = Modifier.height(50.dp),
@@ -519,7 +489,7 @@ private fun StatsTabContent(
                     )
                     IconButton(
                         onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            performSystemHaptic(context, view, stronger = false)
                             onMoveBlock(idx, -1)
                         },
                         enabled = idx > 0,
@@ -533,7 +503,7 @@ private fun StatsTabContent(
                     }
                     IconButton(
                         onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            performSystemHaptic(context, view, stronger = false)
                             onMoveBlock(idx, 1)
                         },
                         enabled = idx < blockOrder.lastIndex,
@@ -562,7 +532,7 @@ private fun StatsTabContent(
                 "SMART_CONTROL" -> {
                     OutlinedButton(
                         onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            performSystemHaptic(context, view, stronger = true)
                             HyperIslandNotifier.openSmartControl(context)
                         },
                         modifier = Modifier
@@ -610,6 +580,40 @@ private fun StatsTabContent(
                 }
             }
         }
+    }
+
+    // Bottom reorder button (like Smart Control)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isEditingOrder) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = if (isEditingOrder) MaterialTheme.colorScheme.primary else Color(0x22FFFFFF),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable {
+                performSystemHaptic(context, view, stronger = false)
+                onToggleEditOrder()
+            }
+            .padding(vertical = 12.dp, horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.SwapVert,
+            contentDescription = null,
+            tint = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (isEditingOrder) "Готово" else "Змінити порядок",
+            color = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -843,50 +847,80 @@ private fun SettingsTabContent(
         )
     }
 
-    // 4. Permissions & HyperOS Diagnostics
-    SectionCard(title = "Дозволи та діагностика HyperOS") {
-        DiagnosticRow("Версія HyperOS", hyperOsVersion, ok = hyperOsVersion != "Не визначено")
-        DiagnosticRow("Дозвіл Bluetooth", if (hasBtPerm) "Надано" else "Потрібен", ok = hasBtPerm)
-        DiagnosticRow("Поверх інших вікон", if (hasOverlayPerm) "Надано" else "Вимкнено", ok = hasOverlayPerm)
-        DiagnosticRow("Focus Notification", if (hasFocusPerm) "Дозволено" else "Debug / Системне", ok = hasFocusPerm)
-        DiagnosticRow("Без обмежень батареї", if (ignoringBatteryOpt) "Увімкнено" else "Рекомендовано", ok = ignoringBatteryOpt)
+    val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
+    val settingsView = LocalView.current
 
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!hasBtPerm) {
-                OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.weight(1f)) {
-                    Text("Bluetooth")
+    // 4. Permissions & HyperOS Diagnostics (inline clickable links, no bulky buttons)
+    SectionCard(title = "Дозволи та діагностика HyperOS") {
+        DiagnosticRow(
+            label = "Версія HyperOS",
+            value = hyperOsVersion,
+            ok = hyperOsVersion != "Не визначено"
+        )
+        DiagnosticRow(
+            label = "Дозвіл Bluetooth",
+            value = if (hasBtPerm) "Надано" else "Надати →",
+            ok = hasBtPerm,
+            onClick = if (!hasBtPerm) {
+                {
+                    performSystemHaptic(context, settingsView)
+                    onRequestPermissions()
                 }
+            } else null
+        )
+        DiagnosticRow(
+            label = "Поверх інших вікон",
+            value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
+            ok = hasOverlayPerm,
+            onClick = {
+                performSystemHaptic(context, settingsView)
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                )
+                runCatching { context.startActivity(intent) }
             }
-            if (!hasOverlayPerm) {
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Overlay")
-                }
+        )
+        DiagnosticRow(
+            label = "Focus Notification",
+            value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
+            ok = hasFocusPerm
+        )
+        DiagnosticRow(
+            label = "Без обмежень батареї",
+            value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
+            ok = ignoringBatteryOpt,
+            onClick = {
+                performSystemHaptic(context, settingsView)
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${context.packageName}")
+                )
+                runCatching { context.startActivity(intent) }
             }
-            if (!ignoringBatteryOpt) {
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(
-                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Батарея")
-                }
+        )
+        DiagnosticRow(
+            label = "Читання сповіщень (плеєр)",
+            value = if (hasNotifAccess) "Надано" else "Увімкнути →",
+            ok = hasNotifAccess,
+            onClick = {
+                performSystemHaptic(context, settingsView)
+                MediaPlaybackController.openNotificationAccessSettings(context)
             }
-        }
+        )
+        DiagnosticRow(
+            label = "Обмежені налаштування",
+            value = "Відкрити →",
+            ok = hasNotifAccess,
+            onClick = {
+                performSystemHaptic(context, settingsView)
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+                runCatching { context.startActivity(intent) }
+            }
+        )
     }
 
     // 5. Bluetooth & Target Device
@@ -1360,11 +1394,19 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun DiagnosticRow(label: String, value: String, ok: Boolean) {
+private fun DiagnosticRow(
+    label: String,
+    value: String,
+    ok: Boolean,
+    onClick: (() -> Unit)? = null
+) {
+    val isActionLink = onClick != null && !ok
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -1374,8 +1416,19 @@ private fun DiagnosticRow(label: String, value: String, ok: Boolean) {
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = label,
+            color = if (onClick != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = value,
+            color = if (isActionLink) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = if (isActionLink) FontWeight.SemiBold else FontWeight.Medium
+        )
     }
 }
 
@@ -1402,25 +1455,26 @@ private fun ThemedBottomNavBar(
     onSelectTab: (AppTab) -> Unit,
     cardColor: Color
 ) {
+    val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
         NavigationBar(containerColor = cardColor) {
             NavigationBarItem(
                 selected = selectedTab == AppTab.STATS,
-                onClick = { navView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onSelectTab(AppTab.STATS) },
+                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.STATS) },
                 icon = { Icon(Icons.Rounded.Headphones, contentDescription = null) },
                 label = { Text(AppTab.STATS.label) }
             )
             NavigationBarItem(
                 selected = selectedTab == AppTab.APPEARANCE,
-                onClick = { navView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onSelectTab(AppTab.APPEARANCE) },
+                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.APPEARANCE) },
                 icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
                 label = { Text(AppTab.APPEARANCE.label) }
             )
             NavigationBarItem(
                 selected = selectedTab == AppTab.SETTINGS,
-                onClick = { navView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onSelectTab(AppTab.SETTINGS) },
+                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.SETTINGS) },
                 icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                 label = { Text(AppTab.SETTINGS.label) }
             )
@@ -1456,7 +1510,7 @@ private fun ThemedBottomNavBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { navView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onSelectTab(tab) }
+                        .clickable { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -1485,10 +1539,11 @@ private fun ThemedSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val swContext = LocalContext.current
     val swView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
-        Switch(checked = checked, onCheckedChange = { swView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onCheckedChange(it) })
+        Switch(checked = checked, onCheckedChange = { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(it) })
         return
     }
 
@@ -1507,7 +1562,7 @@ private fun ThemedSwitch(
                 .then(
                     if (!checked) Modifier.border(1.6.dp, Color(0xFF7D838C), CircleShape) else Modifier
                 )
-                .clickable { swView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onCheckedChange(!checked) },
+                .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
@@ -1534,7 +1589,7 @@ private fun ThemedSwitch(
             .height(29.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .clickable { swView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onCheckedChange(!checked) },
+            .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -1567,13 +1622,14 @@ private fun ThemedSlider(
     val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
     var widthPx by remember { mutableStateOf(1f) }
 
+    val sliderContext = LocalContext.current
     val sliderView = LocalView.current
     fun updateFromX(x: Float) {
         val f = (x / widthPx).coerceIn(0f, 1f)
         val raw = valueRange.start + f * (valueRange.endInclusive - valueRange.start)
         val snapped = raw.roundToInt().toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
         if (snapped != value) {
-            sliderView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            performSystemHaptic(sliderContext, sliderView, stronger = false)
             onValueChange(snapped)
         }
     }
@@ -1675,12 +1731,13 @@ private fun ThemedChip(
     modifier: Modifier = Modifier,
     leadingContent: (@Composable () -> Unit)? = null
 ) {
+    val chipContext = LocalContext.current
     val chipView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
         FilterChip(
             selected = selected,
-            onClick = { chipView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onClick() },
+            onClick = { performSystemHaptic(chipContext, chipView, stronger = false); onClick() },
             leadingIcon = leadingContent,
             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = modifier
@@ -1713,7 +1770,7 @@ private fun ThemedChip(
             .clip(shape)
             .background(bgColor)
             .border(width = if (selected) 1.5.dp else 1.dp, color = borderColor, shape = shape)
-            .clickable { chipView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onClick() }
+            .clickable { performSystemHaptic(chipContext, chipView, stronger = false); onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -1900,7 +1957,7 @@ private fun HyperOsMediaPlayerCard(
                 }
 
                 IconButton(
-                    onClick = { HyperIslandNotifier.openSmartControl(context) },
+                    onClick = { performSystemHaptic(context, mediaView); MediaPlaybackController.openAudioOutputSwitcher(context) },
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
@@ -1921,7 +1978,7 @@ private fun HyperOsMediaPlayerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.skipPrevious(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
                     modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
@@ -1933,7 +1990,7 @@ private fun HyperOsMediaPlayerCard(
                 }
                 Spacer(Modifier.width(28.dp))
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.togglePlayPause(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
@@ -1945,7 +2002,7 @@ private fun HyperOsMediaPlayerCard(
                 }
                 Spacer(Modifier.width(28.dp))
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.skipNext(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
                     modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
@@ -1988,9 +2045,9 @@ private fun HyperOsMediaPlayerCard(
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cy = size.height / 2f
-                        val h = 4.5.dp.toPx()
+                        val h = 5.2.dp.toPx()
                         drawLine(
-                            color = Color(0x38FFFFFF),
+                            color = Color(0x34FFFFFF),
                             start = Offset(0f, cy),
                             end = Offset(size.width, cy),
                             strokeWidth = h,
@@ -1998,10 +2055,31 @@ private fun HyperOsMediaPlayerCard(
                         )
                         val fillEnd = (size.width * progress).coerceAtLeast(if (progress > 0f) h else 0f)
                         if (fillEnd > 0f) {
-                            // Crisp filled bar fading subtly toward bright white at the playhead
+                            val glowTail = (fillEnd - 28.dp.toPx()).coerceAtLeast(0f)
+                            // Soft elongated horizontal comet bloom along the leading tip (no circle dot)
                             drawLine(
                                 brush = Brush.horizontalGradient(
-                                    colors = listOf(Color(0xFFB4BCC6), Color(0xFFF6F8FC)),
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.22f),
+                                        Color.White.copy(alpha = 0.42f)
+                                    ),
+                                    startX = glowTail,
+                                    endX = (fillEnd + 2.dp.toPx()).coerceAtLeast(glowTail + 1f)
+                                ),
+                                start = Offset(glowTail, cy),
+                                end = Offset(fillEnd, cy),
+                                strokeWidth = h * 2.05f,
+                                cap = StrokeCap.Round
+                            )
+                            // Main crisp bar: muted silver-white fading into pure white at the tip
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color(0xFFAAB2BC),
+                                        0.68f to Color(0xFFC8CFD8),
+                                        1.0f to Color.White
+                                    ),
                                     startX = 0f,
                                     endX = fillEnd.coerceAtLeast(1f)
                                 ),
@@ -2009,26 +2087,6 @@ private fun HyperOsMediaPlayerCard(
                                 end = Offset(fillEnd, cy),
                                 strokeWidth = h,
                                 cap = StrokeCap.Round
-                            )
-                            // Localized soft white glow ONLY at the current playhead tip
-                            val glowR = 11.dp.toPx()
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.75f),
-                                        Color.White.copy(alpha = 0.22f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(fillEnd, cy),
-                                    radius = glowR
-                                ),
-                                radius = glowR,
-                                center = Offset(fillEnd, cy)
-                            )
-                            drawCircle(
-                                color = Color.White,
-                                radius = h * 0.62f,
-                                center = Offset(fillEnd, cy)
                             )
                         }
                     }
@@ -2159,7 +2217,7 @@ private fun MaterialYouMediaPlayerCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color(0x55000000))
-                        .clickable { HyperIslandNotifier.openSmartControl(context) }
+                        .clickable { performSystemHaptic(context, mediaView); MediaPlaybackController.openAudioOutputSwitcher(context) }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2207,7 +2265,7 @@ private fun MaterialYouMediaPlayerCard(
                         .height(46.dp)
                         .clip(playShape)
                         .background(accent)
-                        .clickable { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.togglePlayPause(context) },
+                        .clickable { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -2228,7 +2286,7 @@ private fun MaterialYouMediaPlayerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.skipPrevious(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
@@ -2303,7 +2361,7 @@ private fun MaterialYouMediaPlayerCard(
                 Spacer(Modifier.width(8.dp))
 
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.skipNext(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
@@ -2407,7 +2465,7 @@ private fun SmartControlMediaPlayerCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.skipPrevious(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
@@ -2422,7 +2480,7 @@ private fun SmartControlMediaPlayerCard(
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(accent)
-                        .clickable { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.togglePlayPause(context) },
+                        .clickable { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -2433,7 +2491,7 @@ private fun SmartControlMediaPlayerCard(
                     )
                 }
                 IconButton(
-                    onClick = { mediaView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); MediaPlaybackController.skipNext(context) },
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
@@ -2489,5 +2547,58 @@ private fun SmartControlMediaPlayerCard(
                 }
             )
         }
+    }
+}
+/**
+ * Fires gentle linear-motor haptic feedback synced with Android & Xiaomi HyperOS system settings:
+ * - Respects Settings.System.HAPTIC_FEEDBACK_ENABLED (disabled -> silent).
+ * - Scales amplitude by HyperOS `haptic_feedback_infinite_intensity` (or `haptic_feedback_intensity`).
+ * - Uses PRIMITIVE_LOW_TICK / PRIMITIVE_TICK on Android 12+ linear motors instead of heavy KEYBOARD_TAP.
+ */
+private fun performSystemHaptic(context: Context, view: View, stronger: Boolean = false) {
+    try {
+        val cr = context.contentResolver
+        val enabled = Settings.System.getInt(cr, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
+        if (enabled == 0) return
+
+        val infiniteIntensity = runCatching {
+            Settings.System.getFloat(cr, "haptic_feedback_infinite_intensity", -1f)
+        }.getOrDefault(-1f)
+
+        val levelFactor = when {
+            infiniteIntensity >= 0f -> (infiniteIntensity / 1.5f).coerceIn(0f, 1f)
+            else -> {
+                val intLevel = runCatching {
+                    Settings.System.getInt(cr, "haptic_feedback_intensity", 2)
+                }.getOrDefault(2)
+                (intLevel / 3f).coerceIn(0f, 1f)
+            }
+        }
+        if (levelFactor <= 0.01f) return
+
+        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        val vibrator = vm?.defaultVibrator
+        if (vibrator != null && vibrator.hasVibrator()) {
+            val primitive = when {
+                !stronger && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) ->
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) ->
+                    VibrationEffect.Composition.PRIMITIVE_TICK
+                else -> -1
+            }
+            if (primitive != -1) {
+                val baseScale = if (stronger) 0.42f else 0.26f
+                val finalScale = (baseScale * levelFactor).coerceIn(0.10f, 0.55f)
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(primitive, finalScale)
+                    .compose()
+                vibrator.vibrate(effect)
+                return
+            }
+        }
+
+        // Lightest built-in View fallback
+        view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
+    } catch (_: Throwable) {
     }
 }

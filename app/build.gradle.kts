@@ -12,8 +12,8 @@ android {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.8.3"
+        versionCode = 24
+        versionName = "1.8.4"
     }
 
     val keystorePath = System.getenv("SIGNING_KEY_STORE_PATH")

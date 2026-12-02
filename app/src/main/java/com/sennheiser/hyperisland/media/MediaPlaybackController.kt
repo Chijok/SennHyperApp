@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.MediaRouter2
+import android.os.Build
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -68,6 +70,23 @@ object MediaPlaybackController {
             "enabled_notification_listeners"
         ) ?: return false
         return enabled.contains(context.packageName, ignoreCase = true)
+    }
+
+    fun openAudioOutputSwitcher(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val opened = runCatching {
+                MediaRouter2.getInstance(context).showSystemOutputSwitcher()
+            }.getOrDefault(false)
+            if (opened) return
+        }
+        val volumePanel = Intent("com.android.settings.panel.action.VOLUME").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(volumePanel) }.isSuccess) return
+        val btSettings = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(btSettings) }
     }
 
     fun openNotificationAccessSettings(context: Context) {
