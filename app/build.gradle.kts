@@ -14,6 +14,7 @@ android {
         targetSdk = 35
         versionCode = 24
         versionName = "1.8.4"
+        manifestPlaceholders["appName"] = "SennHyperApp"
     }
 
     val keystorePath = System.getenv("SIGNING_KEY_STORE_PATH")
@@ -41,6 +42,13 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+
+        create("canary") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".canary"
+            versionNameSuffix = "-canary"
+            manifestPlaceholders["appName"] = "SennHyperApp Canary"
         }
     }
 

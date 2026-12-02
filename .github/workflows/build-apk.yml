@@ -2,41 +2,50 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, canary ]
+  pull_request:
+    branches: [ main, canary ]
   workflow_dispatch:
 
 jobs:
-  build:
+  build-debug:
     runs-on: ubuntu-latest
-    env:
-      HAS_SIGNING_KEY: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
-
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
-
       - uses: actions/upload-artifact@v4
         with:
           name: AccentumIsland-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
+  build-release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: Release
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
       - name: Decode Release Keystore
         if: env.HAS_SIGNING_KEY == 'true'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
-        run: |
-          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/sennhyper-release.jks"
-
+        run: echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/sennhyper-release.jks"
       - name: Build Signed Release APK
         if: env.HAS_SIGNING_KEY == 'true'
         env:
@@ -45,14 +54,50 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --stacktrace
-
       - name: Upload Signed Release APK
         if: env.HAS_SIGNING_KEY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SennHyperApp-release-apk
           path: app/build/outputs/apk/release/app-release.apk
-
-      - name: Clean up Release Keystore
+      - name: Clean up Keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/sennhyper-release.jks"
+
+  build-canary:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/canary'
+    runs-on: ubuntu-latest
+    environment: Canary
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.SIGNING_KEY_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Decode Canary Keystore
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+        run: echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/sennhyper-canary.jks"
+      - name: Build Signed Canary APK
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          SIGNING_KEY_STORE_PATH: ${{ runner.temp }}/sennhyper-canary.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleCanary --stacktrace
+      - name: Upload Signed Canary APK
+        if: env.HAS_SIGNING_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SennHyperApp-canary-apk
+          path: app/build/outputs/apk/canary/app-canary.apk
+      - name: Clean up Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sennhyper-canary.jks"
