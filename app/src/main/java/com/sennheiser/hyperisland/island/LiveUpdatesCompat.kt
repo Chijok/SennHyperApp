@@ -1,8 +1,13 @@
 package com.sennheiser.hyperisland.island
 
 import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import com.sennheiser.hyperisland.model.HeadphoneState
 
@@ -15,6 +20,37 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 object LiveUpdatesCompat {
 
     fun isPlatformLiveUpdatesSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+
+    fun canPostPromotedNotifications(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.javaClass.getMethod("canPostPromotedNotifications").invoke(manager) as? Boolean ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun openPromotedNotificationSettings(context: Context) {
+        val dedicatedAction = try {
+            Settings::class.java
+                .getField("ACTION_MANAGE_APP_PROMOTED_NOTIFICATIONS")
+                .get(null) as? String
+        } catch (_: Throwable) {
+            null
+        }
+        if (dedicatedAction != null) {
+            val intent = Intent(
+                dedicatedAction,
+                Uri.fromParts("package", context.packageName, null)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+        val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(fallback) }
+    }
 
     fun apply(
         builder: Notification.Builder,
@@ -70,6 +106,18 @@ object LiveUpdatesCompat {
 
             val progressStyleClass = Class.forName("android.app.Notification\$ProgressStyle")
             val style = progressStyleClass.getDeclaredConstructor().newInstance()
+
+            val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
+            val segment = segmentClass
+                .getConstructor(Int::class.javaPrimitiveType)
+                .newInstance(100)
+            segmentClass
+                .getMethod("setColor", Int::class.javaPrimitiveType)
+                .invoke(segment, 0xFF3E91FF.toInt())
+            progressStyleClass
+                .getMethod("setProgressSegments", List::class.java)
+                .invoke(style, listOf(segment))
+
             progressStyleClass
                 .getMethod("setProgress", Int::class.javaPrimitiveType)
                 .invoke(style, state.batteryLevel.coerceIn(0, 100))

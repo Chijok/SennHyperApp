@@ -147,6 +147,14 @@ class HyperIslandNotifier(private val context: Context) {
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    0,
+                    Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
 
         LiveUpdatesCompat.apply(
             builder = builder,

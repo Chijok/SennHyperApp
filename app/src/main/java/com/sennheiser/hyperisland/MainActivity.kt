@@ -23,6 +23,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -772,6 +773,7 @@ private fun SettingsTabContent(
     val accentColor = MaterialTheme.colorScheme.primary
     val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
     val designPack = remember(activeVendor) { DesignAssets.forVendor(activeVendor) }
+    val canPromote = LiveUpdatesCompat.canPostPromotedNotifications(context)
     val materialYouDot = remember { Color(HeadphoneIconRenderer.getMaterialYouAccent(context)) }
     val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
     val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
@@ -799,17 +801,38 @@ private fun SettingsTabContent(
         DiagnosticRow(
             label = "Live Updates API",
             value = when {
-                LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Android 16"
-                systemInfo.isHyperOs -> "HyperOS Focus"
-                else -> "Сумісний режим"
+                !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() && systemInfo.isHyperOs -> "HyperOS Focus"
+                !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
+                canPromote -> "Дозволено системою"
+                else -> "Немає системного дозволу"
             },
-            ok = liveUpdatesEnabled
+            ok = liveUpdatesEnabled && canPromote
         )
         DiagnosticRow(
             label = "Now Bar",
-            value = if (systemInfo.isOneUi) "One UI 7+" else "Системна смуга",
-            ok = nowBarEnabled
+            value = when {
+                !nowBarEnabled -> "Вимкнено в застосунку"
+                !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
+                canPromote -> "Активний"
+                else -> "Натисніть, щоб дозволити"
+            },
+            ok = nowBarEnabled && canPromote,
+            onClick = if (nowBarEnabled && !canPromote) {
+                ({ LiveUpdatesCompat.openPromotedNotificationSettings(context) })
+            } else {
+                null
+            }
         )
+        if (systemInfo.isOneUi && nowBarEnabled &&
+            LiveUpdatesCompat.isPlatformLiveUpdatesSupported() && !canPromote
+        ) {
+            Text(
+                text = "One UI 8: Developer options → «Live notifications for all apps», потім дозвольте Live Updates для SennHyperApp.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1467,10 +1490,17 @@ private fun HyperIslandPreview(
 
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    val oneUi = LocalAppUiTheme.current == AppUiTheme.ONE_UI
+    val cardContext = LocalContext.current
+    val tokens = remember(cardContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, cardContext) }
+    val shape = RoundedCornerShape(if (oneUi) 28.dp else 20.dp)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (oneUi) Color(tokens.glassSurface) else MaterialTheme.colorScheme.surface
+        ),
+        border = if (oneUi) BorderStroke(1.dp, Color(tokens.glassBorder)) else null
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -1622,6 +1652,60 @@ private fun ThemedBottomNavBar(
         Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
         Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
     )
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        val pillShape = RoundedCornerShape(28.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(pillShape)
+                    .background(Color(0xE61B1B1D))
+                    .border(1.dp, Color(0x26FFFFFF), pillShape)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (tab, icon, label) ->
+                    val selected = selectedTab == tab
+                    val tint = if (selected) activeColor else inactiveColor
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(if (selected) Color(0x263E91FF) else Color.Transparent)
+                            .clickable {
+                                performSystemHaptic(navContext, navView, stronger = false)
+                                onSelectTab(tab)
+                            }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = tint,
+                            modifier = Modifier.size(23.dp)
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -2011,9 +2095,9 @@ private fun OneUiMediaPlayerCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color(tokens.surface))
-            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(tokens.glassSurface))
+            .border(1.dp, Color(tokens.glassBorder), RoundedCornerShape(28.dp))
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
