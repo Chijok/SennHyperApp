@@ -22,8 +22,8 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
 
 /** Theme of the SennHyperApp interface itself. */
 enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
-    HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi #007BE5"),
-    SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser #009CDE"),
+    HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi"),
+    SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser"),
     MATERIAL_YOU("material_you", "Material You", "Динамічна палітра шпалер Android");
 
     companion object {

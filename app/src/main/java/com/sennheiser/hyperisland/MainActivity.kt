@@ -307,7 +307,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.4") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.5") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -1500,7 +1500,7 @@ private fun ThemedBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .height(54.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1512,19 +1512,21 @@ private fun ThemedBottomNavBar(
                         .weight(1f)
                         .clickable { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) }
                         .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
                         tint = tint,
-                        modifier = Modifier.size(23.dp)
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = label,
                         color = tint,
                         fontSize = 11.sp,
+                        lineHeight = 13.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1
                     )
@@ -2405,150 +2407,298 @@ private fun SmartControlMediaPlayerCard(
         else "Керування активним плеєром"
     }
 
-    val shape = RoundedCornerShape(16.dp)
-    Column(
+    val infiniteTransition = rememberInfiniteTransition(label = "sennAcousticRibbon")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sennWavePhase"
+    )
+    val breath by infiniteTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sennBreath"
+    )
+
+    val shape = RoundedCornerShape(20.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF141416))
-            .border(1.dp, Color(0xFF262A32), shape)
-            .padding(14.dp)
+            .background(Color(0xFF101215))
+            .border(1.dp, Color(0xFF232830), shape)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        // Signature Sennheiser Smart Control animated multi-layer acoustic ribbon wave
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val baseY = h * 0.57f
+            val activeAmp = if (media.isPlaying) h * 0.14f * breath else h * 0.015f
+
+            // Subtle cyan acoustic glow centered behind the wave
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = if (media.isPlaying) 0.16f else 0.07f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.5f, baseY),
+                    radius = w * 0.58f
+                )
+            )
+
+            // 6 layered Sennheiser ribbon lines that breathe & pinch in the middle like Smart Control ANC graph
+            val lineCount = 6
+            val steps = 48
+            for (line in 0 until lineCount) {
+                val spread = (line - (lineCount - 1) / 2f) / ((lineCount - 1) / 2f) // -1..1
+                val lineAlpha = (0.30f - kotlin.math.abs(spread) * 0.14f) * (if (media.isPlaying) 1f else 0.55f)
+                val path = Path()
+                for (i in 0..steps) {
+                    val t = i.toFloat() / steps
+                    val x = w * t
+                    // Smooth acoustic envelope: swells on left/right and pinches gently around center
+                    val envelope = sin(t * PI.toFloat())
+                    val harmonic = sin(t * 2.4f * PI.toFloat() - wavePhase + spread * 0.55f)
+                    val offsetY = spread * activeAmp * (0.45f + 0.55f * envelope) +
+                        harmonic * activeAmp * 0.52f * envelope
+                    val y = baseY + offsetY
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(
+                    path = path,
+                    color = accent.copy(alpha = lineAlpha.coerceIn(0.05f, 0.35f)),
+                    style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF1E222A)),
-                contentAlignment = Alignment.Center
+            // Top row: album art + title/artist + Cast audio output switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (media.artwork != null) {
-                    Image(
-                        bitmap = media.artwork.asImageBitmap(),
-                        contentDescription = titleText,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1A1E24))
+                        .border(1.dp, Color(0xFF2B313B), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (media.artwork != null) {
+                        Image(
+                            bitmap = media.artwork.asImageBitmap(),
+                            contentDescription = titleText,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                } else {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artistText,
+                        color = Color(0xFF9BA1AC),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        performSystemHaptic(context, mediaView)
+                        MediaPlaybackController.openAudioOutputSwitcher(context)
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = "Аудіопристрій",
                         tint = accent,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.height(14.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = titleText,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = artistText,
-                    color = Color(0xFF9A9CA3),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Middle row: centered Sennheiser transport controls (same layout density as HyperOS)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(
-                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
-                    modifier = Modifier.size(36.dp)
+                    onClick = {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.skipPrevious(context)
+                    },
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Попередній трек",
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
+
+                Spacer(Modifier.width(24.dp))
+
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(accent)
-                        .clickable { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.togglePlayPause(context)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
+
+                Spacer(Modifier.width(24.dp))
+
                 IconButton(
-                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
-                    modifier = Modifier.size(36.dp)
+                    onClick = {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.skipNext(context)
+                    },
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Наступний трек",
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
-        }
 
-        if (durationMs > 0L) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+
+            // Bottom row: precision thin Sennheiser seekbar + timestamps (always shown for uniform card height)
             var barWidthPx by remember { mutableStateOf(1f) }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(14.dp)
-                    .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
-                    .pointerInput(durationMs) {
-                        detectTapGestures { offset ->
-                            val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                            MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
-                        }
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cy = size.height / 2f
-                    val r = 4.5.dp.toPx()
-                    val cx = r + (size.width - r * 2f) * progress
-                    drawLine(Color(0xFF3E424A), Offset(r, cy), Offset(size.width - r, cy), 2.2.dp.toPx(), StrokeCap.Round)
-                    drawLine(accent, Offset(r, cy), Offset(cx, cy), 2.2.dp.toPx(), StrokeCap.Round)
-                    drawCircle(accent, r, Offset(cx, cy))
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(currentPosMs) else "--:--",
+                    color = Color(0xFF9298A3),
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(18.dp)
+                        .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0L) {
+                                    val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val r = 5.5.dp.toPx()
+                        val usable = (size.width - r * 2f).coerceAtLeast(1f)
+                        val cx = r + usable * progress
+                        val stroke = 2.6.dp.toPx()
+                        drawLine(
+                            color = Color(0xFF3A3F47),
+                            start = Offset(r, cy),
+                            end = Offset(size.width - r, cy),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = accent,
+                            start = Offset(r, cy),
+                            end = Offset(cx, cy),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = accent.copy(alpha = 0.28f),
+                            radius = r * 1.75f,
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            color = accent,
+                            radius = r,
+                            center = Offset(cx, cy)
+                        )
+                    }
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFF9298A3),
+                    fontSize = 11.sp
+                )
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatMediaTime(currentPosMs), color = Color(0xFF8A8F98), fontSize = 10.sp)
-                Text(formatMediaTime(durationMs), color = Color(0xFF8A8F98), fontSize = 10.sp)
-            }
-        }
 
-        if (!media.hasNotificationAccess) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Надати доступ до сповіщень для назви треку й обкладинки →",
-                color = accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable {
-                    MediaPlaybackController.openNotificationAccessSettings(context)
-                }
-            )
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        MediaPlaybackController.openNotificationAccessSettings(context)
+                    }
+                )
+            }
         }
     }
 }
+
 /**
  * Fires gentle linear-motor haptic feedback synced with Android & Xiaomi HyperOS system settings:
  * - Respects Settings.System.HAPTIC_FEEDBACK_ENABLED (disabled -> silent).
