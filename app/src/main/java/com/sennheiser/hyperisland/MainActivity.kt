@@ -1352,17 +1352,17 @@ private fun ThemedSwitch(
     if (uiTheme == AppUiTheme.SMART_CONTROL) {
         // Sennheiser Smart Control Plus switch: solid #009CDE when ON, outlined dark pill when OFF
         val thumbOffset by animateDpAsState(
-            targetValue = if (checked) 23.dp else 4.dp,
+            targetValue = if (checked) 25.dp else 4.dp,
             label = "scSwitchThumb"
         )
         Box(
             modifier = Modifier
-                .width(46.dp)
-                .height(26.dp)
+                .width(52.dp)
+                .height(31.dp)
                 .clip(CircleShape)
                 .background(if (checked) Color(0xFF009CDE) else Color(0xFF141416))
                 .then(
-                    if (!checked) Modifier.border(1.5.dp, Color(0xFF7D838C), CircleShape) else Modifier
+                    if (!checked) Modifier.border(1.6.dp, Color(0xFF7D838C), CircleShape) else Modifier
                 )
                 .clickable { onCheckedChange(!checked) },
             contentAlignment = Alignment.CenterStart
@@ -1370,7 +1370,7 @@ private fun ThemedSwitch(
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(18.dp)
+                    .size(23.dp)
                     .clip(CircleShape)
                     .background(Color.White)
             )
@@ -1378,17 +1378,17 @@ private fun ThemedSwitch(
         return
     }
 
-    // Xiaomi HyperOS switch: compact 44x24dp, #267AF7 ON / #424244 OFF, 18dp white thumb
+    // Xiaomi HyperOS switch: 50x29dp, #267AF7 ON / #424244 OFF, 23dp white thumb
     val trackColor = if (checked) Color(0xFF267AF7) else Color(0xFF424244)
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 23.dp else 3.dp,
+        targetValue = if (checked) 24.dp else 3.dp,
         label = "hyperSwitchThumb"
     )
 
     Box(
         modifier = Modifier
-            .width(44.dp)
-            .height(24.dp)
+            .width(50.dp)
+            .height(29.dp)
             .clip(CircleShape)
             .background(trackColor)
             .clickable { onCheckedChange(!checked) },
@@ -1397,7 +1397,7 @@ private fun ThemedSwitch(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(18.dp)
+                .size(23.dp)
                 .clip(CircleShape)
                 .background(Color.White)
         )
@@ -1435,7 +1435,7 @@ private fun ThemedSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(34.dp)
                 .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
                 .pointerInput(valueRange) {
                     detectTapGestures { offset -> updateFromX(offset.x) }
@@ -1450,10 +1450,10 @@ private fun ThemedSlider(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cy = size.height / 2f
-                val thumbR = 7.dp.toPx()
+                val thumbR = 8.dp.toPx()
                 val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
                 val cx = thumbR + usableW * fraction
-                val strokeW = 2.8.dp.toPx()
+                val strokeW = 3.2.dp.toPx()
                 drawLine(
                     color = Color(0xFF484D54),
                     start = Offset(thumbR, cy),
@@ -1478,9 +1478,9 @@ private fun ThemedSlider(
         return
     }
 
-    // Xiaomi HyperOS capsule slider: 24dp height, #4788FE active, #424244 inactive, 18dp white thumb
-    val barHeight = 24.dp
-    val thumbSize = 18.dp
+    // Xiaomi HyperOS capsule slider: 29dp height, #4788FE active, #424244 inactive, 23dp white thumb
+    val barHeight = 29.dp
+    val thumbSize = 23.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
