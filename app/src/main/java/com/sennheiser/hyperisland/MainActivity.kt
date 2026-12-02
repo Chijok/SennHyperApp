@@ -1490,17 +1490,18 @@ private fun HyperIslandPreview(
 
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    val oneUi = LocalAppUiTheme.current == AppUiTheme.ONE_UI
+    val uiTheme = LocalAppUiTheme.current
+    val glass = uiTheme == AppUiTheme.ONE_UI || uiTheme == AppUiTheme.HYPER_OS
     val cardContext = LocalContext.current
-    val tokens = remember(cardContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, cardContext) }
-    val shape = RoundedCornerShape(if (oneUi) 28.dp else 20.dp)
+    val tokens = remember(cardContext, uiTheme) { DesignSystem.forTheme(uiTheme, cardContext) }
+    val shape = RoundedCornerShape(if (glass) tokens.cardCornerDp.dp else 20.dp)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (oneUi) Color(tokens.glassSurface) else MaterialTheme.colorScheme.surface
+            containerColor = if (glass) Color(tokens.glassSurface) else MaterialTheme.colorScheme.surface
         ),
-        border = if (oneUi) BorderStroke(1.dp, Color(tokens.glassBorder)) else null
+        border = if (glass) BorderStroke(1.dp, Color(tokens.glassBorder)) else null
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -1613,6 +1614,7 @@ private fun ThemedBottomNavBar(
     val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val navTokens = remember(navContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, navContext) }
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
         NavigationBar(containerColor = cardColor) {
             NavigationBarItem(
@@ -1665,20 +1667,20 @@ private fun ThemedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(pillShape)
-                    .background(Color(0xE61B1B1D))
-                    .border(1.dp, Color(0x26FFFFFF), pillShape)
+                    .background(Color(navTokens.navSurface))
+                    .border(1.dp, Color(navTokens.glassBorder), pillShape)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEach { (tab, icon, label) ->
                     val selected = selectedTab == tab
-                    val tint = if (selected) activeColor else inactiveColor
+                    val tint = if (selected) Color(navTokens.onSurface) else Color(navTokens.onSurfaceVariant)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) Color(0x263E91FF) else Color.Transparent)
+                            .background(if (selected) Color(navTokens.navSelected) else Color.Transparent)
                             .clickable {
                                 performSystemHaptic(navContext, navView, stronger = false)
                                 onSelectTab(tab)
@@ -1794,25 +1796,26 @@ private fun ThemedSwitch(
     }
 
     if (uiTheme == AppUiTheme.ONE_UI) {
+        val switchTokens = remember(swContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, swContext) }
         val thumbOffset by animateDpAsState(
-            targetValue = if (checked) 25.dp else 4.dp,
+            targetValue = if (checked) 27.dp else 3.dp,
             label = "oneUiSwitchThumb"
         )
         Box(
             modifier = Modifier
-                .width(52.dp)
-                .height(31.dp)
+                .width(48.dp)
+                .height(22.dp)
                 .clip(CircleShape)
-                .background(if (checked) Color(0xFF3E91FF) else Color(0xFF3A3A3C))
+                .background(if (checked) Color(switchTokens.accent) else Color(switchTokens.outline))
                 .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(23.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(Color(switchTokens.background))
             )
         }
         return
@@ -1978,6 +1981,7 @@ private fun ThemedChip(
     val chipContext = LocalContext.current
     val chipView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val chipTokens = remember(chipContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, chipContext) }
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
         FilterChip(
             selected = selected,
@@ -1996,24 +2000,24 @@ private fun ThemedChip(
     }
     val bgColor = when {
         selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
-        selected && uiTheme == AppUiTheme.ONE_UI -> Color(0x2E3E91FF)
+        selected && uiTheme == AppUiTheme.ONE_UI -> Color(chipTokens.navSelected)
         selected -> Color(0x28267AF7)
         uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF141416)
-        uiTheme == AppUiTheme.ONE_UI -> Color(0xFF2A2A2C)
+        uiTheme == AppUiTheme.ONE_UI -> Color(chipTokens.surfaceVariant)
         else -> Color(0xFF262629)
     }
     val borderColor = when {
         selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
-        selected && uiTheme == AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
+        selected && uiTheme == AppUiTheme.ONE_UI -> Color(chipTokens.accent)
         selected -> Color(0xFF267AF7)
         uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF3A3F47)
-        uiTheme == AppUiTheme.ONE_UI -> Color(0xFF3A3A3C)
+        uiTheme == AppUiTheme.ONE_UI -> Color(chipTokens.glassBorder)
         else -> Color(0x22FFFFFF)
     }
     val textColor = when {
         selected -> Color.White
         uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFFD6DAE0)
-        uiTheme == AppUiTheme.ONE_UI -> Color(0xFFD6D6DA)
+        uiTheme == AppUiTheme.ONE_UI -> Color(chipTokens.onSurfaceVariant)
         else -> Color(0xFFB6BCC6)
     }
 
@@ -2085,6 +2089,7 @@ private fun OneUiMediaPlayerCard(
     val mediaView = LocalView.current
     val tokens = remember { DesignSystem.forTheme(AppUiTheme.ONE_UI, context) }
     val accent = Color(tokens.accent)
+    val cardShape = RoundedCornerShape(tokens.cardCornerDp.dp)
     val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
     val artistText = media.artist.ifBlank {
         if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
@@ -2095,9 +2100,9 @@ private fun OneUiMediaPlayerCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(cardShape)
             .background(Color(tokens.glassSurface))
-            .border(1.dp, Color(tokens.glassBorder), RoundedCornerShape(28.dp))
+            .border(1.dp, Color(tokens.glassBorder), cardShape)
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
