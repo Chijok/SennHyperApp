@@ -307,7 +307,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.5") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.7") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -2435,47 +2435,61 @@ private fun SmartControlMediaPlayerCard(
             .background(Color(0xFF101215))
             .border(1.dp, Color(0xFF232830), shape)
     ) {
-        // Signature Sennheiser Smart Control animated multi-layer acoustic ribbon wave
+        val waveC1 = remember(media.artworkColors) {
+            media.artworkColors.getOrNull(0)?.let { Color(it) } ?: accent
+        }
+        val waveC2 = remember(media.artworkColors) {
+            media.artworkColors.getOrNull(1)?.let { Color(it) } ?: waveC1
+        }
+
+        // Signature Sennheiser acoustic ribbon: pure OLED background, ONLY the wave lines carry dynamic artwork colors
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
             val baseY = h * 0.57f
-            val activeAmp = if (media.isPlaying) h * 0.14f * breath else h * 0.015f
+            val activeAmp = if (media.isPlaying) h * 0.155f * breath else h * 0.085f
+            val phase = if (media.isPlaying) wavePhase else 0.65f
+            val shiftFrac = if (media.isPlaying) (wavePhase / (2f * PI.toFloat())) else 0.25f
 
-            // Subtle cyan acoustic glow centered behind the wave
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = if (media.isPlaying) 0.16f else 0.07f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.5f, baseY),
-                    radius = w * 0.58f
-                )
-            )
-
-            // 6 layered Sennheiser ribbon lines that breathe & pinch in the middle like Smart Control ANC graph
             val lineCount = 6
-            val steps = 48
+            val steps = 56
             for (line in 0 until lineCount) {
                 val spread = (line - (lineCount - 1) / 2f) / ((lineCount - 1) / 2f) // -1..1
-                val lineAlpha = (0.30f - kotlin.math.abs(spread) * 0.14f) * (if (media.isPlaying) 1f else 0.55f)
+                val baseAlpha = (0.82f - kotlin.math.abs(spread) * 0.34f) * (if (media.isPlaying) 1f else 0.52f)
                 val path = Path()
                 for (i in 0..steps) {
                     val t = i.toFloat() / steps
                     val x = w * t
-                    // Smooth acoustic envelope: swells on left/right and pinches gently around center
-                    val envelope = sin(t * PI.toFloat())
-                    val harmonic = sin(t * 2.4f * PI.toFloat() - wavePhase + spread * 0.55f)
-                    val offsetY = spread * activeAmp * (0.45f + 0.55f * envelope) +
-                        harmonic * activeAmp * 0.52f * envelope
+                    // Sculptural Sennheiser standing wave envelope: fuller on left (visible beside right-aligned buttons)
+                    val envelope = sin(t * PI.toFloat()) * (1.15f - 0.32f * t)
+                    val primaryWave = sin(t * 2.3f * PI.toFloat() - phase + spread * 0.52f)
+                    val idleSculpt = sin(t * 1.5f * PI.toFloat() + spread * 0.7f)
+                    val offsetY = if (media.isPlaying) {
+                        spread * activeAmp * (0.42f + 0.58f * envelope) +
+                            primaryWave * activeAmp * 0.56f * envelope
+                    } else {
+                        // Calm sculptural acoustic curve on pause (never a flat straight line)
+                        spread * activeAmp * (0.40f + 0.60f * envelope) +
+                            idleSculpt * activeAmp * 0.48f * envelope
+                    }
                     val y = baseY + offsetY
                     if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
+                val a = baseAlpha.coerceIn(0.14f, 0.85f)
+                val gradShift = w * shiftFrac
                 drawPath(
                     path = path,
-                    color = accent.copy(alpha = lineAlpha.coerceIn(0.05f, 0.35f)),
-                    style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            waveC1.copy(alpha = a),
+                            waveC2.copy(alpha = a),
+                            waveC1.copy(alpha = a),
+                            waveC2.copy(alpha = a)
+                        ),
+                        startX = -w + gradShift,
+                        endX = w + gradShift
+                    ),
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
         }
@@ -2554,10 +2568,10 @@ private fun SmartControlMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Middle row: centered Sennheiser transport controls (same layout density as HyperOS)
+            // Middle row: right-aligned Sennheiser transport controls so the dynamic wave shines on the left
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -2565,21 +2579,21 @@ private fun SmartControlMediaPlayerCard(
                         performSystemHaptic(context, mediaView, stronger = false)
                         MediaPlaybackController.skipPrevious(context)
                     },
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Попередній трек",
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
 
-                Spacer(Modifier.width(24.dp))
+                Spacer(Modifier.width(8.dp))
 
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(accent)
                         .clickable {
@@ -2592,24 +2606,24 @@ private fun SmartControlMediaPlayerCard(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
 
-                Spacer(Modifier.width(24.dp))
+                Spacer(Modifier.width(8.dp))
 
                 IconButton(
                     onClick = {
                         performSystemHaptic(context, mediaView, stronger = false)
                         MediaPlaybackController.skipNext(context)
                     },
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Наступний трек",
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
