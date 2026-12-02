@@ -52,6 +52,23 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_MANUAL_MODEL, value).apply()
 
+    var statsBlockOrder: List<String>
+        get() {
+            val saved = prefs.getString(KEY_STATS_BLOCK_ORDER, null)
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it in DEFAULT_STATS_BLOCKS }
+                ?.distinct()
+                .orEmpty()
+            val missing = DEFAULT_STATS_BLOCKS.filter { it !in saved }
+            return saved + missing
+        }
+        set(value) {
+            val cleaned = value.filter { it in DEFAULT_STATS_BLOCKS }.distinct()
+            val finalOrder = cleaned + DEFAULT_STATS_BLOCKS.filter { it !in cleaned }
+            prefs.edit().putString(KEY_STATS_BLOCK_ORDER, finalOrder.joinToString(",")).apply()
+        }
+
     fun resolveModel(deviceName: String?): HeadphoneModel {
         return HeadphoneModel.fromPref(manualModelPref) ?: HeadphoneModel.detectFromName(deviceName)
     }
@@ -83,6 +100,8 @@ class AppPreferences(context: Context) {
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
         private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
+        private const val KEY_STATS_BLOCK_ORDER = "stats_block_order"
+        val DEFAULT_STATS_BLOCKS = listOf("STATUS", "SMART_CONTROL", "ANC", "MEDIA")
         const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"
     }
 }

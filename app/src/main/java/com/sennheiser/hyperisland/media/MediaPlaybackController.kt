@@ -172,34 +172,60 @@ object MediaPlaybackController {
 
     private fun extractVibrantColors(bmp: Bitmap): List<Int> {
         return try {
-            val scaled = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+            val scaled = Bitmap.createScaledBitmap(bmp, 24, 24, true)
             val hsv = FloatArray(3)
-            val candidates = mutableListOf<Pair<Float, Int>>()
-            for (y in 0 until 16 step 2) {
-                for (x in 0 until 16 step 2) {
+            val binWeight = FloatArray(24)
+            val binHueSum = FloatArray(24)
+            val binSatSum = FloatArray(24)
+            val binValSum = FloatArray(24)
+            val binCount = IntArray(24)
+
+            for (y in 0 until 24) {
+                for (x in 0 until 24) {
                     val px = scaled.getPixel(x, y)
                     Color.colorToHSV(px, hsv)
                     val sat = hsv[1]
                     val value = hsv[2]
-                    if (sat > 0.28f && value > 0.22f) {
-                        val boosted = Color.HSVToColor(floatArrayOf(hsv[0], sat.coerceIn(0.45f, 0.95f), value.coerceIn(0.45f, 0.85f)))
-                        candidates += (sat * value) to boosted
+                    // Include muted/dark saturated tones (e.g. dark emerald/teal covers) while skipping pure black/white/gray
+                    if (sat > 0.07f && value > 0.08f && value < 0.96f) {
+                        val bin = ((hsv[0] / 15f).toInt()).coerceIn(0, 23)
+                        val weight = (sat * sat + 0.08f) * (0.35f + value)
+                        binWeight[bin] += weight
+                        binHueSum[bin] += hsv[0] * weight
+                        binSatSum[bin] += sat * weight
+                        binValSum[bin] += value * weight
+                        binCount[bin]++
                     }
                 }
             }
             if (scaled != bmp) scaled.recycle()
-            if (candidates.isEmpty()) return emptyList()
-            val sorted = candidates.sortedByDescending { it.first }
-            val first = sorted.first().second
-            val firstHsv = FloatArray(3)
-            Color.colorToHSV(first, firstHsv)
-            val second = sorted.firstOrNull { (_, c) ->
-                val h2 = FloatArray(3)
-                Color.colorToHSV(c, h2)
-                val diff = kotlin.math.abs(h2[0] - firstHsv[0])
-                minOf(diff, 360f - diff) > 35f
-            }?.second ?: Color.HSVToColor(floatArrayOf((firstHsv[0] + 45f) % 360f, 0.72f, 0.65f))
-            listOf(first, second)
+
+            val rankedBins = (0 until 24)
+                .filter { binWeight[it] > 0f }
+                .sortedByDescending { binWeight[it] }
+
+            if (rankedBins.isEmpty()) return emptyList()
+
+            val primaryBin = rankedBins.first()
+            val primaryHue = (binHueSum[primaryBin] / binWeight[primaryBin]) % 360f
+            val primarySat = (binSatSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.45f, 0.88f)
+            val primaryVal = (binValSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.38f, 0.68f)
+            val c1 = Color.HSVToColor(floatArrayOf(primaryHue, primarySat, primaryVal))
+
+            val secondaryBin = rankedBins.drop(1).firstOrNull { b ->
+                val h = (binHueSum[b] / binWeight[b]) % 360f
+                val diff = kotlin.math.abs(h - primaryHue)
+                minOf(diff, 360f - diff) in 20f..140f && binWeight[b] > binWeight[primaryBin] * 0.25f
+            }
+            val c2 = if (secondaryBin != null) {
+                val h2 = (binHueSum[secondaryBin] / binWeight[secondaryBin]) % 360f
+                val s2 = (binSatSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.42f, 0.85f)
+                val v2 = (binValSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.32f, 0.60f)
+                Color.HSVToColor(floatArrayOf(h2, s2, v2))
+            } else {
+                Color.HSVToColor(floatArrayOf((primaryHue + 18f) % 360f, (primarySat * 0.9f).coerceIn(0.40f, 0.82f), (primaryVal * 0.82f).coerceIn(0.28f, 0.54f)))
+            }
+            listOf(c1, c2)
         } catch (_: Throwable) {
             emptyList()
         }
