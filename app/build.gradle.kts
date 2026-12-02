@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.sennheiser.hyperisland"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 24
         versionName = "1.8.4"
         manifestPlaceholders["appName"] = "SennHyperApp"
