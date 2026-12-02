@@ -32,6 +32,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
         set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
 
+    var enableLiveUpdates: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_UPDATES, true)
+        set(value) = prefs.edit().putBoolean(KEY_LIVE_UPDATES, value).apply()
+
+    var enableNowBar: Boolean
+        get() = prefs.getBoolean(KEY_NOW_BAR, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOW_BAR, value).apply()
+
     var islandAutoHideSeconds: Int
         get() = prefs.getInt(KEY_ISLAND_DURATION, 6)
         set(value) = prefs.edit().putInt(KEY_ISLAND_DURATION, value.coerceIn(3, 20)).apply()
@@ -95,6 +103,8 @@ class AppPreferences(context: Context) {
         private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
+        private const val KEY_LIVE_UPDATES = "enable_live_updates"
+        private const val KEY_NOW_BAR = "enable_now_bar"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
         private const val KEY_APP_UI_THEME = "app_ui_theme"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"

@@ -22,13 +22,15 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
 
 /** Theme of the SennHyperApp interface itself. */
 enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
+    AUTO("auto", "Авто", "Визначати систему: HyperOS або One UI"),
     HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi #007BE5"),
+    ONE_UI("one_ui", "One UI", "Samsung One UI · Синій #3E91FF"),
     SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser #009CDE"),
     MATERIAL_YOU("material_you", "Material You", "Динамічна палітра шпалер Android");
 
     companion object {
         fun fromPref(value: String?): AppUiTheme {
-            return entries.firstOrNull { it.prefValue == value } ?: HYPER_OS
+            return entries.firstOrNull { it.prefValue == value } ?: AUTO
         }
     }
 }
@@ -37,7 +39,8 @@ enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: St
 enum class BatteryColorTheme(val prefValue: String, val label: String) {
     DYNAMIC("dynamic", "Динамічний"),
     SENNHEISER_BLUE("sennheiser_blue", "Smart Control"),
-    HYPER_OS("hyper_os", "HyperOS");
+    HYPER_OS("hyper_os", "HyperOS"),
+    ONE_UI("one_ui", "One UI");
 
     companion object {
         fun fromPref(value: String?): BatteryColorTheme {
@@ -48,6 +51,7 @@ enum class BatteryColorTheme(val prefValue: String, val label: String) {
 
 enum class BatteryDisplayMode(val prefValue: String, val shortTitle: String) {
     HYPER_OS_BATTERY("hyperos_battery", "HyperOS"),
+    ONE_UI_BATTERY("oneui_battery", "One UI"),
     RING_AROUND_ICON_RIGHT_TEXT("smart_control", "Smart Control"),
     LEFT_TEXT_CLEAN_RING("left_text", "% зліва"),
     INSIDE_RING_ONLY("inside_ring", "% у кільці");

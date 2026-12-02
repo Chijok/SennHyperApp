@@ -10,6 +10,9 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.ContextCompat
+import com.sennheiser.hyperisland.design.DesignSystem
+import com.sennheiser.hyperisland.design.SystemUiDetector
+import com.sennheiser.hyperisland.design.SystemVendor
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
@@ -27,8 +30,15 @@ object HeadphoneIconRenderer {
 
     /** Resolves active ANC button / accent color matching the selected AppUiTheme. */
     fun resolveAppAccentColor(context: Context, appTheme: AppUiTheme): Int {
+        val detected = SystemUiDetector.detect()
+        val vendor = DesignSystem.resolveVendor(appTheme, detected)
         return when (appTheme) {
+            AppUiTheme.AUTO -> when (vendor) {
+                SystemVendor.ONE_UI -> Color.parseColor("#3E91FF")
+                else -> Color.parseColor("#007BE5")
+            }
             AppUiTheme.HYPER_OS -> Color.parseColor("#007BE5")
+            AppUiTheme.ONE_UI -> Color.parseColor("#3E91FF")
             AppUiTheme.SMART_CONTROL -> Color.parseColor("#009CDE")
             AppUiTheme.MATERIAL_YOU -> getMaterialYouAccent(context)
         }
@@ -44,6 +54,8 @@ object HeadphoneIconRenderer {
                 if (batteryPercent in 0..15) Color.parseColor("#FF3B30") else Color.parseColor("#009CDE")
             BatteryColorTheme.HYPER_OS ->
                 if (batteryPercent in 0..20) Color.parseColor("#FF3B30") else Color.parseColor("#F2F4F8")
+            BatteryColorTheme.ONE_UI ->
+                if (batteryPercent in 0..15) Color.parseColor("#FF453A") else Color.parseColor("#F2F4F8")
             BatteryColorTheme.DYNAMIC -> when {
                 batteryPercent < 0 -> Color.parseColor("#009CDE")
                 clamped <= 20 -> Color.parseColor("#FF3B30")
@@ -190,6 +202,71 @@ object HeadphoneIconRenderer {
             textAlign = Paint.Align.CENTER
             textSize = bodyRect.height() * 0.64f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(2f, 0f, 1f, Color.parseColor("#33000000"))
+        }
+        val textY = bodyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(label, bodyRect.centerX(), textY, textPaint)
+
+        return bmp
+    }
+
+    fun createOneUiBatteryBitmap(
+        batteryPercent: Int,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        widthPx: Int = 160,
+        heightPx: Int = 100
+    ): Bitmap {
+        val clamped = batteryPercent.coerceIn(0, 100)
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val fillColor = batteryColor(batteryPercent, colorTheme)
+        val padY = heightPx * 0.16f
+        val padLeft = widthPx * 0.05f
+        val nubWidth = widthPx * 0.055f
+        val nubHeight = heightPx * 0.28f
+        val bodyRight = widthPx - nubWidth - widthPx * 0.06f
+        val bodyRect = RectF(padLeft, padY, bodyRight, heightPx - padY)
+        val radius = bodyRect.height() / 2f
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#3A3A3C")
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(bodyRect, radius, radius, trackPaint)
+
+        val clipPath = Path().apply {
+            addRoundRect(bodyRect, radius, radius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+        val fraction = if (batteryPercent < 0) 0.5f else (clamped / 100f)
+        val fillRight = bodyRect.left + bodyRect.width() * fraction
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(bodyRect.left, bodyRect.top, fillRight, bodyRect.bottom, fillPaint)
+        canvas.restore()
+
+        val nubRect = RectF(
+            bodyRight - 2f,
+            (heightPx - nubHeight) / 2f,
+            bodyRight + nubWidth,
+            (heightPx + nubHeight) / 2f
+        )
+        val nubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (clamped >= 98) fillColor else Color.parseColor("#3A3A3C")
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(nubRect, nubWidth * 0.4f, nubWidth * 0.4f, nubPaint)
+
+        val label = if (batteryPercent < 0) "—" else "$clamped"
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (fraction > 0.55f && isColorBright(fillColor)) Color.parseColor("#0B0D12") else Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = bodyRect.height() * 0.62f
+            typeface = Typeface.create("samsung-one-ui", Typeface.BOLD)
             setShadowLayer(2f, 0f, 1f, Color.parseColor("#33000000"))
         }
         val textY = bodyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f

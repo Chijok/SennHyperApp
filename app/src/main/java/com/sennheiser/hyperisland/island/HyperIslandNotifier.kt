@@ -18,6 +18,9 @@ import android.widget.RemoteViews
 import com.sennheiser.hyperisland.MainActivity
 import com.sennheiser.hyperisland.R
 import com.sennheiser.hyperisland.bluetooth.AncActionReceiver
+import com.sennheiser.hyperisland.design.DesignAssets
+import com.sennheiser.hyperisland.design.DesignSystem
+import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
@@ -56,6 +59,9 @@ class HyperIslandNotifier(private val context: Context) {
         val colorTheme = prefs.batteryColorTheme
         val activeAccent = HeadphoneIconRenderer.resolveAppAccentColor(context, prefs.appUiTheme)
         val activeAccentHex = HeadphoneIconRenderer.toHexColor(activeAccent)
+        val systemInfo = SystemUiDetector.detect()
+        val vendor = DesignSystem.resolveVendor(prefs.appUiTheme, systemInfo)
+        val assets = DesignAssets.forVendor(vendor)
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val codecSuffix = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
@@ -95,6 +101,8 @@ class HyperIslandNotifier(private val context: Context) {
         val pillRightBitmap = when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
                 HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -133,12 +141,19 @@ class HyperIslandNotifier(private val context: Context) {
         val tickerText = "${state.deviceName} $batteryText"
 
         val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_accentum_plus)
+            .setSmallIcon(assets.notificationIcon)
             .setContentTitle("${state.deviceName} · $batteryText")
             .setContentText(subtitleText)
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
+
+        LiveUpdatesCompat.apply(
+            builder = builder,
+            state = state,
+            enableLiveUpdates = prefs.enableLiveUpdates,
+            enableNowBar = prefs.enableNowBar
+        )
 
         val notification = if (prefs.enableCustomExpandedCard) {
             val customRv = buildExpandedRemoteViews(
