@@ -16,7 +16,6 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.drawOutline
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.launch
 
