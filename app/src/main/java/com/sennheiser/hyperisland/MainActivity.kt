@@ -299,21 +299,25 @@ private fun SennHyperAppRoot(
     Scaffold(
         containerColor = bgColor,
         bottomBar = {
-            ThemedBottomNavBar(
-                selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it },
-                cardColor = cardColor
-            )
+            if (!oneUi) {
+                ThemedBottomNavBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    cardColor = cardColor
+                )
+            }
         }
     ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    horizontal = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                    vertical = 16.dp
+                    start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    top = 16.dp,
+                    bottom = if (oneUi) 104.dp else 16.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -438,6 +442,16 @@ private fun SennHyperAppRoot(
                     onRequestPermissions = onRequestPermissions
                 )
             }
+        }
+        if (oneUi) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                ThemedBottomNavBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    cardColor = cardColor
+                )
+            }
+        }
         }
     }
 }
