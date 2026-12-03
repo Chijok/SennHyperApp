@@ -138,12 +138,19 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(ACTION_KEY_ANC_OFF, ancOffAction)
         }
 
+        val fullModelTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
+            state.deviceName
+        } else {
+            "Sennheiser ${state.deviceName}"
+        }
+
         val tickerText = "${state.deviceName} $batteryText"
 
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(assets.notificationIcon)
-            .setContentTitle("${state.deviceName} · $batteryText")
+            .setContentTitle(fullModelTitle)
             .setContentText(subtitleText)
+            .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -160,8 +167,30 @@ class HyperIslandNotifier(private val context: Context) {
             builder = builder,
             state = state,
             enableLiveUpdates = prefs.enableLiveUpdates,
-            enableNowBar = prefs.enableNowBar
+            enableNowBar = prefs.enableNowBar,
+            trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
+            barColor = HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme)
         )
+
+        // System template actions (Live Updates / Now Bar / drawer): the same
+        // controls as the card's bottom row.
+        val smartControlPending = PendingIntent.getActivity(
+            context,
+            201,
+            buildSmartControlLaunchIntent(),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder
+            .addAction(ancOnAction)
+            .addAction(ancTransAction)
+            .addAction(ancOffAction)
+            .addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, assets.notificationIcon),
+                    "Smart Control ↗",
+                    smartControlPending
+                ).build()
+            )
 
         // Custom card (screenshot design) is attached to the base notification too,
         // so Android 16 Live Updates and the One UI Now Bar render it instead of
@@ -200,9 +229,6 @@ class HyperIslandNotifier(private val context: Context) {
                 putBoolean("android.requestPromotedOngoing", true)
             }
             val built = builder
-                .addAction(ancOnAction)
-                .addAction(ancTransAction)
-                .addAction(ancOffAction)
                 .addExtras(resourceBundle)
                 .build()
             built.extras.putString("miui.focus.param", islandJson)
@@ -224,12 +250,12 @@ class HyperIslandNotifier(private val context: Context) {
         ancOffPending: PendingIntent
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.hyper_island_expanded)
-        val fullModelTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
+        val rvTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
             state.deviceName
         } else {
             "Sennheiser ${state.deviceName}"
         }
-        rv.setTextViewText(R.id.tv_island_title, fullModelTitle)
+        rv.setTextViewText(R.id.tv_island_title, rvTitle)
         rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
 
         rv.setTextViewText(R.id.tv_island_battery, batteryText)

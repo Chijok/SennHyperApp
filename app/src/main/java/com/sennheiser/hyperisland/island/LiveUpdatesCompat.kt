@@ -2,6 +2,7 @@ package com.sennheiser.hyperisland.island
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.graphics.drawable.Icon
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -56,7 +57,9 @@ object LiveUpdatesCompat {
         builder: Notification.Builder,
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
-        enableNowBar: Boolean
+        enableNowBar: Boolean,
+        trackerIcon: Icon? = null,
+        barColor: Int = 0xFF3E91FF.toInt()
     ): Notification.Builder {
         if (enableNowBar) {
             runCatching {
@@ -74,7 +77,7 @@ object LiveUpdatesCompat {
         }
 
         if (enableLiveUpdates) {
-            applyPlatformLiveUpdate(builder, state)
+            applyPlatformLiveUpdate(builder, state, trackerIcon, barColor)
             runCatching {
                 builder.addExtras(Bundle().apply {
                     putBoolean("android.requestPromotedOngoing", true)
@@ -85,62 +88,40 @@ object LiveUpdatesCompat {
         return builder
     }
 
-    private fun applyPlatformLiveUpdate(builder: Notification.Builder, state: HeadphoneState) {
+    private fun applyPlatformLiveUpdate(
+        builder: Notification.Builder,
+        state: HeadphoneState,
+        trackerIcon: Icon?,
+        barColor: Int
+    ) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
-            val builderClass = builder.javaClass
-            builderClass
-                .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                .invoke(builder, true)
+            builder.setRequestPromotedOngoing(true)
 
             val critical = if (state.batteryLevel in 0..100) {
                 "${state.batteryLevel}% · ${state.ancMode.shortLabel}"
             } else {
                 state.ancMode.shortLabel
             }
-            runCatching {
-                builderClass
-                    .getMethod("setShortCriticalText", CharSequence::class.java)
-                    .invoke(builder, critical)
-            }
+            runCatching { builder.setShortCriticalText(critical) }
 
-            val progressStyleClass = Class.forName("android.app.Notification\$ProgressStyle")
-            val style = progressStyleClass.getDeclaredConstructor().newInstance()
-
-            val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
-            val segment = segmentClass
-                .getConstructor(Int::class.javaPrimitiveType)
-                .newInstance(100)
-            segmentClass
-                .getMethod("setColor", Int::class.javaPrimitiveType)
-                .invoke(segment, 0xFF3E91FF.toInt())
-            progressStyleClass
-                .getMethod("setProgressSegments", List::class.java)
-                .invoke(style, listOf(segment))
-
-            progressStyleClass
-                .getMethod("setProgress", Int::class.javaPrimitiveType)
-                .invoke(style, state.batteryLevel.coerceIn(0, 100))
-            progressStyleClass
-                .getMethod("setStyledByProgress", Boolean::class.javaPrimitiveType)
-                .invoke(style, true)
-
-            val pointClass = Class.forName("android.app.Notification\$ProgressStyle\$Point")
-            val pointCtor = pointClass.getConstructor(Int::class.javaPrimitiveType)
-            val points = listOf(
-                pointCtor.newInstance(20),
-                pointCtor.newInstance(60),
-                pointCtor.newInstance(100)
+            // compileSdk 36: ProgressStyle is available directly. The promoted template
+            // renders title/subtext/progress/actions — no custom RemoteViews.
+            val style = Notification.ProgressStyle()
+                .setStyledByProgress(true)
+                .setProgress(state.batteryLevel.coerceIn(0, 100))
+            style.setProgressSegments(
+                listOf(Notification.ProgressStyle.Segment(100).setColor(barColor))
             )
-            progressStyleClass
-                .getMethod("setProgressPoints", List::class.java)
-                .invoke(style, points)
-
-            builderClass
-                .getMethod("setStyle", Notification.Style::class.java)
-                .invoke(builder, style)
+            if (trackerIcon != null) {
+                style.setProgressTrackerIcon(trackerIcon)
+            }
+            builder.setStyle(style)
         } catch (t: Throwable) {
-            Log.d("LiveUpdatesCompat", "Platform live updates unavailable: ${t.message}")
+            Log.d(TAG, "Platform live updates unavailable: ${t.message}")
         }
     }
+
+    private const val TAG = "LiveUpdatesCompat"
+
 }
