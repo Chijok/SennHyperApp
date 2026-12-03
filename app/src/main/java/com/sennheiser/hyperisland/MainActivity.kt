@@ -303,7 +303,10 @@ private fun SennHyperAppRoot(
     }
     LaunchedEffect(selectedTab) {
         if (pagerState.currentPage != selectedTab.ordinal) {
-            pagerState.animateScrollToPage(selectedTab.ordinal)
+            pagerState.animateScrollToPage(
+                selectedTab.ordinal,
+                animationSpec = tween(durationMillis = 280)
+            )
         }
     }
 
@@ -323,7 +326,8 @@ private fun SennHyperAppRoot(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1
+            beyondViewportPageCount = AppTab.entries.size,
+            key = { AppTab.entries[it].name }
         ) { page ->
         val tab = AppTab.entries[page]
         Column(
