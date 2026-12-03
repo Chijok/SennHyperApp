@@ -68,6 +68,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -2142,8 +2143,6 @@ private fun OneUiMediaPlayerCard(
         if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
         else "Керування активним плеєром"
     }
-    var barWidthPx by remember { mutableStateOf(1f) }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2213,43 +2212,37 @@ private fun OneUiMediaPlayerCard(
 
         Spacer(Modifier.height(14.dp))
 
+        var seeking by remember { mutableStateOf(false) }
+        var seekValue by remember { mutableFloatStateOf(0f) }
+        val shownProgress = if (seeking) seekValue else progress
+        val shownPosMs = if (seeking && durationMs > 0L) (durationMs * seekValue).toLong() else currentPosMs
+
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = if (durationMs > 0L) formatMediaTime(currentPosMs) else "--:--",
+                text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
                 color = Color(tokens.onSurfaceVariant),
                 fontSize = 11.sp
             )
             Spacer(Modifier.width(10.dp))
-            Box(
+            Slider(
+                value = shownProgress.coerceIn(0f, 1f),
+                onValueChange = { v -> seeking = true; seekValue = v },
+                onValueChangeFinished = {
+                    if (durationMs > 0L) {
+                        MediaPlaybackController.seekTo(context, (durationMs * seekValue).toLong())
+                    }
+                    seeking = false
+                },
+                enabled = durationMs > 0L,
                 modifier = Modifier
                     .weight(1f)
-                    .height(18.dp)
-                    .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
-                    .pointerInput(durationMs) {
-                        detectTapGestures { offset ->
-                            if (durationMs > 0L) {
-                                val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                                MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x33FFFFFF))
+                    .height(24.dp),
+                colors = SliderDefaults.colors(
+                    thumbColor = accent,
+                    activeTrackColor = accent,
+                    inactiveTrackColor = Color(0x33FFFFFF)
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-            }
+            )
             Spacer(Modifier.width(10.dp))
             Text(
                 text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
