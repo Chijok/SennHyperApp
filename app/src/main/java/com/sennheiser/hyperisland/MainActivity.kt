@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +15,7 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.view.View
+import android.widget.ImageView
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -82,12 +85,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.design.DesignAssets
@@ -95,6 +101,7 @@ import com.sennheiser.hyperisland.design.DesignSystem
 import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.design.SystemUiInfo
 import com.sennheiser.hyperisland.design.SystemVendor
+import dev.oneuiproject.oneui.design.R as OuiR
 import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
 import com.sennheiser.hyperisland.island.HyperIslandNotifier
 import com.sennheiser.hyperisland.island.LiveUpdatesCompat
@@ -1489,11 +1496,50 @@ private fun HyperIslandPreview(
 }
 
 @Composable
+private fun OuiAssetBackground(
+    @DrawableRes resId: Int,
+    modifier: Modifier = Modifier,
+    tint: Color? = null
+) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.FIT_XY
+                setImageResource(resId)
+            }
+        },
+        update = { iv ->
+            iv.setImageResource(resId)
+            iv.colorFilter = tint?.let { PorterDuffColorFilter(it.toArgb(), PorterDuff.Mode.SRC_IN) }
+        }
+    )
+}
+
+@Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
     val uiTheme = LocalAppUiTheme.current
     val glass = uiTheme == AppUiTheme.ONE_UI || uiTheme == AppUiTheme.HYPER_OS
     val cardContext = LocalContext.current
     val tokens = remember(cardContext, uiTheme) { DesignSystem.forTheme(uiTheme, cardContext) }
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OuiAssetBackground(OuiR.drawable.oui_grid_menu_glass, Modifier.matchParentSize())
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
+        }
+        return
+    }
+
     val shape = RoundedCornerShape(if (glass) tokens.cardCornerDp.dp else 20.dp)
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1688,8 +1734,13 @@ private fun ThemedBottomNavBar(
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        val ouiIcon = when (tab) {
+                            AppTab.STATS -> OuiR.drawable.headphones
+                            AppTab.APPEARANCE -> OuiR.drawable.brush
+                            AppTab.SETTINGS -> OuiR.drawable.settings
+                        }
                         Icon(
-                            imageVector = icon,
+                            painter = painterResource(ouiIcon),
                             contentDescription = label,
                             tint = tint,
                             modifier = Modifier.size(23.dp)
@@ -1805,17 +1856,21 @@ private fun ThemedSwitch(
             modifier = Modifier
                 .width(48.dp)
                 .height(22.dp)
-                .clip(CircleShape)
-                .background(if (checked) Color(switchTokens.accent) else Color(switchTokens.outline))
                 .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
             contentAlignment = Alignment.CenterStart
         ) {
-            Box(
-                modifier = Modifier
+            OuiAssetBackground(
+                OuiR.drawable.oui_toggle_track,
+                Modifier.matchParentSize(),
+                tint = if (checked) Color(switchTokens.accent) else Color(switchTokens.outline)
+            )
+            OuiAssetBackground(
+                OuiR.drawable.oui_toggle_thumb,
+                Modifier
                     .offset(x = thumbOffset)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(Color(switchTokens.background))
+                    .width(18.dp)
+                    .height(22.dp),
+                tint = Color(switchTokens.background)
             )
         }
         return
