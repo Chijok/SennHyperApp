@@ -307,7 +307,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.7") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.8") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -2018,14 +2018,17 @@ private fun HyperOsMediaPlayerCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Time + glowing white progress bar + duration
+            // Time + glowing white progress bar + duration (supports both tap and drag scrubbing)
             var barWidthPx by remember { mutableStateOf(1f) }
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            val shownProgress = dragFraction ?: progress
+            val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (durationMs > 0L) formatMediaTime(currentPosMs) else "--:--",
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
                     color = Color(0xFF9297A3),
                     fontSize = 11.sp
                 )
@@ -2033,15 +2036,40 @@ private fun HyperOsMediaPlayerCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(18.dp)
+                        .height(24.dp)
                         .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
                         .pointerInput(durationMs) {
                             detectTapGestures { offset ->
                                 if (durationMs > 0L) {
                                     val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    performSystemHaptic(context, mediaView, stronger = false)
                                     MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
                                 }
                             }
+                        }
+                        .pointerInput(durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (durationMs > 0L) {
+                                        dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (durationMs > 0L) {
+                                        change.consume()
+                                        dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finalF = dragFraction
+                                    dragFraction = null
+                                    if (finalF != null && durationMs > 0L) {
+                                        performSystemHaptic(context, mediaView, stronger = false)
+                                        MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                    }
+                                },
+                                onDragCancel = { dragFraction = null }
+                            )
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2055,7 +2083,7 @@ private fun HyperOsMediaPlayerCard(
                             strokeWidth = h,
                             cap = StrokeCap.Round
                         )
-                        val fillEnd = (size.width * progress).coerceAtLeast(if (progress > 0f) h else 0f)
+                        val fillEnd = (size.width * shownProgress).coerceAtLeast(if (shownProgress > 0f) h else 0f)
                         if (fillEnd > 0f) {
                             val glowTail = (fillEnd - 28.dp.toPx()).coerceAtLeast(0f)
                             // Soft elongated horizontal comet bloom along the leading tip (no circle dot)
@@ -2281,8 +2309,10 @@ private fun MaterialYouMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Bottom row: Prev | Squiggly M3 progress bar | Next
+            // Bottom row: Prev | Squiggly M3 progress bar (tap + drag scrubbing) | Next
             var barWidthPx by remember { mutableStateOf(1f) }
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            val shownProgress = dragFraction ?: progress
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -2304,21 +2334,46 @@ private fun MaterialYouMediaPlayerCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(22.dp)
+                        .height(26.dp)
                         .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
                         .pointerInput(durationMs) {
                             detectTapGestures { offset ->
                                 if (durationMs > 0L) {
                                     val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    performSystemHaptic(context, mediaView, stronger = false)
                                     MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
                                 }
                             }
+                        }
+                        .pointerInput(durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (durationMs > 0L) {
+                                        dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (durationMs > 0L) {
+                                        change.consume()
+                                        dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finalF = dragFraction
+                                    dragFraction = null
+                                    if (finalF != null && durationMs > 0L) {
+                                        performSystemHaptic(context, mediaView, stronger = false)
+                                        MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                    }
+                                },
+                                onDragCancel = { dragFraction = null }
+                            )
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cy = size.height / 2f
-                        val thumbX = (size.width * progress).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+                        val thumbX = (size.width * shownProgress).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
                         val amp = if (media.isPlaying) 3.2.dp.toPx() else 0f
                         val wavelength = 24.dp.toPx()
 
@@ -2630,14 +2685,17 @@ private fun SmartControlMediaPlayerCard(
 
             Spacer(Modifier.height(12.dp))
 
-            // Bottom row: precision thin Sennheiser seekbar + timestamps (always shown for uniform card height)
+            // Bottom row: precision thin Sennheiser seekbar (tap + drag scrubbing) + timestamps
             var barWidthPx by remember { mutableStateOf(1f) }
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            val shownProgress = dragFraction ?: progress
+            val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (durationMs > 0L) formatMediaTime(currentPosMs) else "--:--",
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
                     color = Color(0xFF9298A3),
                     fontSize = 11.sp
                 )
@@ -2645,15 +2703,40 @@ private fun SmartControlMediaPlayerCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(18.dp)
+                        .height(24.dp)
                         .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
                         .pointerInput(durationMs) {
                             detectTapGestures { offset ->
                                 if (durationMs > 0L) {
                                     val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    performSystemHaptic(context, mediaView, stronger = false)
                                     MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
                                 }
                             }
+                        }
+                        .pointerInput(durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (durationMs > 0L) {
+                                        dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (durationMs > 0L) {
+                                        change.consume()
+                                        dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finalF = dragFraction
+                                    dragFraction = null
+                                    if (finalF != null && durationMs > 0L) {
+                                        performSystemHaptic(context, mediaView, stronger = false)
+                                        MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                    }
+                                },
+                                onDragCancel = { dragFraction = null }
+                            )
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2661,7 +2744,7 @@ private fun SmartControlMediaPlayerCard(
                         val cy = size.height / 2f
                         val r = 5.5.dp.toPx()
                         val usable = (size.width - r * 2f).coerceAtLeast(1f)
-                        val cx = r + usable * progress
+                        val cx = r + usable * shownProgress
                         val stroke = 2.6.dp.toPx()
                         drawLine(
                             color = Color(0xFF3A3F47),
