@@ -6,8 +6,6 @@ import androidx.annotation.DrawableRes
 import com.sennheiser.hyperisland.R
 import com.sennheiser.hyperisland.model.AppUiTheme
 
-// One UI 9 palette and geometry are derived from Revilo-Dev/OneUI9-Toolkit (MIT).
-// See THIRD_PARTY_NOTICES.md for the upstream copyright and license.
 enum class SystemVendor(val label: String, val shortLabel: String) {
     HYPER_OS("Xiaomi HyperOS", "HyperOS"),
     ONE_UI("Samsung One UI", "One UI"),
@@ -78,6 +76,9 @@ data class DesignTokens(
     val surfaceVariant: Int,
     val glassSurface: Int = surface,
     val glassBorder: Int = 0x1FFFFFFF,
+    val outline: Int = 0x77777777,
+    val navSurface: Int = surface,
+    val navSelected: Int = surfaceVariant,
     val onBackground: Int,
     val onSurface: Int,
     val onSurfaceVariant: Int,
@@ -89,10 +90,7 @@ data class DesignTokens(
     val islandCornerDp: Int,
     val cardCornerDp: Int,
     val controlCornerDp: Int,
-    val fontFamily: String,
-    val outline: Int = 0xFF777777.toInt(),
-    val navSurface: Int = surfaceVariant,
-    val navSelected: Int = 0xFF404042.toInt()
+    val fontFamily: String
 )
 
 object DesignSystem {
@@ -102,25 +100,20 @@ object DesignSystem {
         accent = 0xFF007BE5.toInt(),
         onAccent = 0xFFFFFFFF.toInt(),
         background = 0xFF000000.toInt(),
-        surface = 0xFF14171D.toInt(),
-        surfaceVariant = 0xFF1E232C.toInt(),
-        glassSurface = 0xD914171D.toInt(),
-        glassBorder = 0x33FFFFFF,
+        surface = 0xFF202022.toInt(),
+        surfaceVariant = 0xFF2A2A2D.toInt(),
         onBackground = 0xFFFFFFFF.toInt(),
         onSurface = 0xFFFFFFFF.toInt(),
-        onSurfaceVariant = 0xFFA8B0BC.toInt(),
+        onSurfaceVariant = 0xFF9E9EA4.toInt(),
         success = 0xFF34C759.toInt(),
         warning = 0xFFFF9F0A.toInt(),
         danger = 0xFFFF3B30.toInt(),
-        islandBackground = 0xF211171F.toInt(),
-        islandStroke = 0x33FFFFFF,
-        islandCornerDp = 32,
-        cardCornerDp = 26,
-        controlCornerDp = 16,
-        fontFamily = "sans-serif",
-        outline = 0xFF424244.toInt(),
-        navSurface = 0xFF14171D.toInt(),
-        navSelected = 0xFF262A33.toInt()
+        islandBackground = 0xF50B0D12.toInt(),
+        islandStroke = 0x2EFFFFFF,
+        islandCornerDp = 34,
+        cardCornerDp = 24,
+        controlCornerDp = 14,
+        fontFamily = "sans-serif"
     )
 
     private val oneUiTokens = DesignTokens(
@@ -132,6 +125,9 @@ object DesignSystem {
         surfaceVariant = 0xFF2E2E30.toInt(),
         glassSurface = 0xDC2E2E30.toInt(),
         glassBorder = 0x33FFFFFF,
+        outline = 0xFF777777.toInt(),
+        navSurface = 0xFF2E2E30.toInt(),
+        navSelected = 0xFF404042.toInt(),
         onBackground = 0xFFF9F7FA.toInt(),
         onSurface = 0xFFF9F7FA.toInt(),
         onSurfaceVariant = 0xFFD0C9D2.toInt(),
@@ -143,10 +139,7 @@ object DesignSystem {
         islandCornerDp = 28,
         cardCornerDp = 26,
         controlCornerDp = 18,
-        fontFamily = "samsung-one-ui",
-        outline = 0xFF777777.toInt(),
-        navSurface = 0xFF2E2E30.toInt(),
-        navSelected = 0xFF404042.toInt()
+        fontFamily = "samsung-one-ui"
     )
 
     private val smartControlTokens = hyperOsTokens.copy(
