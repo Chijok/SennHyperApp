@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -295,6 +297,15 @@ private fun SennHyperAppRoot(
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
+    val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
+    LaunchedEffect(pagerState.settledPage) {
+        selectedTab = AppTab.entries[pagerState.settledPage]
+    }
+    LaunchedEffect(selectedTab) {
+        if (pagerState.currentPage != selectedTab.ordinal) {
+            pagerState.animateScrollToPage(selectedTab.ordinal)
+        }
+    }
 
     Scaffold(
         containerColor = bgColor,
@@ -309,6 +320,12 @@ private fun SennHyperAppRoot(
         }
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1
+        ) { page ->
+        val tab = AppTab.entries[page]
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -334,7 +351,7 @@ private fun SennHyperAppRoot(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = selectedTab.label,
+                        text = tab.label,
                         style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
                         color = accentColor
                     )
@@ -346,7 +363,7 @@ private fun SennHyperAppRoot(
                 )
             }
 
-            when (selectedTab) {
+            when (tab) {
                 AppTab.STATS -> StatsTabContent(
                     context = context,
                     state = state.copy(model = previewModel),
@@ -442,6 +459,7 @@ private fun SennHyperAppRoot(
                     onRequestPermissions = onRequestPermissions
                 )
             }
+        }
         }
         if (oneUi) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
