@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** Grouped card: surface colour, 26dp radius, no shadow/border. Put OneUiListRow()s inside. */
@@ -117,11 +119,24 @@ fun OneUiTextButton(text: String, modifier: Modifier = Modifier, onClick: () -> 
 @Composable
 fun OneUiChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = OneUi.colors
+    val shape = RoundedCornerShape(18.dp)
     Box(
-        modifier.height(36.dp).clip(CircleShape).background(if (selected) c.selectedCapsule else Color.Transparent)
-            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = OneUi.type.chip, color = if (selected) c.onSurface else c.onSurfaceVariant) }
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(if (selected) c.selectedCapsule else Color.Transparent)
+            .recoilClickable(RecoilKind.Button, shape, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = text,
+            style = OneUi.type.chip,
+            color = if (selected) c.onSurface else c.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** Bottom search / quick-add pill: ≈64% width × 46dp, glass, 8dp above safe bottom. */
