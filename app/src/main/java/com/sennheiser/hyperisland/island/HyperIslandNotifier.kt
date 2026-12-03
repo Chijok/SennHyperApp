@@ -144,12 +144,24 @@ class HyperIslandNotifier(private val context: Context) {
             "Sennheiser ${state.deviceName}"
         }
 
+        // One line in the same order as the card: battery · codec · ANC state · runtime
+        val richText = buildString {
+            if (state.batteryLevel in 0..100) append(batteryText)
+            if (state.codecName.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append(state.codecName)
+            }
+            if (isNotEmpty()) append(" · ")
+            append(state.ancMode.fullLabel)
+            if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
+        }
+
         val tickerText = "${state.deviceName} $batteryText"
 
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(assets.notificationIcon)
             .setContentTitle(fullModelTitle)
-            .setContentText(subtitleText)
+            .setContentText(richText)
             .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
