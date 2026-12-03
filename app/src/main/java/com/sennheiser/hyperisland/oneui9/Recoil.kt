@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,11 +53,11 @@ fun Modifier.recoilClickable(
     }
     this
         .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+        .clip(shape)
         .drawWithContent {
             drawContent()
             if (overlay.value > 0f) {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                drawOutline(outline, pressedColor.copy(alpha = pressedColor.alpha * overlay.value))
+                drawRect(pressedColor.copy(alpha = pressedColor.alpha * overlay.value))
             }
         }
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = role, onClick = onClick)
