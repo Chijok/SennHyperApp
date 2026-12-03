@@ -94,6 +94,14 @@ import com.sennheiser.hyperisland.design.DesignAssets
 import com.sennheiser.hyperisland.design.DesignSystem
 import com.sennheiser.hyperisland.design.KitDrawable
 import com.sennheiser.hyperisland.design.OneUiKit
+import com.sennheiser.hyperisland.oneui9.OneUi
+import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
+import com.sennheiser.hyperisland.oneui9.OneUiChip
+import com.sennheiser.hyperisland.oneui9.OneUiDimens
+import com.sennheiser.hyperisland.oneui9.OneUiFloatingBottomBar
+import com.sennheiser.hyperisland.oneui9.OneUiNavItem
+import com.sennheiser.hyperisland.oneui9.OneUiSectionLabel
+import com.sennheiser.hyperisland.oneui9.OneUiTheme
 import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.design.SystemUiInfo
 import com.sennheiser.hyperisland.design.SystemVendor
@@ -183,7 +191,7 @@ class MainActivity : ComponentActivity() {
                 buildAppColorScheme(context, effectiveTheme)
             }
 
-            MaterialTheme(colorScheme = scheme) {
+            val rootContent: @Composable () -> Unit = {
                 CompositionLocalProvider(LocalAppUiTheme provides effectiveTheme) {
                     SennHyperAppRoot(
                     appUiTheme = appUiTheme,
@@ -197,6 +205,11 @@ class MainActivity : ComponentActivity() {
                     onRequestPermissions = { requestRuntimePermissions() }
                     )
                 }
+            }
+            if (effectiveTheme == AppUiTheme.ONE_UI) {
+                OneUiTheme(darkTheme = true) { rootContent() }
+            } else {
+                MaterialTheme(colorScheme = scheme) { rootContent() }
             }
         }
     }
@@ -281,6 +294,7 @@ private fun SennHyperAppRoot(
     val bgColor = MaterialTheme.colorScheme.background
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
+    val oneUi = effectiveTheme == AppUiTheme.ONE_UI
 
     Scaffold(
         containerColor = bgColor,
@@ -297,7 +311,10 @@ private fun SennHyperAppRoot(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(
+                    horizontal = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    vertical = 16.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -308,13 +325,13 @@ private fun SennHyperAppRoot(
                 Column {
                     Text(
                         text = "SennHyperApp",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
+                        else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = selectedTab.label,
-                        fontSize = 12.sp,
+                        style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
                         color = accentColor
                     )
                 }
@@ -1494,17 +1511,12 @@ private fun HyperIslandPreview(
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
     val oneUi = LocalAppUiTheme.current == AppUiTheme.ONE_UI
     if (oneUi) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            KitDrawable(OneUiKit.glassCard, Modifier.matchParentSize())
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(12.dp))
-                content()
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OneUiSectionLabel(title)
+            OneUiCardGroup {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    content()
+                }
             }
         }
         return
@@ -1668,66 +1680,30 @@ private fun ThemedBottomNavBar(
     )
 
     if (uiTheme == AppUiTheme.ONE_UI) {
-        val navTokens = remember(navContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, navContext) }
-        val pillShape = RoundedCornerShape(28.dp)
+        val navItems = items.map { (tab, _, label) ->
+            val kitIcon = when (tab) {
+                AppTab.STATS -> OneUiKit.iconHeadphones
+                AppTab.APPEARANCE -> OneUiKit.iconBrush
+                AppTab.SETTINGS -> OneUiKit.iconSettings
+            }
+            OneUiNavItem(label = label, icon = painterResource(kitIcon))
+        }
+        val selectedIndex = items.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(pillShape)
-            ) {
-                KitDrawable(OneUiKit.glassCard, Modifier.matchParentSize())
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items.forEach { (tab, _, label) ->
-                        val selected = selectedTab == tab
-                        val tint = if (selected) Color(navTokens.onSurface) else Color(navTokens.onSurfaceVariant)
-                        val kitIcon = when (tab) {
-                            AppTab.STATS -> OneUiKit.iconHeadphones
-                            AppTab.APPEARANCE -> OneUiKit.iconBrush
-                            AppTab.SETTINGS -> OneUiKit.iconSettings
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(if (selected) Color(navTokens.navSelected) else Color.Transparent)
-                                .clickable {
-                                    performSystemHaptic(navContext, navView, stronger = false)
-                                    onSelectTab(tab)
-                                }
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                painter = painterResource(kitIcon),
-                                contentDescription = label,
-                                tint = tint,
-                                modifier = Modifier.size(23.dp)
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = label,
-                                color = tint,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
-                            )
-                        }
-                    }
+            OneUiFloatingBottomBar(
+                items = navItems,
+                selectedIndex = selectedIndex,
+                onSelect = { index ->
+                    performSystemHaptic(navContext, navView, stronger = false)
+                    items.getOrNull(index)?.let { onSelectTab(it.first) }
                 }
-            }
+            )
         }
         return
     }
@@ -2015,6 +1991,16 @@ private fun ThemedChip(
             leadingIcon = leadingContent,
             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = modifier
+        )
+        return
+    }
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        OneUiChip(
+            text = label,
+            selected = selected,
+            modifier = modifier,
+            onClick = { performSystemHaptic(chipContext, chipView, stronger = false); onClick() }
         )
         return
     }
