@@ -68,6 +68,10 @@ android {
 }
 
 dependencies {
+    configurations.all {
+        exclude(group = "androidx.appcompat", module = "appcompat")
+        exclude(group = "io.github.oneuiproject.sesl", module = "core")
+    }
     implementation(project(":oneui-design"))
 
     implementation("androidx.core:core-ktx:1.15.0")
