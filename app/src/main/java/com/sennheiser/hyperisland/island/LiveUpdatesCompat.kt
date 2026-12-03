@@ -96,14 +96,23 @@ object LiveUpdatesCompat {
     ) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
-            builder.setRequestPromotedOngoing(true)
+            // Not part of the public SDK surface — reflection, as before.
+            runCatching {
+                builder.javaClass
+                    .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+                    .invoke(builder, true)
+            }
 
             val critical = if (state.batteryLevel in 0..100) {
                 "${state.batteryLevel}% · ${state.ancMode.shortLabel}"
             } else {
                 state.ancMode.shortLabel
             }
-            runCatching { builder.setShortCriticalText(critical) }
+            runCatching {
+                builder.javaClass
+                    .getMethod("setShortCriticalText", CharSequence::class.java)
+                    .invoke(builder, critical)
+            }
 
             // compileSdk 36: ProgressStyle is available directly. The promoted template
             // renders title/subtext/progress/actions — no custom RemoteViews.
