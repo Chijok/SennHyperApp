@@ -46,6 +46,7 @@ android {
 
         create("canary") {
             initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
             applicationIdSuffix = ".canary"
             versionNameSuffix = "-canary"
             manifestPlaceholders["appName"] = "SennHyperApp Canary"
