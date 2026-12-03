@@ -163,18 +163,27 @@ class HyperIslandNotifier(private val context: Context) {
             enableNowBar = prefs.enableNowBar
         )
 
+        // Custom card (screenshot design) is attached to the base notification too,
+        // so Android 16 Live Updates and the One UI Now Bar render it instead of
+        // the default title+progress template.
+        val customRv = buildExpandedRemoteViews(
+            state = state,
+            batteryText = batteryText,
+            colorTheme = colorTheme,
+            ancOnBmp = ancOnBmp,
+            ancTransBmp = ancTransBmp,
+            ancOffBmp = ancOffBmp,
+            ancOnPending = ancOnPending,
+            ancTransPending = ancTransPending,
+            ancOffPending = ancOffPending
+        )
+        runCatching {
+            builder.setCustomContentView(customRv)
+            builder.setCustomBigContentView(customRv)
+            builder.setCustomHeadsUpContentView(customRv)
+        }
+
         val notification = if (prefs.enableCustomExpandedCard) {
-            val customRv = buildExpandedRemoteViews(
-                state = state,
-                batteryText = batteryText,
-                colorTheme = colorTheme,
-                ancOnBmp = ancOnBmp,
-                ancTransBmp = ancTransBmp,
-                ancOffBmp = ancOffBmp,
-                ancOnPending = ancOnPending,
-                ancTransPending = ancTransPending,
-                ancOffPending = ancOffPending
-            )
             val customExtras = Bundle().apply {
                 putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
                 putBundle("miui.focus.pics", picsBundle)
