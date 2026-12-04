@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 data class OneUiNavItem(val label: String, val icon: Painter, val selectedIcon: Painter = icon)
 
@@ -58,9 +59,9 @@ fun OneUiFloatingBottomBar(
     val pad = if (items.size >= 5) 2.dp else OneUiDimens.BottomNavPadding
     Row(
         modifier
-            .fillMaxWidth(0.94f)
-            .widthIn(max = OneUiDimens.BottomNavMaxWidth)
-            .height(60.dp)
+            .fillMaxWidth(0.76f)
+            .widthIn(min = 268.dp, max = 292.dp)
+            .height(58.dp)
             .oneUiGlass(CircleShape)
             .padding(horizontal = pad),
         verticalAlignment = Alignment.CenterVertically,
@@ -74,7 +75,7 @@ fun OneUiFloatingBottomBar(
             Box(
                 Modifier
                     .weight(1f)
-                    .height(60.dp)
+                    .height(58.dp)
                     .padding(vertical = OneUiDimens.SelectedInset, horizontal = 2.dp)
                     .recoilClickable(RecoilKind.Button, CircleShape, role = Role.Tab) { onSelect(i) },
                 contentAlignment = Alignment.Center,
@@ -88,7 +89,7 @@ fun OneUiFloatingBottomBar(
                     )
                 }
                 Column(
-                    modifier = Modifier.padding(horizontal = 6.dp),
+                    modifier = Modifier.padding(horizontal = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -102,7 +103,7 @@ fun OneUiFloatingBottomBar(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = item.label,
-                            style = OneUi.type.navLabel.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                            style = OneUi.type.navLabel.copy(fontSize = 9.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
                             color = c.onSurface,
                             maxLines = 1,
                             softWrap = false,

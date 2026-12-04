@@ -166,14 +166,18 @@ class HyperIslandNotifier(private val context: Context) {
             .setOngoing(!state.isTestMode)
             .setOnlyAlertOnce(!expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    context,
-                    0,
-                    Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
+            .apply {
+                if (!prefs.enableNativeHyperIsland) {
+                    setContentIntent(
+                        PendingIntent.getActivity(
+                            context,
+                            0,
+                            Intent(context, MainActivity::class.java),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+            }
 
         val useHyperIsland = prefs.enableNativeHyperIsland
         val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
@@ -191,6 +195,7 @@ class HyperIslandNotifier(private val context: Context) {
                 state = state,
                 enableLiveUpdates = useLiveUpdates,
                 enableNowBar = useNowBar,
+                useRichProgressStyle = prefs.enableCustomExpandedCard,
                 trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
                 barColor = adaptiveBarColor
             )
@@ -261,17 +266,9 @@ class HyperIslandNotifier(private val context: Context) {
                 built.extras.putString("miui.focus.param", islandJson)
                 built
             }
-            prefs.enableCustomExpandedCard -> {
-                // Design 1 (Custom card) adapted for One UI Now Bar or Material Live Updates
-                runCatching {
-                    builder.setCustomContentView(customRv)
-                    builder.setCustomBigContentView(customRv)
-                    builder.setCustomHeadsUpContentView(customRv)
-                }
-                builder.build()
-            }
             else -> {
-                // Design 2 (Classic system template): native One UI Now Bar / Material Live Updates ProgressStyle
+                // Android 16 Live Updates & One UI 8 Now Bar strictly forbid setCustomContentView/RemoteViews.
+                // Both Design 1 (ProgressStyle) and Design 2 (BigTextStyle) are applied via LiveUpdatesCompat.apply() above.
                 builder.build()
             }
         }

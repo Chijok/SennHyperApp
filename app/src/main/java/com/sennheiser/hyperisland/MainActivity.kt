@@ -364,7 +364,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.3") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.4") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -964,7 +964,7 @@ private fun SettingsTabContent(
 
         ToggleRow(
             title = "Samsung Now Bar",
-            subtitle = "Постійне оновлення One UI 7+",
+            subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
             checked = nowBarEnabled,
             enabled = !anyNativeOn || nowBarEnabled,
             onCheckedChange = onNowBarChange
