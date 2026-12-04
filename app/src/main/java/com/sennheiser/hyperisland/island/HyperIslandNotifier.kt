@@ -159,7 +159,7 @@ class HyperIslandNotifier(private val context: Context) {
         val tickerText = "${state.deviceName} $batteryText"
 
         val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(assets.notificationIcon)
+            .setSmallIcon(R.drawable.ic_accentum_plus)
             .setContentTitle(fullModelTitle)
             .setContentText(richText)
             .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
@@ -195,7 +195,7 @@ class HyperIslandNotifier(private val context: Context) {
                 state = state,
                 enableLiveUpdates = useLiveUpdates,
                 enableNowBar = useNowBar,
-                useRichProgressStyle = prefs.enableCustomExpandedCard,
+                useCompactStyle = prefs.enableCustomExpandedCard,
                 trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
                 barColor = adaptiveBarColor
             )

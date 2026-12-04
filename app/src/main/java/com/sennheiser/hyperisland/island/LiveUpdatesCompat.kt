@@ -13,16 +13,9 @@ import android.util.Log
 import com.sennheiser.hyperisland.model.HeadphoneState
 
 /**
- * Wires ongoing headphone notifications into Android 16 Live Updates and Samsung One UI Now Bar.
- *
- * Important Android 16 platform rule:
- * - Promoted Live Updates & One UI 8 Now Bar strictly REQUIRE:
- *   1) setOngoing(true) (even in test mode)
- *   2) setRequestPromotedOngoing(true) + POST_PROMOTED_NOTIFICATIONS permission
- *   3) An approved system style (ProgressStyle or Standard / BigTextStyle)
- *   4) NO setCustomContentView / RemoteViews (custom views permanently disqualify promotion!)
- * - Samsung One UI 8 Now Bar is built directly on top of Android 16 Live Updates promotion,
- *   so enabling Now Bar automatically activates Live Updates promotion under the hood.
+ * Wires ongoing headphone notifications into Android 16 Live Updates and Samsung One UI Now Bar
+ * WITHOUT ProgressStyle (avoiding the cluttered duplicate progress bar).
+ * Uses officially promoted-eligible Standard / BigTextStyle templates with setRequestPromotedOngoing(true).
  */
 object LiveUpdatesCompat {
 
@@ -64,30 +57,44 @@ object LiveUpdatesCompat {
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
         enableNowBar: Boolean,
-        useRichProgressStyle: Boolean = true,
+        useCompactStyle: Boolean = true,
         trackerIcon: Icon? = null,
         barColor: Int = 0xFF3E91FF.toInt()
     ): Notification.Builder {
-        // Now Bar on One UI 8 requires Android 16 Live Updates promotion to be active
         val shouldPromote = enableLiveUpdates || enableNowBar
         if (!shouldPromote) return builder
 
-        // Mandatory for Android 16 Live Updates & Now Bar eligibility (even in test mode)
+        // Mandatory for Android 16 Live Updates & One UI 8 Now Bar promotion (even in test mode)
         builder.setOngoing(true)
         builder.setOnlyAlertOnce(true)
-        builder.setCategory(if (useRichProgressStyle) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
+        builder.setCategory(Notification.CATEGORY_STATUS)
 
-        if (state.batteryLevel in 0..100) {
-            builder.setSubText("${state.batteryLevel}%${if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""}")
-        } else {
-            builder.setSubText(state.ancMode.shortLabel)
+        // Clean concise title & body without subText header clutter (prevents overlapping largeIcon)
+        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else ""
+        val cleanTitle = if (batteryPart.isNotBlank()) "${state.model.displayName} · $batteryPart" else state.model.displayName
+        val singleLineBody = buildString {
+            if (state.codecName.isNotBlank()) append(state.codecName)
+            if (isNotEmpty()) append(" · ")
+            append(state.ancMode.fullLabel)
+            if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
+        }
+        builder.setContentTitle(cleanTitle)
+        builder.setContentText(singleLineBody)
+
+        if (!useCompactStyle) {
+            // Design 2: 2-line expanded BigTextStyle (no progress bar)
+            val twoLineBody = buildString {
+                if (state.codecName.isNotBlank()) {
+                    append(state.codecName)
+                    if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
+                    append("\n")
+                }
+                append(state.ancMode.fullLabel)
+            }
+            builder.setStyle(Notification.BigTextStyle().bigText(twoLineBody))
         }
 
-        if (enableNowBar && Build.VERSION.SDK_INT < 36 && state.batteryLevel in 0..100) {
-            builder.setProgress(100, state.batteryLevel, false)
-        }
-
-        applyPlatformLiveUpdate(builder, state, useRichProgressStyle, trackerIcon, barColor)
+        applyPlatformPromotion(builder, state)
         runCatching {
             builder.addExtras(Bundle().apply {
                 putBoolean("android.requestPromotedOngoing", true)
@@ -97,12 +104,9 @@ object LiveUpdatesCompat {
         return builder
     }
 
-    private fun applyPlatformLiveUpdate(
+    private fun applyPlatformPromotion(
         builder: Notification.Builder,
-        state: HeadphoneState,
-        useRichProgressStyle: Boolean,
-        trackerIcon: Icon?,
-        barColor: Int
+        state: HeadphoneState
     ) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
@@ -121,33 +125,6 @@ object LiveUpdatesCompat {
                 builder.javaClass
                     .getMethod("setShortCriticalText", CharSequence::class.java)
                     .invoke(builder, critical)
-            }
-
-            if (useRichProgressStyle) {
-                // Design 1: Rich ProgressStyle (battery bar + headphone tracker + large photo + ANC actions)
-                val style = Notification.ProgressStyle()
-                    .setStyledByProgress(true)
-                    .setProgress(state.batteryLevel.coerceIn(0, 100))
-                style.setProgressSegments(
-                    listOf(Notification.ProgressStyle.Segment(100).setColor(barColor))
-                )
-                if (trackerIcon != null) {
-                    style.setProgressTrackerIcon(trackerIcon)
-                }
-                builder.setStyle(style)
-            } else {
-                // Design 2: Compact Standard / BigText Live Update (headphone photo + 2-line info + ANC actions, no progress bar)
-                val details = buildString {
-                    if (state.batteryLevel in 0..100) append("${state.batteryLevel}%")
-                    if (state.codecName.isNotBlank()) {
-                        if (isNotEmpty()) append(" · ")
-                        append(state.codecName)
-                    }
-                    append("\n")
-                    append(state.ancMode.fullLabel)
-                    if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
-                }
-                builder.setStyle(Notification.BigTextStyle().bigText(details))
             }
         } catch (t: Throwable) {
             Log.d(TAG, "Platform live updates unavailable: ${t.message}")
