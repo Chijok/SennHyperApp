@@ -419,7 +419,7 @@ class HeadphoneMonitorService : Service() {
     }
 
     private fun dispatchIsland(state: HeadphoneState, expandIsland: Boolean) {
-        if (prefs.enableNativeHyperIsland) {
+        if (prefs.hasAnyNativeIslandMode) {
             hyperIslandNotifier.showOrUpdate(state, expandIsland = expandIsland)
         }
         if (prefs.enableOverlayFallback && expandIsland) {

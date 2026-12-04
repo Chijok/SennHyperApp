@@ -175,38 +175,45 @@ class HyperIslandNotifier(private val context: Context) {
                 )
             )
 
-        LiveUpdatesCompat.apply(
-            builder = builder,
-            state = state,
-            enableLiveUpdates = prefs.enableLiveUpdates,
-            enableNowBar = prefs.enableNowBar,
-            trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
-            barColor = HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme)
-        )
+        val useHyperIsland = prefs.enableNativeHyperIsland
+        val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
+        val useNowBar = !useHyperIsland && !useLiveUpdates && prefs.enableNowBar
 
-        // System template actions (Live Updates / Now Bar / drawer): the same
-        // controls as the card's bottom row.
-        val smartControlPending = PendingIntent.getActivity(
-            context,
-            201,
-            buildSmartControlLaunchIntent(),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        builder
-            .addAction(ancOnAction)
-            .addAction(ancTransAction)
-            .addAction(ancOffAction)
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(context, assets.notificationIcon),
-                    "Smart Control ↗",
-                    smartControlPending
-                ).build()
+        val adaptiveBarColor = when {
+            useNowBar -> 0xFF3E91FF.toInt()
+            useLiveUpdates -> HeadphoneIconRenderer.getMaterialYouAccent(context)
+            else -> HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme)
+        }
+
+        if (useLiveUpdates || useNowBar) {
+            LiveUpdatesCompat.apply(
+                builder = builder,
+                state = state,
+                enableLiveUpdates = useLiveUpdates,
+                enableNowBar = useNowBar,
+                trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
+                barColor = adaptiveBarColor
             )
 
-        // Custom card (screenshot design) is attached to the base notification too,
-        // so Android 16 Live Updates and the One UI Now Bar render it instead of
-        // the default title+progress template.
+            val smartControlPending = PendingIntent.getActivity(
+                context,
+                201,
+                buildSmartControlLaunchIntent(),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder
+                .addAction(ancOnAction)
+                .addAction(ancTransAction)
+                .addAction(ancOffAction)
+                .addAction(
+                    Notification.Action.Builder(
+                        Icon.createWithResource(context, assets.notificationIcon),
+                        "Smart Control ↗",
+                        smartControlPending
+                    ).build()
+                )
+        }
+
         val customRv = buildExpandedRemoteViews(
             state = state,
             batteryText = batteryText,
@@ -218,33 +225,55 @@ class HyperIslandNotifier(private val context: Context) {
             ancTransPending = ancTransPending,
             ancOffPending = ancOffPending
         )
-        runCatching {
-            builder.setCustomContentView(customRv)
-            builder.setCustomBigContentView(customRv)
-            builder.setCustomHeadsUpContentView(customRv)
+
+        // Adapt card styling to active system mode while keeping identical element layout
+        when {
+            useNowBar -> {
+                customRv.setInt(R.id.island_root, "setBackgroundResource", R.drawable.bg_island_card_oneui)
+                customRv.setInt(R.id.btn_open_smart_control, "setBackgroundResource", R.drawable.bg_island_btn_oneui)
+            }
+            useLiveUpdates -> {
+                customRv.setInt(R.id.island_root, "setBackgroundResource", R.drawable.bg_island_card_material)
+                customRv.setInt(R.id.btn_open_smart_control, "setBackgroundResource", R.drawable.bg_island_btn_material)
+            }
+            else -> {
+                customRv.setInt(R.id.island_root, "setBackgroundResource", R.drawable.bg_island_card_hyperos)
+            }
         }
 
-        val notification = if (prefs.enableCustomExpandedCard) {
-            val customExtras = Bundle().apply {
-                putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
-                putBundle("miui.focus.pics", picsBundle)
-                putString("miui.focus.ticker", tickerText)
-                putParcelable("miui.focus.rv", customRv)
-                putParcelable("miui.focus.rvNight", customRv)
-                putBoolean("android.requestPromotedOngoing", true)
+        val notification = when {
+            useHyperIsland && prefs.enableCustomExpandedCard -> {
+                val customExtras = Bundle().apply {
+                    putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
+                    putBundle("miui.focus.pics", picsBundle)
+                    putString("miui.focus.ticker", tickerText)
+                    putParcelable("miui.focus.rv", customRv)
+                    putParcelable("miui.focus.rvNight", customRv)
+                }
+                builder.addExtras(customExtras).build()
             }
-            builder.addExtras(customExtras).build()
-        } else {
-            val resourceBundle = Bundle().apply {
-                putBundle("miui.focus.pics", picsBundle)
-                putBundle("miui.focus.actions", focusActionsBundle)
-                putBoolean("android.requestPromotedOngoing", true)
+            useHyperIsland -> {
+                val resourceBundle = Bundle().apply {
+                    putBundle("miui.focus.pics", picsBundle)
+                    putBundle("miui.focus.actions", focusActionsBundle)
+                }
+                val built = builder.addExtras(resourceBundle).build()
+                built.extras.putString("miui.focus.param", islandJson)
+                built
             }
-            val built = builder
-                .addExtras(resourceBundle)
-                .build()
-            built.extras.putString("miui.focus.param", islandJson)
-            built
+            prefs.enableCustomExpandedCard -> {
+                // Design 1 (Custom card) adapted for One UI Now Bar or Material Live Updates
+                runCatching {
+                    builder.setCustomContentView(customRv)
+                    builder.setCustomBigContentView(customRv)
+                    builder.setCustomHeadsUpContentView(customRv)
+                }
+                builder.build()
+            }
+            else -> {
+                // Design 2 (Classic system template): native One UI Now Bar / Material Live Updates ProgressStyle
+                builder.build()
+            }
         }
 
         notificationManager.notify(NOTIFICATION_ID, notification)

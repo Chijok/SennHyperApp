@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -56,24 +58,24 @@ fun OneUiFloatingBottomBar(
     val pad = if (items.size >= 5) 2.dp else OneUiDimens.BottomNavPadding
     Row(
         modifier
+            .fillMaxWidth(0.94f)
             .widthIn(max = OneUiDimens.BottomNavMaxWidth)
-            .height(OneUiDimens.BottomNavHeight)
+            .height(60.dp)
             .oneUiGlass(CircleShape)
             .padding(horizontal = pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { i, item ->
             val selected = i == selectedIndex
-            // Tab change: indicator jumps (no slide), starts darker and relaxes with the recoil release curve.
             val pulse = remember { Animatable(0f) }
             LaunchedEffect(selected) {
                 if (selected) { pulse.snapTo(1f); pulse.animateTo(0f, tween(OneUiDuration.RecoilRelease, easing = OneUiEasing.Default)) }
             }
             Box(
                 Modifier
-                    .width(itemWidth.coerceIn(OneUiDimens.BottomNavItemMin, OneUiDimens.BottomNavItemMax))
-                    .height(OneUiDimens.BottomNavHeight)
-                    .padding(vertical = OneUiDimens.SelectedInset)
+                    .weight(1f)
+                    .height(60.dp)
+                    .padding(vertical = OneUiDimens.SelectedInset, horizontal = 2.dp)
                     .recoilClickable(RecoilKind.Button, CircleShape, role = Role.Tab) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -85,12 +87,27 @@ fun OneUiFloatingBottomBar(
                             .background(c.selectedCapsule.copy(alpha = c.selectedCapsule.alpha * (1f + 1.6f * pulse.value)), CircleShape)
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(if (selected) item.selectedIcon else item.icon, contentDescription = if (iconOnly) item.label else null,
-                        tint = c.onSurface, modifier = Modifier.size(OneUiDimens.IconSize))
+                Column(
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        if (selected) item.selectedIcon else item.icon,
+                        contentDescription = if (iconOnly) item.label else null,
+                        tint = c.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
                     if (!iconOnly) {
                         Spacer(Modifier.height(2.dp))
-                        Text(item.label, style = OneUi.type.navLabel.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal), color = c.onSurface, maxLines = 1)
+                        Text(
+                            text = item.label,
+                            style = OneUi.type.navLabel.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                            color = c.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

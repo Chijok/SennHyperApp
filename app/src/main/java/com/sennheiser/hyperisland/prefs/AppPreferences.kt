@@ -2,6 +2,7 @@ package com.sennheiser.hyperisland.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
@@ -20,9 +21,18 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_NAME_FILTER, DEFAULT_NAME_FILTER) ?: DEFAULT_NAME_FILTER
         set(value) = prefs.edit().putString(KEY_NAME_FILTER, value).apply()
 
+    private val defaultSystemInfo by lazy { SystemUiDetector.detect() }
+
     var enableNativeHyperIsland: Boolean
-        get() = prefs.getBoolean(KEY_NATIVE_ISLAND, true)
-        set(value) = prefs.edit().putBoolean(KEY_NATIVE_ISLAND, value).apply()
+        get() = prefs.getBoolean(KEY_NATIVE_ISLAND, defaultSystemInfo.isHyperOs)
+        set(value) {
+            val ed = prefs.edit().putBoolean(KEY_NATIVE_ISLAND, value)
+            if (value) {
+                ed.putBoolean(KEY_LIVE_UPDATES, false)
+                ed.putBoolean(KEY_NOW_BAR, false)
+            }
+            ed.apply()
+        }
 
     var enableCustomExpandedCard: Boolean
         get() = prefs.getBoolean(KEY_CUSTOM_EXPANDED_CARD, true)
@@ -33,12 +43,29 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
 
     var enableLiveUpdates: Boolean
-        get() = prefs.getBoolean(KEY_LIVE_UPDATES, true)
-        set(value) = prefs.edit().putBoolean(KEY_LIVE_UPDATES, value).apply()
+        get() = prefs.getBoolean(KEY_LIVE_UPDATES, !defaultSystemInfo.isHyperOs && !defaultSystemInfo.isOneUi)
+        set(value) {
+            val ed = prefs.edit().putBoolean(KEY_LIVE_UPDATES, value)
+            if (value) {
+                ed.putBoolean(KEY_NATIVE_ISLAND, false)
+                ed.putBoolean(KEY_NOW_BAR, false)
+            }
+            ed.apply()
+        }
 
     var enableNowBar: Boolean
-        get() = prefs.getBoolean(KEY_NOW_BAR, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOW_BAR, value).apply()
+        get() = prefs.getBoolean(KEY_NOW_BAR, defaultSystemInfo.isOneUi)
+        set(value) {
+            val ed = prefs.edit().putBoolean(KEY_NOW_BAR, value)
+            if (value) {
+                ed.putBoolean(KEY_NATIVE_ISLAND, false)
+                ed.putBoolean(KEY_LIVE_UPDATES, false)
+            }
+            ed.apply()
+        }
+
+    val hasAnyNativeIslandMode: Boolean
+        get() = enableNativeHyperIsland || enableLiveUpdates || enableNowBar
 
     var islandAutoHideSeconds: Int
         get() = prefs.getInt(KEY_ISLAND_DURATION, 6)

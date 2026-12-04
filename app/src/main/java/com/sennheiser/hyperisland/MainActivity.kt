@@ -95,7 +95,6 @@ import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.design.DesignAssets
 import com.sennheiser.hyperisland.design.DesignSystem
-import com.sennheiser.hyperisland.design.KitDrawable
 import com.sennheiser.hyperisland.design.OneUiKit
 import com.sennheiser.hyperisland.oneui9.OneUi
 import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
@@ -298,6 +297,8 @@ private fun SennHyperAppRoot(
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
+    val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && systemInfo.isHyperOs4OrNewer
+    val useFloatingBottomBar = oneUi || hyperOs4Floating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
     LaunchedEffect(pagerState.settledPage) {
         selectedTab = AppTab.entries[pagerState.settledPage]
@@ -314,11 +315,12 @@ private fun SennHyperAppRoot(
     Scaffold(
         containerColor = bgColor,
         bottomBar = {
-            if (!oneUi) {
+            if (!useFloatingBottomBar) {
                 ThemedBottomNavBar(
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
-                    cardColor = cardColor
+                    cardColor = cardColor,
+                    isHyperOs4 = false
                 )
             }
         }
@@ -362,7 +364,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.9") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -430,9 +432,14 @@ private fun SennHyperAppRoot(
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     nativeIslandEnabled = nativeIslandEnabled,
-                    onNativeIslandChange = {
-                        nativeIslandEnabled = it
-                        prefs.enableNativeHyperIsland = it
+                    onNativeIslandChange = { enabled ->
+                        nativeIslandEnabled = enabled
+                        if (enabled) {
+                            liveUpdatesEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableNativeHyperIsland = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
                     },
                     overlayEnabled = overlayEnabled,
                     onOverlayChange = {
@@ -440,15 +447,23 @@ private fun SennHyperAppRoot(
                         prefs.enableOverlayFallback = it
                     },
                     liveUpdatesEnabled = liveUpdatesEnabled,
-                    onLiveUpdatesChange = {
-                        liveUpdatesEnabled = it
-                        prefs.enableLiveUpdates = it
+                    onLiveUpdatesChange = { enabled ->
+                        liveUpdatesEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableLiveUpdates = enabled
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     nowBarEnabled = nowBarEnabled,
-                    onNowBarChange = {
-                        nowBarEnabled = it
-                        prefs.enableNowBar = it
+                    onNowBarChange = { enabled ->
+                        nowBarEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            liveUpdatesEnabled = false
+                        }
+                        prefs.enableNowBar = enabled
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     autoHideSeconds = autoHideSeconds,
@@ -466,12 +481,13 @@ private fun SennHyperAppRoot(
             }
         }
         }
-        if (oneUi) {
+        if (useFloatingBottomBar) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ThemedBottomNavBar(
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
-                    cardColor = cardColor
+                    cardColor = cardColor,
+                    isHyperOs4 = hyperOs4Floating
                 )
             }
         }
@@ -655,7 +671,8 @@ private fun StatsTabContent(
                 "MEDIA" -> {
                     SystemMediaPlayerCard(
                         context = context,
-                        media = mediaState
+                        media = mediaState,
+                        deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій"
                     )
                 }
             }
@@ -920,38 +937,55 @@ private fun SettingsTabContent(
         }
     }
 
-    // 3. Modes & Timer (moved from Appearance)
+    // 3. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
     SectionCard(title = "Режими та таймер") {
+        val isOneUiCard = effectiveTheme == AppUiTheme.ONE_UI
+        val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
+
         ToggleRow(
             title = "Нативний Xiaomi Hyper Island",
-            subtitle = "Системні сповіщення HyperOS 2/3",
+            subtitle = "Системні сповіщення HyperOS 2/3/4",
             checked = nativeIslandEnabled,
+            enabled = !anyNativeOn || nativeIslandEnabled,
             onCheckedChange = onNativeIslandChange
         )
-        Spacer(Modifier.height(12.dp))
+        if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+        else Spacer(Modifier.height(12.dp))
+
+        ToggleRow(
+            title = "Google Live Updates API",
+            subtitle = "Android 16 Live Updates (стиль Material)",
+            checked = liveUpdatesEnabled,
+            enabled = !anyNativeOn || liveUpdatesEnabled,
+            onCheckedChange = onLiveUpdatesChange
+        )
+        if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+        else Spacer(Modifier.height(12.dp))
+
+        ToggleRow(
+            title = "Samsung Now Bar",
+            subtitle = "Постійне оновлення One UI 7+",
+            checked = nowBarEnabled,
+            enabled = !anyNativeOn || nowBarEnabled,
+            onCheckedChange = onNowBarChange
+        )
+
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 12.dp),
+            color = if (isOneUiCard) Color(0xFF2C2C2E) else Color(0x1EFFFFFF),
+            thickness = 0.7.dp
+        )
+
         ToggleRow(
             title = "Overlay-острівець (резерв)",
             subtitle = "Додаткова капсула поверх камери",
             checked = overlayEnabled,
             onCheckedChange = onOverlayChange
         )
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Live Updates API",
-            subtitle = "Android 16 Live Updates + HyperOS Focus",
-            checked = liveUpdatesEnabled,
-            onCheckedChange = onLiveUpdatesChange
-        )
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Now Bar (One UI 7+)",
-            subtitle = "Постійне оновлення у смузі блокування",
-            checked = nowBarEnabled,
-            onCheckedChange = onNowBarChange
-        )
-        Spacer(Modifier.height(12.dp))
+
+        Spacer(Modifier.height(14.dp))
         Text(
-            text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
+            text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp
         )
@@ -1556,18 +1590,29 @@ private fun ToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val alpha = if (enabled) 1f else 0.48f
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                fontSize = 12.sp
+            )
         }
         Spacer(Modifier.width(12.dp))
-        ThemedSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        ThemedSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -1631,7 +1676,8 @@ private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<S
 private fun ThemedBottomNavBar(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
-    cardColor: Color
+    cardColor: Color,
+    isHyperOs4: Boolean = false
 ) {
     val navContext = LocalContext.current
     val navView = LocalView.current
@@ -1705,6 +1751,65 @@ private fun ThemedBottomNavBar(
         return
     }
 
+    // HyperOS 4 automatic floating capsule navigation bar
+    if (uiTheme == AppUiTheme.HYPER_OS && isHyperOs4) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEB151619))
+                    .border(0.9.dp, Color(0x28FFFFFF), CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (tab, icon, label) ->
+                    val selected = selectedTab == tab
+                    val tint = if (selected) Color.White else Color(0xFF9EA3AE)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(if (selected) Color(0xFF2C2D32) else Color.Transparent)
+                            .clickable {
+                                performSystemHaptic(navContext, navView, stronger = false)
+                                onSelectTab(tab)
+                            }
+                            .padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 10.5.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1754,13 +1859,18 @@ private fun ThemedBottomNavBar(
 @Composable
 private fun ThemedSwitch(
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val swContext = LocalContext.current
     val swView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
-        Switch(checked = checked, onCheckedChange = { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(it) })
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(it) }
+        )
         return
     }
 
@@ -1779,7 +1889,7 @@ private fun ThemedSwitch(
                 .then(
                     if (!checked) Modifier.border(1.6.dp, Color(0xFF7D838C), CircleShape) else Modifier
                 )
-                .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+                .clickable(enabled = enabled) { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
@@ -1794,30 +1904,30 @@ private fun ThemedSwitch(
     }
 
     if (uiTheme == AppUiTheme.ONE_UI) {
-        val switchTokens = remember(swContext) { DesignSystem.forTheme(AppUiTheme.ONE_UI, swContext) }
+        // Authentic Samsung One UI switch (46x26dp pill, #3E91FF ON / #525256 OFF, 20dp white thumb)
         val thumbOffset by animateDpAsState(
-            targetValue = if (checked) 27.dp else 3.dp,
+            targetValue = if (checked) 23.dp else 3.dp,
             label = "oneUiSwitchThumb"
         )
+        val track = if (checked) Color(0xFF3E91FF) else Color(0xFF525256)
         Box(
             modifier = Modifier
-                .width(48.dp)
-                .height(22.dp)
-                .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+                .width(46.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(if (enabled) track else track.copy(alpha = 0.45f))
+                .clickable(enabled = enabled) {
+                    performSystemHaptic(swContext, swView, stronger = false)
+                    onCheckedChange(!checked)
+                },
             contentAlignment = Alignment.CenterStart
         ) {
-            KitDrawable(
-                OneUiKit.toggleTrack,
-                Modifier.matchParentSize(),
-                tint = if (checked) Color(switchTokens.accent) else Color(switchTokens.outline)
-            )
-            KitDrawable(
-                OneUiKit.toggleThumb,
-                Modifier
+            Box(
+                modifier = Modifier
                     .offset(x = thumbOffset)
-                    .width(18.dp)
-                    .height(22.dp),
-                tint = Color.White
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (enabled) Color.White else Color.White.copy(alpha = 0.65f))
             )
         }
         return
@@ -1836,7 +1946,7 @@ private fun ThemedSwitch(
             .height(29.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+            .clickable(enabled = enabled) { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -1929,11 +2039,67 @@ private fun ThemedSlider(
         return
     }
 
-    // Xiaomi HyperOS / Samsung One UI capsule slider
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        // Authentic Samsung One UI slider (12dp rounded track + hollow ring thumb with #3E91FF stroke)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+                .pointerInput(valueRange) {
+                    detectTapGestures { offset -> updateFromX(offset.x) }
+                }
+                .pointerInput(valueRange) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        updateFromX(change.position.x)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cy = size.height / 2f
+                val trackH = 12.dp.toPx()
+                val thumbR = 10.dp.toPx()
+                val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                val cx = thumbR + usableW * fraction
+
+                drawLine(
+                    color = Color(0xFF3A3A3E),
+                    start = Offset(thumbR, cy),
+                    end = Offset(size.width - thumbR, cy),
+                    strokeWidth = trackH,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF3E91FF),
+                    start = Offset(thumbR, cy),
+                    end = Offset(cx, cy),
+                    strokeWidth = trackH,
+                    cap = StrokeCap.Round
+                )
+                // Hollow dark center + crisp Samsung blue ring
+                drawCircle(
+                    color = Color(0xFF141416),
+                    radius = thumbR,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color(0xFF3E91FF),
+                    radius = thumbR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
+        }
+        return
+    }
+
+    // Xiaomi HyperOS capsule slider
     val barHeight = 29.dp
     val thumbSize = 23.dp
-    val inactiveTrack = if (uiTheme == AppUiTheme.ONE_UI) Color(0xFF3A3A3C) else Color(0xFF424244)
-    val activeTrack = if (uiTheme == AppUiTheme.ONE_UI) Color(0xFF3E91FF) else Color(0xFF4788FE)
+    val inactiveTrack = Color(0xFF424244)
+    val activeTrack = Color(0xFF4788FE)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -2068,7 +2234,8 @@ private fun formatMediaTime(ms: Long): String {
 @Composable
 private fun SystemMediaPlayerCard(
     context: Context,
-    media: MediaPlaybackState
+    media: MediaPlaybackState,
+    deviceLabel: String = "Цей пристрій"
 ) {
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs) {
@@ -2083,7 +2250,7 @@ private fun SystemMediaPlayerCard(
 
     when (LocalAppUiTheme.current) {
         AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
-        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
+        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel)
         AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
         AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
     }
@@ -2095,192 +2262,376 @@ private fun OneUiMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    deviceLabel: String
 ) {
     val mediaView = LocalView.current
-    val tokens = remember { DesignSystem.forTheme(AppUiTheme.ONE_UI, context) }
-    val accent = Color(tokens.accent)
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
-    val artistText = media.artist.ifBlank {
-        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
-        else "Керування активним плеєром"
+    val waveAccent = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(0)?.let { Color(it) } ?: Color(0xFF3E91FF)
     }
-    Column(
+    val waveAccentLight = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(1)?.let { Color(it) } ?: waveAccent.copy(alpha = 0.72f)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "oneUiWave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "oneUiWavePhase"
+    )
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val combinedTitle = if (media.artist.isNotBlank()) "$titleText · ${media.artist}" else titleText
+
+    var barWidthPx by remember { mutableStateOf(1f) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val shownProgress = dragFraction ?: progress
+    val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
+
+    val shape = RoundedCornerShape(26.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color(tokens.glassSurface))
-            .border(1.dp, Color(tokens.glassBorder), RoundedCornerShape(28.dp))
-            .padding(16.dp)
+            .clip(shape)
+            .background(Color(0xFF16181E))
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        // Full-bleed album artwork background with dark atmospheric scrim (One UI 8.5/9 player)
+        if (media.artwork != null) {
+            Image(
+                bitmap = media.artwork.asImageBitmap(),
+                contentDescription = titleText,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
             Box(
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(tokens.surfaceVariant)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (media.artwork != null) {
-                    Image(
-                        bitmap = media.artwork.asImageBitmap(),
-                        contentDescription = titleText,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xA6090B0E),
+                                Color(0xBF0B0D11),
+                                Color(0xD908090C)
+                            )
+                        )
                     )
-                } else {
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF1D222B),
+                                Color(0xFF121418)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Top row: active output device label (left) + output switcher icon (right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = deviceLabel,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.openAudioOutputSwitcher(context)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(26.dp)
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = "Аудіопристрій",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+
+            Spacer(Modifier.height(6.dp))
+
+            // Centered badge + "Title · Artist"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = Color(0xFF111317),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Spacer(Modifier.width(7.dp))
                 Text(
-                    text = titleText,
-                    color = Color(tokens.onSurface),
-                    fontSize = 16.sp,
+                    text = combinedTitle,
+                    color = Color.White,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = artistText,
-                    color = Color(tokens.onSurfaceVariant),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
-            IconButton(
-                onClick = {
-                    performSystemHaptic(context, mediaView)
-                    MediaPlaybackController.openAudioOutputSwitcher(context)
-                },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Cast,
-                    contentDescription = "Аудіопристрій",
-                    tint = Color(tokens.onSurfaceVariant),
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-        }
 
-        Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
-        var seeking by remember { mutableStateOf(false) }
-        var seekValue by remember { mutableFloatStateOf(0f) }
-        val shownProgress = if (seeking) seekValue else progress
-        val shownPosMs = if (seeking && durationMs > 0L) (durationMs * seekValue).toLong() else currentPosMs
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
-                color = Color(tokens.onSurfaceVariant),
-                fontSize = 11.sp
-            )
-            Spacer(Modifier.width(10.dp))
-            Slider(
-                value = shownProgress.coerceIn(0f, 1f),
-                onValueChange = { v -> seeking = true; seekValue = v },
-                onValueChangeFinished = {
-                    if (durationMs > 0L) {
-                        MediaPlaybackController.seekTo(context, (durationMs * seekValue).toLong())
-                    }
-                    seeking = false
-                },
-                enabled = durationMs > 0L,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(24.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = accent,
-                    activeTrackColor = accent,
-                    inactiveTrackColor = Color(0x33FFFFFF)
-                )
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
-                color = Color(tokens.onSurfaceVariant),
-                fontSize = 11.sp
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            IconButton(
-                onClick = {
-                    performSystemHaptic(context, mediaView, stronger = false)
-                    MediaPlaybackController.skipPrevious(context)
-                },
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = "Попередній трек",
-                    tint = Color(tokens.onSurface),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-            Spacer(Modifier.width(26.dp))
+            // Signature One UI filled-peak waveform seekbar with glowing white-ringed thumb (tap + drag)
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-                    .clickable {
-                        performSystemHaptic(context, mediaView, stronger = false)
-                        MediaPlaybackController.togglePlayPause(context)
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                    .pointerInput(durationMs) {
+                        detectTapGestures { offset ->
+                            if (durationMs > 0L) {
+                                val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                            }
+                        }
+                    }
+                    .pointerInput(durationMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                if (durationMs > 0L) {
+                                    dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                if (durationMs > 0L) {
+                                    change.consume()
+                                    dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onDragEnd = {
+                                val finalF = dragFraction
+                                dragFraction = null
+                                if (finalF != null && durationMs > 0L) {
+                                    performSystemHaptic(context, mediaView, stronger = false)
+                                    MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                }
+                            },
+                            onDragCancel = { dragFraction = null }
+                        )
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
-                    tint = Color(tokens.onAccent),
-                    modifier = Modifier.size(30.dp)
-                )
-            }
-            Spacer(Modifier.width(26.dp))
-            IconButton(
-                onClick = {
-                    performSystemHaptic(context, mediaView, stronger = false)
-                    MediaPlaybackController.skipNext(context)
-                },
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Наступний трек",
-                    tint = Color(tokens.onSurface),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val baselineY = size.height * 0.64f
+                    val thumbR = 8.dp.toPx()
+                    val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                    val thumbX = thumbR + usableW * shownProgress
+                    val trackH = 4.5.dp.toPx()
 
-        if (!media.hasNotificationAccess) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Надати доступ до сповіщень для назви треку й обкладинки →",
-                color = accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable {
-                    MediaPlaybackController.openNotificationAccessSettings(context)
+                    // Unplayed straight track on the right
+                    val rightStart = (thumbX + thumbR + 4.dp.toPx()).coerceAtMost(size.width - thumbR)
+                    if (rightStart < size.width - thumbR) {
+                        drawLine(
+                            color = Color(0x66FFFFFF),
+                            start = Offset(rightStart, baselineY),
+                            end = Offset(size.width - thumbR, baselineY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Played filled waveform hills above the left segment
+                    val leftSpan = (thumbX - thumbR).coerceAtLeast(0f)
+                    if (leftSpan > 4f) {
+                        val maxHillH = if (media.isPlaying) 12.dp.toPx() else 5.dp.toPx()
+                        val phase = if (media.isPlaying) wavePhase else 0.7f
+                        val steps = 36
+
+                        // Back soft highlight hill
+                        val backHill = Path().apply {
+                            moveTo(thumbR, baselineY)
+                            for (i in 0..steps) {
+                                val t = i.toFloat() / steps
+                                val x = thumbR + leftSpan * t
+                                val env = sin(t * PI.toFloat())
+                                val peak = (0.5f + 0.5f * sin(t * 3.1f * PI.toFloat() - phase)) * env
+                                lineTo(x, baselineY - peak * maxHillH)
+                            }
+                            lineTo(thumbX, baselineY)
+                            close()
+                        }
+                        drawPath(backHill, color = waveAccentLight.copy(alpha = 0.55f))
+
+                        // Front vibrant hill
+                        val frontHill = Path().apply {
+                            moveTo(thumbR, baselineY)
+                            for (i in 0..steps) {
+                                val t = i.toFloat() / steps
+                                val x = thumbR + leftSpan * t
+                                val env = sin(t * PI.toFloat())
+                                val peak = (0.45f + 0.55f * sin(t * 2.2f * PI.toFloat() - phase * 1.2f + 1.2f)) * env
+                                lineTo(x, baselineY - peak * maxHillH * 0.85f)
+                            }
+                            lineTo(thumbX, baselineY)
+                            close()
+                        }
+                        drawPath(frontHill, color = waveAccent.copy(alpha = 0.85f))
+
+                        // Crisp played baseline
+                        drawLine(
+                            color = waveAccent,
+                            start = Offset(thumbR, baselineY),
+                            end = Offset(thumbX, baselineY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Glowing white-ringed circular thumb
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(waveAccent.copy(alpha = 0.55f), Color.Transparent),
+                            center = Offset(thumbX, baselineY),
+                            radius = thumbR * 2.1f
+                        ),
+                        radius = thumbR * 2.1f,
+                        center = Offset(thumbX, baselineY)
+                    )
+                    drawCircle(color = waveAccent, radius = thumbR, center = Offset(thumbX, baselineY))
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbR,
+                        center = Offset(thumbX, baselineY),
+                        style = Stroke(width = 2.4.dp.toPx())
+                    )
                 }
-            )
+            }
+
+            // Timestamps row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
+                    color = Color(0xFFB5BBC6),
+                    fontSize = 11.sp
+                )
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFFB5BBC6),
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Centered translucent circular transport buttons (Prev / Play-Pause / Next)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x36FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipPrevious(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Попередній трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x42FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.togglePlayPause(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x36FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipNext(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Наступний трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    color = Color(0xFF3E91FF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        MediaPlaybackController.openNotificationAccessSettings(context)
+                    }
+                )
+            }
         }
     }
 }

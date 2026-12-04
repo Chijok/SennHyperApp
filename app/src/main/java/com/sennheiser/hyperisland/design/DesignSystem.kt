@@ -20,6 +20,12 @@ data class SystemUiInfo(
     val isSamsung: Boolean
 ) {
     val isHyperOs: Boolean get() = vendor == SystemVendor.HYPER_OS
+    val isHyperOs4OrNewer: Boolean
+        get() {
+            if (!isHyperOs) return false
+            val major = Regex("\\d+").find(osVersion)?.value?.toIntOrNull() ?: return false
+            return major >= 4
+        }
     val isOneUi: Boolean get() = vendor == SystemVendor.ONE_UI
     val displayName: String get() = "${vendor.label} · $osVersion"
 }

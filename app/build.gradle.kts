@@ -12,8 +12,8 @@ android {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
         targetSdk = 36
-        versionCode = 32
-        versionName = "1.9.2"
+        versionCode = 33
+        versionName = "1.9.3"
         manifestPlaceholders["appName"] = "SennHyperApp"
     }
 
@@ -68,12 +68,6 @@ android {
 }
 
 dependencies {
-    configurations.all {
-        exclude(group = "androidx.appcompat", module = "appcompat")
-        exclude(group = "io.github.oneuiproject.sesl", module = "core")
-    }
-    implementation(project(":oneui-design"))
-
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
