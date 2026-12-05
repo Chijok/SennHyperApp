@@ -38,6 +38,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_CUSTOM_EXPANDED_CARD, true)
         set(value) = prefs.edit().putBoolean(KEY_CUSTOM_EXPANDED_CARD, value).apply()
 
+    var enableExpressiveFloatingBar: Boolean
+        get() = prefs.getBoolean(KEY_EXPRESSIVE_FLOATING_BAR, true)
+        set(value) = prefs.edit().putBoolean(KEY_EXPRESSIVE_FLOATING_BAR, value).apply()
+
     var enableHyperOsFloatingBar: Boolean
         get() = prefs.getBoolean(KEY_HYPEROS_FLOATING_BAR, defaultSystemInfo.isHyperOs4OrNewer)
         set(value) = prefs.edit().putBoolean(KEY_HYPEROS_FLOATING_BAR, value).apply()
@@ -135,6 +139,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_HYPEROS_FLOATING_BAR = "enable_hyperos_floating_bar"
+        private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
         private const val KEY_NOW_BAR = "enable_now_bar"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"

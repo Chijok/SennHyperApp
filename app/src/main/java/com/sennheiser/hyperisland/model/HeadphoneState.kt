@@ -26,7 +26,7 @@ enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: St
     HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi"),
     ONE_UI("one_ui", "One UI 8.5/9", "Samsung Glass UI · Плаваючі панелі"),
     SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser"),
-    MATERIAL_YOU("material_you", "Material You", "Динамічна палітра шпалер Android");
+    MATERIAL_YOU("material_you", "Material Expressive", "Динамічна палітра M3 Expressive");
 
     companion object {
         fun fromPref(value: String?): AppUiTheme {

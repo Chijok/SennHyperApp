@@ -122,6 +122,14 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -285,6 +293,7 @@ private fun SennHyperAppRoot(
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
     var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
+    var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
@@ -305,7 +314,8 @@ private fun SennHyperAppRoot(
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
     val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
-    val useFloatingBottomBar = oneUi || hyperOs4Floating
+    val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
+    val useFloatingBottomBar = oneUi || hyperOs4Floating || expressiveFloating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
     val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
         .coerceIn(0f, (AppTab.entries.size - 1).toFloat())
@@ -335,6 +345,7 @@ private fun SennHyperAppRoot(
                     onSelectTab = onSelectTab,
                     cardColor = cardColor,
                     isHyperOs4 = false,
+                    isExpressiveFloating = false,
                     pagePosition = pagePosition
                 )
             }
@@ -370,7 +381,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.7") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.0") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -458,6 +469,11 @@ private fun SennHyperAppRoot(
                         hyperOsFloatingBarEnabled = it
                         prefs.enableHyperOsFloatingBar = it
                     },
+                    expressiveFloatingBarEnabled = expressiveFloatingBarEnabled,
+                    onExpressiveFloatingBarChange = {
+                        expressiveFloatingBarEnabled = it
+                        prefs.enableExpressiveFloatingBar = it
+                    },
                     selectedModelPref = selectedModelPref,
                     onModelPrefChange = {
                         selectedModelPref = it
@@ -522,6 +538,7 @@ private fun SennHyperAppRoot(
                     onSelectTab = onSelectTab,
                     cardColor = cardColor,
                     isHyperOs4 = hyperOs4Floating,
+                    isExpressiveFloating = expressiveFloating,
                     pagePosition = pagePosition
                 )
             }
@@ -864,6 +881,8 @@ private fun SettingsTabContent(
     onAppUiThemeChange: (AppUiTheme) -> Unit,
     hyperOsFloatingBarEnabled: Boolean,
     onHyperOsFloatingBarChange: (Boolean) -> Unit,
+    expressiveFloatingBarEnabled: Boolean,
+    onExpressiveFloatingBarChange: (Boolean) -> Unit,
     selectedModelPref: String,
     onModelPrefChange: (String) -> Unit,
     nativeIslandEnabled: Boolean,
@@ -953,6 +972,20 @@ private fun SettingsTabContent(
                     subtitle = "Стиль HyperOS 4 (автоувімкнення на OS4+)",
                     checked = hyperOsFloatingBarEnabled,
                     onCheckedChange = onHyperOsFloatingBarChange
+                )
+            }
+
+            if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = "Плаваючий бар навігації",
+                    subtitle = "Капсула Material Expressive з анімацією",
+                    checked = expressiveFloatingBarEnabled,
+                    onCheckedChange = onExpressiveFloatingBarChange
                 )
             }
         }
@@ -1729,31 +1762,110 @@ private fun ThemedBottomNavBar(
     onSelectTab: (AppTab) -> Unit,
     cardColor: Color,
     isHyperOs4: Boolean = false,
+    isExpressiveFloating: Boolean = false,
     pagePosition: Float = selectedTab.ordinal.toFloat()
 ) {
     val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val navItemsTriple = listOf(
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
+    )
+
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        if (isExpressiveFloating) {
+            // Material 3 Expressive floating bar: icon-only inactive tabs, spring-expanded icon+label active pill
+            val activePillBg = MaterialTheme.colorScheme.secondaryContainer
+            val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
+            val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
+            val barSurface = MaterialTheme.colorScheme.surfaceVariant
+            val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(barSurface.copy(alpha = 0.96f))
+                        .border(1.dp, barOutline, CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    navItemsTriple.forEach { (tab, icon, label) ->
+                        val selected = selectedTab == tab
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) activePillBg else Color.Transparent)
+                                .clickable {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                                .padding(horizontal = if (selected) 18.dp else 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (selected) activeContent else inactiveContent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            AnimatedVisibility(
+                                visible = selected,
+                                enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                                    expandHorizontally(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    ),
+                                exit = fadeOut(tween(120)) +
+                                    shrinkHorizontally(animationSpec = tween(160))
+                            ) {
+                                Row {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = label,
+                                        color = activeContent,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+
         NavigationBar(containerColor = cardColor) {
-            NavigationBarItem(
-                selected = selectedTab == AppTab.STATS,
-                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.STATS) },
-                icon = { Icon(Icons.Rounded.Headphones, contentDescription = null) },
-                label = { Text(AppTab.STATS.label) }
-            )
-            NavigationBarItem(
-                selected = selectedTab == AppTab.APPEARANCE,
-                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.APPEARANCE) },
-                icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                label = { Text(AppTab.APPEARANCE.label) }
-            )
-            NavigationBarItem(
-                selected = selectedTab == AppTab.SETTINGS,
-                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.SETTINGS) },
-                icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                label = { Text(AppTab.SETTINGS.label) }
-            )
+            navItemsTriple.forEach { (tab, icon, label) ->
+                NavigationBarItem(
+                    selected = selectedTab == tab,
+                    onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) },
+                    icon = { Icon(icon, contentDescription = null) },
+                    label = { Text(label) }
+                )
+            }
         }
         return
     }
@@ -1812,17 +1924,17 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 4.dp),
+                .padding(bottom = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth(0.84f)
-                    .widthIn(min = 276.dp, max = 330.dp)
-                    .height(56.dp)
+                    .fillMaxWidth(0.82f)
+                    .widthIn(min = 264.dp, max = 312.dp)
+                    .height(58.dp)
                     .clip(CircleShape)
-                    .background(Color(0xF0151619))
-                    .border(0.9.dp, Color(0x28FFFFFF), CircleShape)
+                    .background(Color(0xEB141518))
+                    .border(1.dp, Color(0x2EFFFFFF), CircleShape)
                     .padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
                 val slotW = maxWidth / count
@@ -1832,7 +1944,8 @@ private fun ThemedBottomNavBar(
                         .width(slotW)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(Color(0xFF2C2D32))
+                        .background(Color(0xFF35373D))
+                        .border(0.6.dp, Color(0x26FFFFFF), CircleShape)
                 )
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -3171,7 +3284,12 @@ private fun MaterialYouMediaPlayerCard(
 
                 Spacer(Modifier.width(12.dp))
 
-                val playShape = if (media.isPlaying) RoundedCornerShape(16.dp) else CircleShape
+                val playRadius by animateDpAsState(
+                    targetValue = if (media.isPlaying) 15.dp else 24.dp,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+                    label = "m3PlayMorph"
+                )
+                val playShape = RoundedCornerShape(playRadius)
                 Box(
                     modifier = Modifier
                         .width(56.dp)
