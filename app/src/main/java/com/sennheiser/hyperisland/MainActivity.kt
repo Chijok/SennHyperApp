@@ -439,7 +439,7 @@ private fun SennHyperAppRoot(
                     start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     top = 6.dp,
-                    bottom = if (useFloatingBottomBar) 96.dp else 16.dp
+                    bottom = if (useFloatingBottomBar) 120.dp else 16.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -568,7 +568,23 @@ private fun SennHyperAppRoot(
         }
         }
         if (useFloatingBottomBar) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.5f to bgColor.copy(alpha = 0.78f),
+                                1f to bgColor
+                            )
+                        )
+                )
                 ThemedBottomNavBar(
                     selectedTab = activeTab,
                     onSelectTab = navigateToTab,
