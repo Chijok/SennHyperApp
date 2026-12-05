@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -201,7 +202,7 @@ class MainActivity : ComponentActivity() {
                     effectiveTheme = effectiveTheme,
                     systemInfo = systemInfo,
                     selectedTab = selectedTab,
-                    onSelectTab = onSelectTab,
+                    onSelectTab = { selectedTab = it },
                     onAppUiThemeChange = {
                         appUiTheme = it
                         prefs.appUiTheme = it
@@ -304,7 +305,7 @@ private fun SennHyperAppRoot(
     val useFloatingBottomBar = oneUi || hyperOs4Floating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
     LaunchedEffect(pagerState.settledPage) {
-        selectedTab = AppTab.entries[pagerState.settledPage]
+        onSelectTab(AppTab.entries[pagerState.settledPage])
     }
     LaunchedEffect(selectedTab) {
         if (pagerState.currentPage != selectedTab.ordinal) {
