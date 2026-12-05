@@ -2,6 +2,11 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.10.8 — Material Expressive: пружинна динаміка (Canary)
+- **Живі пружинні анімації + морфінг форм при натисканні**: картки вибору теми, плитки кольору індикатора та пілюлі стилів острова тепер на `spring`-фізиці (bouncy scale) і плавно змінюють радіус кутів на утриманні (`animateDpAsState`), у стилі M3 Expressive.
+- **Сміливі контрастні токени**: вибрана картка теми у Material Expressive використовує `primaryContainer`/`onPrimaryContainer` замість плоского `surfaceVariant`.
+- Пружинний press-scale у плаваючому барі збережено.
+
 ## v1.10.7 — Material Expressive: повний порт (Canary)
 - **Захват кольорів** тепер як у референсі: підключено `material-kolor` — палітра генерується з акцентного сіда (`TonalSpot`, spec 2025), а режим «Динамічний» бере кольори з шпалер (`dynamicDark/LightColorScheme`).
 - **Повний порт `AppTheme`**: `MaterialExpressiveTheme` + `MotionScheme.expressive()` + expressive-типографіка + підправка `onSurfaceVariant` у світлій темі — код дизайну скопійовано з `Root-My-Galaxy-Next` без переписування.

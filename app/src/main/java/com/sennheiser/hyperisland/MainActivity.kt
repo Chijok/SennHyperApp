@@ -29,6 +29,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,6 +107,7 @@ import com.sennheiser.hyperisland.design.OneUiKit
 import com.sennheiser.hyperisland.model.AccentColor
 import com.sennheiser.hyperisland.model.AppThemeMode
 import com.sennheiser.hyperisland.ui.theme.SennExpressiveTheme
+import com.sennheiser.hyperisland.ui.theme.rememberExpressivePress
 import com.sennheiser.hyperisland.oneui9.OneUi
 import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
 import com.sennheiser.hyperisland.oneui9.OneUiChip
@@ -984,17 +986,46 @@ private fun SettingsTabContent(
                     AppUiTheme.MATERIAL_YOU -> materialYouDot
                 }
                 val selected = appUiTheme == theme
+                val expressive = effectiveTheme == AppUiTheme.MATERIAL_YOU
+                val press = rememberExpressivePress(
+                    restCorner = 16.dp,
+                    pressedCorner = if (expressive) 12.dp else 16.dp,
+                    pressedScale = if (expressive) 0.96f else 1f
+                )
+                val rowShape = RoundedCornerShape(press.corner.value)
+                val rowBg = if (expressive && selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                }
+                val rowTitle = if (expressive && selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+                val rowSubtitle = if (expressive && selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .graphicsLayer {
+                            scaleX = press.scale.value
+                            scaleY = press.scale.value
+                        }
+                        .clip(rowShape)
+                        .background(rowBg)
                         .border(
                             width = if (selected) 2.dp else 1.dp,
                             color = if (selected) accentColor else Color(0x22FFFFFF),
-                            shape = RoundedCornerShape(16.dp)
+                            shape = rowShape
                         )
-                        .clickable { onAppUiThemeChange(theme) }
+                        .clickable(
+                            interactionSource = press.interactionSource,
+                            indication = LocalIndication.current
+                        ) { onAppUiThemeChange(theme) }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1006,8 +1037,8 @@ private fun SettingsTabContent(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text(theme.label, color = rowTitle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(theme.subtitle, color = rowSubtitle, fontSize = 11.sp)
                     }
                     if (selected) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
@@ -1621,14 +1652,29 @@ private fun VisualStyleOptionPill(
 
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
     val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+    val press = rememberExpressivePress(
+        restCorner = 22.dp,
+        pressedCorner = if (expressive) 16.dp else 22.dp,
+        pressedScale = if (expressive) 0.97f else 1f
+    )
+    val pillShape = RoundedCornerShape(press.corner.value)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .graphicsLayer {
+                scaleX = press.scale.value
+                scaleY = press.scale.value
+            }
+            .clip(pillShape)
             .background(bgColor)
-            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
+            .border(if (selected) 2.dp else 1.dp, borderColor, pillShape)
+            .clickable(
+                interactionSource = press.interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -1707,14 +1753,29 @@ private fun ColorThemeCard(
 ) {
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
     val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+    val press = rememberExpressivePress(
+        restCorner = 16.dp,
+        pressedCorner = if (expressive) 12.dp else 16.dp,
+        pressedScale = if (expressive) 0.94f else 1f
+    )
+    val cardShape = RoundedCornerShape(press.corner.value)
 
     Column(
         modifier = modifier
             .height(78.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .graphicsLayer {
+                scaleX = press.scale.value
+                scaleY = press.scale.value
+            }
+            .clip(cardShape)
             .background(bgColor)
-            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .border(if (selected) 2.dp else 1.dp, borderColor, cardShape)
+            .clickable(
+                interactionSource = press.interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
