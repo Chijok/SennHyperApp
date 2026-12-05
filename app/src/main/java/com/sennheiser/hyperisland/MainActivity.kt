@@ -70,8 +70,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -2216,9 +2216,9 @@ private fun ThemedBottomNavBar(
             return
         }
 
-        NavigationBar(containerColor = cardColor) {
+        ShortNavigationBar(containerColor = cardColor) {
             navItemsTriple.forEach { (tab, icon, label) ->
-                NavigationBarItem(
+                ShortNavigationBarItem(
                     selected = selectedTab == tab,
                     onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) },
                     icon = { Icon(icon, contentDescription = null) },

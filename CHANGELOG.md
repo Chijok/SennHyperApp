@@ -2,6 +2,11 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.10.14 — Material 3 Expressive (скіл material-expressive-skill)
+- Офіційний `ShortNavigationBar` + `ShortNavigationBarItem` для нижньої навігації в темі Material You (замість `NavigationBar`).
+- Повага до системного вимкнення анімацій: за `scaleFactor == 0` картки лишаються у статичній формі (reduced-motion fallback).
+- Налаштування свідомо лишаються стриманими (скіл: restraint для settings), експресивність — у навігації та станах.
+
 ## v1.10.13 — Expressive: 2 білди (ANIM)
 - Тестовий білд **з** експресивними анімаціями: `MotionScheme.expressive()` + `expressiveClickableCardShape` (форми 16→28dp на натиск). Вибрати тему **Material You**, щоб побачити ефект.
 

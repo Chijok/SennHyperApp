@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalMotionDurationScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -50,6 +51,11 @@ fun expressiveClickableCardShape(
     interactionSource: MutableInteractionSource,
     position: SettingsCardPosition = SettingsCardPosition.Single,
 ): RoundedCornerShape {
+    // Accessibility: when the system disables animations (scale factor 0), stay at the resting
+    // shape instead of morphing on press.
+    if (LocalMotionDurationScale.current.scaleFactor == 0f) {
+        return settingsCardRestingShape(position)
+    }
     val pressed by interactionSource.collectIsPressedAsState()
     val topRadius by animateDpAsState(
         targetValue = if (pressed) 28.dp else settingsCardRestingRadius(position, top = true),
