@@ -989,10 +989,10 @@ private fun SettingsTabContent(
                 val expressive = effectiveTheme == AppUiTheme.MATERIAL_YOU
                 val press = rememberExpressivePress(
                     restCorner = 16.dp,
-                    pressedCorner = if (expressive) 12.dp else 16.dp,
-                    pressedScale = if (expressive) 0.96f else 1f
+                    pressedCorner = 12.dp,
+                    pressedScale = 0.96f
                 )
-                val rowShape = RoundedCornerShape(press.corner.value)
+                val rowShape = if (expressive) RoundedCornerShape(press.corner.value) else RoundedCornerShape(16.dp)
                 val rowBg = if (expressive && selected) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
@@ -1011,10 +1011,12 @@ private fun SettingsTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = press.scale.value
-                            scaleY = press.scale.value
-                        }
+                        .then(
+                            if (expressive) Modifier.graphicsLayer {
+                                scaleX = press.scale.value
+                                scaleY = press.scale.value
+                            } else Modifier
+                        )
                         .clip(rowShape)
                         .background(rowBg)
                         .border(
@@ -1022,10 +1024,13 @@ private fun SettingsTabContent(
                             color = if (selected) accentColor else Color(0x22FFFFFF),
                             shape = rowShape
                         )
-                        .clickable(
-                            interactionSource = press.interactionSource,
-                            indication = LocalIndication.current
-                        ) { onAppUiThemeChange(theme) }
+                        .then(
+                            if (expressive) Modifier.clickable(
+                                interactionSource = press.interactionSource,
+                                indication = LocalIndication.current
+                            ) { onAppUiThemeChange(theme) }
+                            else Modifier.clickable { onAppUiThemeChange(theme) }
+                        )
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1655,25 +1660,30 @@ private fun VisualStyleOptionPill(
     val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
     val press = rememberExpressivePress(
         restCorner = 22.dp,
-        pressedCorner = if (expressive) 16.dp else 22.dp,
-        pressedScale = if (expressive) 0.97f else 1f
+        pressedCorner = 16.dp,
+        pressedScale = 0.97f
     )
-    val pillShape = RoundedCornerShape(press.corner.value)
+    val pillShape = if (expressive) RoundedCornerShape(press.corner.value) else RoundedCornerShape(22.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = press.scale.value
-                scaleY = press.scale.value
-            }
+            .then(
+                if (expressive) Modifier.graphicsLayer {
+                    scaleX = press.scale.value
+                    scaleY = press.scale.value
+                } else Modifier
+            )
             .clip(pillShape)
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, pillShape)
-            .clickable(
-                interactionSource = press.interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick
+            .then(
+                if (expressive) Modifier.clickable(
+                    interactionSource = press.interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick
+                )
+                else Modifier.clickable(onClick = onClick)
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1756,25 +1766,30 @@ private fun ColorThemeCard(
     val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
     val press = rememberExpressivePress(
         restCorner = 16.dp,
-        pressedCorner = if (expressive) 12.dp else 16.dp,
-        pressedScale = if (expressive) 0.94f else 1f
+        pressedCorner = 12.dp,
+        pressedScale = 0.94f
     )
-    val cardShape = RoundedCornerShape(press.corner.value)
+    val cardShape = if (expressive) RoundedCornerShape(press.corner.value) else RoundedCornerShape(16.dp)
 
     Column(
         modifier = modifier
             .height(78.dp)
-            .graphicsLayer {
-                scaleX = press.scale.value
-                scaleY = press.scale.value
-            }
+            .then(
+                if (expressive) Modifier.graphicsLayer {
+                    scaleX = press.scale.value
+                    scaleY = press.scale.value
+                } else Modifier
+            )
             .clip(cardShape)
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, cardShape)
-            .clickable(
-                interactionSource = press.interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick
+            .then(
+                if (expressive) Modifier.clickable(
+                    interactionSource = press.interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick
+                )
+                else Modifier.clickable(onClick = onClick)
             )
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
