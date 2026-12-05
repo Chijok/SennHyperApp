@@ -103,6 +103,7 @@ import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.design.DesignAssets
 import com.sennheiser.hyperisland.design.DesignSystem
 import com.sennheiser.hyperisland.design.OneUiKit
+import com.sennheiser.hyperisland.design.SennExpressiveTheme
 import com.sennheiser.hyperisland.oneui9.OneUi
 import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
 import com.sennheiser.hyperisland.oneui9.OneUiChip
@@ -233,10 +234,10 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            if (effectiveTheme == AppUiTheme.ONE_UI) {
-                OneUiTheme(darkTheme = true) { rootContent() }
-            } else {
-                MaterialTheme(colorScheme = scheme) { rootContent() }
+            when (effectiveTheme) {
+                AppUiTheme.ONE_UI -> OneUiTheme(darkTheme = true) { rootContent() }
+                AppUiTheme.MATERIAL_YOU -> SennExpressiveTheme(colorScheme = scheme) { rootContent() }
+                else -> MaterialTheme(colorScheme = scheme) { rootContent() }
             }
         }
     }
