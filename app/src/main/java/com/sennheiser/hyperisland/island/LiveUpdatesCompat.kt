@@ -117,7 +117,7 @@ object LiveUpdatesCompat {
             }
 
             val critical = if (state.batteryLevel in 0..100) {
-                "${state.batteryLevel}% · ${state.ancMode.shortLabel}"
+                "${state.batteryLevel}%"
             } else {
                 state.ancMode.shortLabel
             }

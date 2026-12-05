@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
             val prefs = remember { AppPreferences(context) }
             val systemInfo = remember { SystemUiDetector.detect() }
             var appUiTheme by remember { mutableStateOf(prefs.appUiTheme) }
+            var selectedTab by remember { mutableStateOf(AppTab.STATS) }
             val effectiveTheme = remember(appUiTheme, systemInfo) {
                 DesignSystem.resolveTheme(appUiTheme, systemInfo)
             }
@@ -199,6 +200,8 @@ class MainActivity : ComponentActivity() {
                     appUiTheme = appUiTheme,
                     effectiveTheme = effectiveTheme,
                     systemInfo = systemInfo,
+                    selectedTab = selectedTab,
+                    onSelectTab = onSelectTab,
                     onAppUiThemeChange = {
                         appUiTheme = it
                         prefs.appUiTheme = it
@@ -267,14 +270,14 @@ private fun SennHyperAppRoot(
     appUiTheme: AppUiTheme,
     effectiveTheme: AppUiTheme,
     systemInfo: SystemUiInfo,
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { AppPreferences(context) }
     val state by HeadphoneStateStore.state.collectAsState()
-
-    var selectedTab by remember { mutableStateOf(AppTab.STATS) }
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
@@ -318,7 +321,7 @@ private fun SennHyperAppRoot(
             if (!useFloatingBottomBar) {
                 ThemedBottomNavBar(
                     selectedTab = selectedTab,
-                    onSelectTab = { selectedTab = it },
+                    onSelectTab = onSelectTab,
                     cardColor = cardColor,
                     isHyperOs4 = false
                 )
@@ -364,7 +367,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.5") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.6") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -485,7 +488,7 @@ private fun SennHyperAppRoot(
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ThemedBottomNavBar(
                     selectedTab = selectedTab,
-                    onSelectTab = { selectedTab = it },
+                    onSelectTab = onSelectTab,
                     cardColor = cardColor,
                     isHyperOs4 = hyperOs4Floating
                 )
@@ -1751,23 +1754,24 @@ private fun ThemedBottomNavBar(
         return
     }
 
-    // HyperOS 4 automatic floating capsule navigation bar
+    // HyperOS 4 automatic floating capsule navigation bar (compact width + snug bottom offset)
     if (uiTheme == AppUiTheme.HYPER_OS && isHyperOs4) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(bottom = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(60.dp)
+                    .fillMaxWidth(0.84f)
+                    .widthIn(min = 276.dp, max = 330.dp)
+                    .height(56.dp)
                     .clip(CircleShape)
-                    .background(Color(0xEB151619))
+                    .background(Color(0xF0151619))
                     .border(0.9.dp, Color(0x28FFFFFF), CircleShape)
-                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEach { (tab, icon, label) ->
