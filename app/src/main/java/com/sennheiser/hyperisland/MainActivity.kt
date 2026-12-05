@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -405,7 +408,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.2") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -459,6 +462,7 @@ private fun SennHyperAppRoot(
                 AppTab.APPEARANCE -> AppearanceTabContent(
                     context = context,
                     previewModel = previewModel,
+                    isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled),
                     previewLevel = previewLevel,
                     ancMode = state.ancMode,
                     codecName = state.codecName.ifBlank { previewModel.defaultPreviewCodec },
@@ -810,6 +814,7 @@ private fun StatsTabContent(
 private fun AppearanceTabContent(
     context: Context,
     previewModel: HeadphoneModel,
+    isLiveUpdatesMode: Boolean,
     previewLevel: Int,
     ancMode: AncMode,
     codecName: String,
@@ -839,11 +844,11 @@ private fun AppearanceTabContent(
         }
     }
 
-    SectionCard(title = "Дизайн розгорнутої картки") {
+    SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = "Новий стиль (RemoteViews)",
-                subtitle = "Фото, кодек, ANC та Smart Control",
+                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Новий стиль (RemoteViews)",
+                subtitle = if (isLiveUpdatesMode) "Заряд % у пілюлі · 1 рядок + кнопки ANC" else "Фото, кодек, ANC та Smart Control",
                 isNewStyle = true,
                 model = previewModel,
                 batteryLevel = previewLevel,
@@ -855,8 +860,8 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = "Старий стиль (HyperOS Шаблон)",
-                subtitle = "Компактна системна картка + кнопки ANC",
+                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
+                subtitle = if (isLiveUpdatesMode) "Заряд % + модель · 2 рядки з кодеком і часом" else "Компактна системна картка + кнопки ANC",
                 isNewStyle = false,
                 model = previewModel,
                 batteryLevel = previewLevel,
@@ -1193,28 +1198,35 @@ private fun SettingsTabContent(
             )
         },
         {
+            val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
             DiagnosticRow(
                 label = "Live Updates API",
                 value = when {
-                    !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() && systemInfo.isHyperOs -> "HyperOS Focus"
-                    !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
-                    canPromote -> "Дозволено системою"
-                    else -> "Немає системного дозволу"
+                    !luSupported -> "Потрібен Android 16+"
+                    canPromote -> "Підтримується"
+                    else -> "Дозволити →"
                 },
-                ok = liveUpdatesEnabled && canPromote
+                ok = luSupported && canPromote,
+                onClick = if (luSupported && !canPromote) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        LiveUpdatesCompat.openPromotedNotificationSettings(context)
+                    }
+                } else null
             )
         },
         {
+            val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
             DiagnosticRow(
                 label = "Now Bar",
                 value = when {
-                    !nowBarEnabled -> "Вимкнено в застосунку"
-                    !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
-                    canPromote -> "Активний"
-                    else -> "Натисніть, щоб дозволити"
+                    !systemInfo.isOneUi -> "Лише One UI 7+"
+                    !luSupported -> "Потрібен Android 16+"
+                    canPromote -> "Підтримується"
+                    else -> "Дозволити →"
                 },
-                ok = nowBarEnabled && canPromote,
-                onClick = if (nowBarEnabled && !canPromote) {
+                ok = systemInfo.isOneUi && luSupported && canPromote,
+                onClick = if (systemInfo.isOneUi && luSupported && !canPromote) {
                     {
                         performSystemHaptic(context, settingsView)
                         LiveUpdatesCompat.openPromotedNotificationSettings(context)
@@ -3296,29 +3308,34 @@ private fun HyperOsMediaPlayerCard(
                         )
                         val fillEnd = (size.width * shownProgress).coerceAtLeast(if (shownProgress > 0f) h else 0f)
                         if (fillEnd > 0f) {
-                            val glowTail = (fillEnd - 28.dp.toPx()).coerceAtLeast(0f)
-                            // Soft elongated horizontal comet bloom along the leading tip (no circle dot)
-                            drawLine(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.White.copy(alpha = 0.22f),
-                                        Color.White.copy(alpha = 0.42f)
-                                    ),
-                                    startX = glowTail,
-                                    endX = (fillEnd + 2.dp.toPx()).coerceAtLeast(glowTail + 1f)
-                                ),
-                                start = Offset(glowTail, cy),
-                                end = Offset(fillEnd, cy),
-                                strokeWidth = h * 2.05f,
-                                cap = StrokeCap.Round
-                            )
-                            // Main crisp bar: muted silver-white fading into pure white at the tip
+                            val glowTail = (fillEnd - 26.dp.toPx()).coerceAtLeast(0f)
+                            // Authentic Gaussian-blurred soft white comet glow (zero sharp outline)
+                            drawIntoCanvas { canvas ->
+                                val blurPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    style = android.graphics.Paint.Style.STROKE
+                                    strokeCap = android.graphics.Paint.Cap.ROUND
+                                    strokeWidth = h * 1.45f
+                                    maskFilter = BlurMaskFilter(9.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                                    shader = android.graphics.LinearGradient(
+                                        glowTail, cy,
+                                        (fillEnd + 1.dp.toPx()).coerceAtLeast(glowTail + 1f), cy,
+                                        intArrayOf(
+                                            android.graphics.Color.TRANSPARENT,
+                                            android.graphics.Color.argb(140, 255, 255, 255),
+                                            android.graphics.Color.argb(235, 255, 255, 255)
+                                        ),
+                                        floatArrayOf(0f, 0.55f, 1f),
+                                        android.graphics.Shader.TileMode.CLAMP
+                                    )
+                                }
+                                canvas.nativeCanvas.drawLine(glowTail, cy, fillEnd, cy, blurPaint)
+                            }
+                            // Main crisp bar: muted silver-white fading smoothly into pure white at the tip
                             drawLine(
                                 brush = Brush.horizontalGradient(
                                     colorStops = arrayOf(
-                                        0.0f to Color(0xFFAAB2BC),
-                                        0.68f to Color(0xFFC8CFD8),
+                                        0.0f to Color(0xFFA2AAB5),
+                                        0.62f to Color(0xFFC4CCD6),
                                         1.0f to Color.White
                                     ),
                                     startX = 0f,

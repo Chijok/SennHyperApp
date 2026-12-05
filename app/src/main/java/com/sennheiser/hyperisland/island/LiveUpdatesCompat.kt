@@ -14,8 +14,11 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 
 /**
  * Wires ongoing headphone notifications into Android 16 Live Updates and Samsung One UI Now Bar
- * WITHOUT ProgressStyle (avoiding the cluttered duplicate progress bar).
- * Uses officially promoted-eligible Standard / BigTextStyle templates with setRequestPromotedOngoing(true).
+ * without ProgressStyle (no duplicate progress bar).
+ *
+ * Supports 2 styles:
+ * - Compact (`useCompactStyle = true`): ultra-clean pill ("84%") and concise 1-line card.
+ * - Expanded (`useCompactStyle = false`): battery-first title ("84% · ACCENTUM Plus") and 2-line BigTextStyle details.
  */
 object LiveUpdatesCompat {
 
@@ -69,21 +72,26 @@ object LiveUpdatesCompat {
         builder.setOnlyAlertOnce(true)
         builder.setCategory(Notification.CATEGORY_STATUS)
 
-        // Clean concise title & body without subText header clutter (prevents overlapping largeIcon)
-        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else ""
-        val cleanTitle = if (batteryPart.isNotBlank()) "${state.model.displayName} · $batteryPart" else state.model.displayName
-        val singleLineBody = buildString {
-            if (state.codecName.isNotBlank()) append(state.codecName)
-            if (isNotEmpty()) append(" · ")
-            append(state.ancMode.fullLabel)
-            if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
-        }
-        builder.setContentTitle(cleanTitle)
-        builder.setContentText(singleLineBody)
+        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
 
-        if (!useCompactStyle) {
-            // Design 2: 2-line expanded BigTextStyle (no progress bar)
-            val twoLineBody = buildString {
+        if (useCompactStyle) {
+            // Compact Live Update: battery % in title so collapsed chip ALWAYS shows "84%", concise 1-line body
+            builder.setContentTitle(batteryPart)
+            val compactBody = buildString {
+                append(state.model.displayName)
+                if (state.codecName.isNotBlank()) append(" · ${state.codecName}")
+                append(" · ${state.ancMode.shortLabel}")
+            }
+            builder.setContentText(compactBody)
+        } else {
+            // Expanded Live Update: battery-first title + 2-line BigTextStyle details
+            builder.setContentTitle("$batteryPart · ${state.model.displayName}")
+            val singleLine = buildString {
+                if (state.codecName.isNotBlank()) append("${state.codecName} · ")
+                append(state.ancMode.fullLabel)
+                if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
+            }
+            val twoLines = buildString {
                 if (state.codecName.isNotBlank()) {
                     append(state.codecName)
                     if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
@@ -91,10 +99,11 @@ object LiveUpdatesCompat {
                 }
                 append(state.ancMode.fullLabel)
             }
-            builder.setStyle(Notification.BigTextStyle().bigText(twoLineBody))
+            builder.setContentText(singleLine)
+            builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
         }
 
-        applyPlatformPromotion(builder, state)
+        applyPlatformPromotion(builder, state, batteryPart)
         runCatching {
             builder.addExtras(Bundle().apply {
                 putBoolean("android.requestPromotedOngoing", true)
@@ -106,7 +115,8 @@ object LiveUpdatesCompat {
 
     private fun applyPlatformPromotion(
         builder: Notification.Builder,
-        state: HeadphoneState
+        state: HeadphoneState,
+        criticalText: String
     ) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
@@ -115,16 +125,15 @@ object LiveUpdatesCompat {
                     .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
                     .invoke(builder, true)
             }
-
-            val critical = if (state.batteryLevel in 0..100) {
-                "${state.batteryLevel}%"
-            } else {
-                state.ancMode.shortLabel
-            }
+            // Direct API 36 call (with reflection fallback) so status-bar chip displays "84%" cleanly
             runCatching {
-                builder.javaClass
-                    .getMethod("setShortCriticalText", CharSequence::class.java)
-                    .invoke(builder, critical)
+                builder.setShortCriticalText(criticalText)
+            }.onFailure {
+                runCatching {
+                    builder.javaClass
+                        .getMethod("setShortCriticalText", CharSequence::class.java)
+                        .invoke(builder, criticalText)
+                }
             }
         } catch (t: Throwable) {
             Log.d(TAG, "Platform live updates unavailable: ${t.message}")
