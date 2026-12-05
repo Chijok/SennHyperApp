@@ -75,32 +75,23 @@ object LiveUpdatesCompat {
         val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
 
         if (useCompactStyle) {
-            // Compact Live Update: battery % in title so collapsed chip ALWAYS shows "84%", concise 1-line body
+            // Compact Live Update: truly 1-line body (no redundant ANC text since buttons already show active dot)
             builder.setContentTitle(batteryPart)
             val compactBody = buildString {
                 append(state.model.displayName)
                 if (state.codecName.isNotBlank()) append(" · ${state.codecName}")
-                append(" · ${state.ancMode.shortLabel}")
             }
             builder.setContentText(compactBody)
         } else {
-            // Expanded Live Update: battery-first title + 2-line BigTextStyle details
+            // Expanded Live Update: battery + model in title, codec + estimated runtime in body (no redundant ANC text)
             builder.setContentTitle("$batteryPart · ${state.model.displayName}")
-            val singleLine = buildString {
-                if (state.codecName.isNotBlank()) append("${state.codecName} · ")
-                append(state.ancMode.fullLabel)
-                if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
-            }
-            val twoLines = buildString {
-                if (state.codecName.isNotBlank()) {
-                    append(state.codecName)
-                    if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
-                    append("\n")
-                }
-                append(state.ancMode.fullLabel)
-            }
+            val runtimeLine = if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год роботи" else ""
+            val singleLine = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
+            val twoLines = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
             builder.setContentText(singleLine)
-            builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+            if (twoLines.contains("\n")) {
+                builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+            }
         }
 
         applyPlatformPromotion(builder, state, batteryPart)

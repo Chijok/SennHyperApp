@@ -408,7 +408,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.3") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.4") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -848,8 +848,9 @@ private fun AppearanceTabContent(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
                 title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Новий стиль (RemoteViews)",
-                subtitle = if (isLiveUpdatesMode) "Заряд % у пілюлі · 1 рядок + кнопки ANC" else "Фото, кодек, ANC та Smart Control",
+                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Фото, кодек, ANC та Smart Control",
                 isNewStyle = true,
+                isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
                 batteryLevel = previewLevel,
                 codecName = codecName,
@@ -861,8 +862,9 @@ private fun AppearanceTabContent(
             )
             ExpandedCardStyleVisual(
                 title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
-                subtitle = if (isLiveUpdatesMode) "Заряд % + модель · 2 рядки з кодеком і часом" else "Компактна системна картка + кнопки ANC",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Компактна системна картка + кнопки ANC",
                 isNewStyle = false,
+                isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
                 batteryLevel = previewLevel,
                 codecName = codecName,
@@ -1371,6 +1373,7 @@ private fun ExpandedCardStyleVisual(
     title: String,
     subtitle: String,
     isNewStyle: Boolean,
+    isLiveUpdatesMode: Boolean = false,
     model: HeadphoneModel,
     batteryLevel: Int,
     codecName: String,
@@ -1416,7 +1419,80 @@ private fun ExpandedCardStyleVisual(
                 .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(16.dp))
                 .padding(10.dp)
         ) {
-            if (isNewStyle) {
+            if (isLiveUpdatesMode) {
+                // Authentic Android 16 Live Updates / Now Bar preview (right-aligned headphone ring + text ANC actions)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "SennHyperApp · зараз",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isNewStyle) {
+                                    "${model.displayName} · $codecName"
+                                } else {
+                                    "$codecName\n≈ ${(batteryLevel / 100f * model.ratedHours).roundToInt()} год роботи"
+                                },
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                maxLines = if (isNewStyle) 1 else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, batteryColor, CircleShape)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = model.imageRes),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (ancMode == AncMode.TRANSPARENCY) "● Проз." else "Проз.",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (ancMode == AncMode.OFF) "● Вимк" else "Вимк",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else if (isNewStyle) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
