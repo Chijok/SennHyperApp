@@ -2,6 +2,9 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.10.6 — Material Expressive (Canary)
+- Уточнено версію Material 3 до `1.5.0-alpha08` (публічний експериментальний `MaterialExpressiveTheme`/`MotionScheme`, все ще на Compose 1.8.1).
+
 ## v1.10.5 — Material Expressive (Canary)
 - Підключено **справжній Material 3 Expressive**: тема `MaterialExpressiveTheme`, пружинна `MotionScheme.expressive()` та expressive-типографіка з референсного застосунку (Material 3 `1.4.0`, Compose BOM `2025.06.01`, Kotlin `2.1.21`). Ранішу ручну імітацію Expressive замінено на офіційні API — анімації морфінгу, капсул і переходів тепер системні.
 

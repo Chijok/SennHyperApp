@@ -12,8 +12,8 @@ android {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
         targetSdk = 36
-        versionCode = 43
-        versionName = "1.10.5"
+        versionCode = 44
+        versionName = "1.10.6"
         manifestPlaceholders["appName"] = "SennHyperApp"
     }
 
@@ -79,8 +79,10 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    // Material 3 Expressive (MaterialExpressiveTheme + MotionScheme.expressive) ships in 1.4.0.
-    implementation("androidx.compose.material3:material3:1.4.0")
+    // Material 3 Expressive (MaterialExpressiveTheme + MotionScheme.expressive) is a public
+    // experimental API in the 1.5.0-alpha line; here pinned to the alpha that still targets
+    // Compose 1.8.1 so the rest of the toolchain stays put.
+    implementation("androidx.compose.material3:material3:1.5.0-alpha08")
     implementation("androidx.compose.material:material-icons-extended")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
