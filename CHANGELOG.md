@@ -2,6 +2,11 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.10.7 — Material Expressive: повний порт (Canary)
+- **Захват кольорів** тепер як у референсі: підключено `material-kolor` — палітра генерується з акцентного сіда (`TonalSpot`, spec 2025), а режим «Динамічний» бере кольори з шпалер (`dynamicDark/LightColorScheme`).
+- **Повний порт `AppTheme`**: `MaterialExpressiveTheme` + `MotionScheme.expressive()` + expressive-типографіка + підправка `onSurfaceVariant` у світлій темі — код дизайну скопійовано з `Root-My-Galaxy-Next` без переписування.
+- Тулчейн вирівняно під референс: AGP `9.2.1`, Kotlin(compose) `2.4.0`, Gradle `9.5.1`, JVM 21, compileSdk 37, Compose BOM `2026.05.01`, material3 `1.5.0-alpha24`.
+
 ## v1.10.6 — Material Expressive (Canary)
 - Уточнено версію Material 3 до `1.5.0-alpha08` (публічний експериментальний `MaterialExpressiveTheme`/`MotionScheme`, все ще на Compose 1.8.1).
 

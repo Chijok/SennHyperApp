@@ -15,10 +15,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.11.1
+          gradle-version: 9.5.1
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
@@ -37,10 +37,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.11.1
+          gradle-version: 9.5.1
       - name: Decode Release Keystore
         if: env.HAS_SIGNING_KEY == 'true'
         env:
@@ -75,10 +75,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.11.1
+          gradle-version: 9.5.1
       - name: Decode Canary Keystore
         if: env.HAS_SIGNING_KEY == 'true'
         env:

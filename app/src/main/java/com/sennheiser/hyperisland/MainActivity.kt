@@ -103,7 +103,9 @@ import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.design.DesignAssets
 import com.sennheiser.hyperisland.design.DesignSystem
 import com.sennheiser.hyperisland.design.OneUiKit
-import com.sennheiser.hyperisland.design.SennExpressiveTheme
+import com.sennheiser.hyperisland.model.AccentColor
+import com.sennheiser.hyperisland.model.AppThemeMode
+import com.sennheiser.hyperisland.ui.theme.SennExpressiveTheme
 import com.sennheiser.hyperisland.oneui9.OneUi
 import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
 import com.sennheiser.hyperisland.oneui9.OneUiChip
@@ -236,7 +238,10 @@ class MainActivity : ComponentActivity() {
             }
             when (effectiveTheme) {
                 AppUiTheme.ONE_UI -> OneUiTheme(darkTheme = true) { rootContent() }
-                AppUiTheme.MATERIAL_YOU -> SennExpressiveTheme(colorScheme = scheme) { rootContent() }
+                AppUiTheme.MATERIAL_YOU -> SennExpressiveTheme(
+                    accentColor = AccentColor.Dynamic,
+                    themeMode = AppThemeMode.Dark,
+                ) { rootContent() }
                 else -> MaterialTheme(colorScheme = scheme) { rootContent() }
             }
         }
