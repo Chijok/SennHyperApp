@@ -29,6 +29,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -274,6 +276,8 @@ private fun SennHyperAppRoot(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
+    hyperOsFloatingBarEnabled: Boolean,
+    onHyperOsFloatingBarChange: (Boolean) -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     val context = LocalContext.current
@@ -282,6 +286,7 @@ private fun SennHyperAppRoot(
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
+    var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
@@ -301,17 +306,24 @@ private fun SennHyperAppRoot(
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
-    val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && systemInfo.isHyperOs4OrNewer
+    val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
     val useFloatingBottomBar = oneUi || hyperOs4Floating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
-    LaunchedEffect(pagerState.settledPage) {
-        onSelectTab(AppTab.entries[pagerState.settledPage])
+    val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+        .coerceIn(0f, (AppTab.entries.size - 1).toFloat())
+    val activeTab = AppTab.entries[pagerState.targetPage.coerceIn(0, AppTab.entries.lastIndex)]
+
+    LaunchedEffect(pagerState.targetPage) {
+        val target = AppTab.entries[pagerState.targetPage.coerceIn(0, AppTab.entries.lastIndex)]
+        if (target != selectedTab) {
+            onSelectTab(target)
+        }
     }
     LaunchedEffect(selectedTab) {
         if (pagerState.currentPage != selectedTab.ordinal) {
             pagerState.animateScrollToPage(
                 selectedTab.ordinal,
-                animationSpec = tween(durationMillis = 280)
+                animationSpec = tween(durationMillis = 240)
             )
         }
     }
@@ -321,36 +333,28 @@ private fun SennHyperAppRoot(
         bottomBar = {
             if (!useFloatingBottomBar) {
                 ThemedBottomNavBar(
-                    selectedTab = selectedTab,
+                    selectedTab = activeTab,
                     onSelectTab = onSelectTab,
                     cardColor = cardColor,
-                    isHyperOs4 = false
+                    isHyperOs4 = false,
+                    pagePosition = pagePosition
                 )
             }
         }
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = AppTab.entries.size,
-            key = { AppTab.entries[it].name }
-        ) { page ->
-        val tab = AppTab.entries[page]
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                    end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                    top = 16.dp,
-                    bottom = if (oneUi) 104.dp else 16.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        Column(Modifier.fillMaxSize()) {
+            // Shared pinned top header (stays stationary while pages swipe smoothly underneath)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bgColor)
+                    .padding(
+                        start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                        end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                        top = 14.dp,
+                        bottom = 10.dp
+                    ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -362,17 +366,39 @@ private fun SennHyperAppRoot(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = tab.label,
+                        text = activeTab.label,
                         style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
                         color = accentColor
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.6") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.9.7") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
             }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            beyondViewportPageCount = AppTab.entries.size,
+            key = { AppTab.entries[it].name }
+        ) { page ->
+        val tab = AppTab.entries[page]
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    top = 6.dp,
+                    bottom = if (useFloatingBottomBar) 96.dp else 16.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
 
             when (tab) {
                 AppTab.STATS -> StatsTabContent(
@@ -429,6 +455,11 @@ private fun SennHyperAppRoot(
                     effectiveTheme = effectiveTheme,
                     systemInfo = systemInfo,
                     onAppUiThemeChange = onAppUiThemeChange,
+                    hyperOsFloatingBarEnabled = hyperOsFloatingBarEnabled,
+                    onHyperOsFloatingBarChange = {
+                        hyperOsFloatingBarEnabled = it
+                        prefs.enableHyperOsFloatingBar = it
+                    },
                     selectedModelPref = selectedModelPref,
                     onModelPrefChange = {
                         selectedModelPref = it
@@ -485,13 +516,15 @@ private fun SennHyperAppRoot(
             }
         }
         }
+        }
         if (useFloatingBottomBar) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ThemedBottomNavBar(
-                    selectedTab = selectedTab,
+                    selectedTab = activeTab,
                     onSelectTab = onSelectTab,
                     cardColor = cardColor,
-                    isHyperOs4 = hyperOs4Floating
+                    isHyperOs4 = hyperOs4Floating,
+                    pagePosition = pagePosition
                 )
             }
         }
@@ -831,6 +864,8 @@ private fun SettingsTabContent(
     effectiveTheme: AppUiTheme,
     systemInfo: SystemUiInfo,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
+    hyperOsFloatingBarEnabled: Boolean,
+    onHyperOsFloatingBarChange: (Boolean) -> Unit,
     selectedModelPref: String,
     onModelPrefChange: (String) -> Unit,
     nativeIslandEnabled: Boolean,
@@ -907,6 +942,20 @@ private fun SettingsTabContent(
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
                     }
                 }
+            }
+
+            if (effectiveTheme == AppUiTheme.HYPER_OS) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = Color(0x1EFFFFFF),
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = "Плаваючий бар навігації",
+                    subtitle = "Стиль HyperOS 4 (автоувімкнення на OS4+)",
+                    checked = hyperOsFloatingBarEnabled,
+                    onCheckedChange = onHyperOsFloatingBarChange
+                )
             }
         }
     }
@@ -1681,7 +1730,8 @@ private fun ThemedBottomNavBar(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
     cardColor: Color,
-    isHyperOs4: Boolean = false
+    isHyperOs4: Boolean = false,
+    pagePosition: Float = selectedTab.ordinal.toFloat()
 ) {
     val navContext = LocalContext.current
     val navView = LocalView.current
@@ -1746,6 +1796,7 @@ private fun ThemedBottomNavBar(
             OneUiFloatingBottomBar(
                 items = navItems,
                 selectedIndex = selectedIndex,
+                pagePosition = pagePosition,
                 onSelect = { index ->
                     performSystemHaptic(navContext, navView, stronger = false)
                     items.getOrNull(index)?.let { onSelectTab(it.first) }
@@ -1755,8 +1806,10 @@ private fun ThemedBottomNavBar(
         return
     }
 
-    // HyperOS 4 automatic floating capsule navigation bar (compact width + snug bottom offset)
+    // HyperOS 4 floating capsule navigation bar with smooth 1:1 sliding active pill synced to swipe
     if (uiTheme == AppUiTheme.HYPER_OS && isHyperOs4) {
+        val count = items.size.coerceAtLeast(1)
+        val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1764,7 +1817,7 @@ private fun ThemedBottomNavBar(
                 .padding(bottom = 4.dp),
             contentAlignment = Alignment.Center
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth(0.84f)
                     .widthIn(min = 276.dp, max = 330.dp)
@@ -1772,42 +1825,55 @@ private fun ThemedBottomNavBar(
                     .clip(CircleShape)
                     .background(Color(0xF0151619))
                     .border(0.9.dp, Color(0x28FFFFFF), CircleShape)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
-                items.forEach { (tab, icon, label) ->
-                    val selected = selectedTab == tab
-                    val tint = if (selected) Color.White else Color(0xFF9EA3AE)
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(if (selected) Color(0xFF2C2D32) else Color.Transparent)
-                            .clickable {
-                                performSystemHaptic(navContext, navView, stronger = false)
-                                onSelectTab(tab)
-                            }
-                            .padding(horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = tint,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = label,
-                            color = tint,
-                            fontSize = 10.5.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                val slotW = maxWidth / count
+                Box(
+                    modifier = Modifier
+                        .offset(x = slotW * clampedPos)
+                        .width(slotW)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(Color(0xFF2C2D32))
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEachIndexed { idx, (tab, icon, label) ->
+                        val activeWeight = (1f - kotlin.math.abs(clampedPos - idx)).coerceIn(0f, 1f)
+                        val selected = activeWeight > 0.5f
+                        val tint = Color.White.copy(alpha = 0.60f + 0.40f * activeWeight)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                                .padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontSize = 10.5.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

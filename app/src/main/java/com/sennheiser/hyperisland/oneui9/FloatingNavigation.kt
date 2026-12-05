@@ -11,6 +11,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,63 +55,74 @@ fun OneUiFloatingBottomBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    pagePosition: Float = selectedIndex.toFloat(),
     iconOnly: Boolean = false,
     itemWidth: Dp = if (iconOnly) OneUiDimens.BottomNavItemIconOnly else OneUiDimens.BottomNavItemTypical,
 ) {
     val c = OneUi.colors
     val pad = if (items.size >= 5) 2.dp else OneUiDimens.BottomNavPadding
-    Row(
+    val count = items.size.coerceAtLeast(1)
+    val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
+
+    BoxWithConstraints(
         modifier
             .fillMaxWidth(0.76f)
             .widthIn(min = 268.dp, max = 292.dp)
             .height(58.dp)
             .oneUiGlass(CircleShape)
-            .padding(horizontal = pad),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = pad, vertical = OneUiDimens.SelectedInset),
     ) {
-        items.forEachIndexed { i, item ->
-            val selected = i == selectedIndex
-            val pulse = remember { Animatable(0f) }
-            LaunchedEffect(selected) {
-                if (selected) { pulse.snapTo(1f); pulse.animateTo(0f, tween(OneUiDuration.RecoilRelease, easing = OneUiEasing.Default)) }
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(58.dp)
-                    .padding(vertical = OneUiDimens.SelectedInset, horizontal = 2.dp)
-                    .recoilClickable(RecoilKind.Button, CircleShape, role = Role.Tab) { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { val s = 1f - 0.04f * pulse.value; scaleX = s; scaleY = s }
-                            .background(c.selectedCapsule.copy(alpha = c.selectedCapsule.alpha * (1f + 1.6f * pulse.value)), CircleShape)
-                    )
-                }
-                Column(
-                    modifier = Modifier.padding(horizontal = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+        val slotW = maxWidth / count
+        // Smooth 1:1 sliding active capsule synced directly to pager swipe offset
+        Box(
+            Modifier
+                .offset(x = slotW * clampedPos)
+                .width(slotW)
+                .fillMaxHeight()
+                .padding(horizontal = 2.dp)
+                .background(c.selectedCapsule, CircleShape)
+        )
+
+        Row(
+            Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEachIndexed { i, item ->
+                val activeWeight = (1f - kotlin.math.abs(clampedPos - i)).coerceIn(0f, 1f)
+                val selected = activeWeight > 0.5f
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(horizontal = 2.dp)
+                        .recoilClickable(RecoilKind.Button, CircleShape, role = Role.Tab) { onSelect(i) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        if (selected) item.selectedIcon else item.icon,
-                        contentDescription = if (iconOnly) item.label else null,
-                        tint = c.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    if (!iconOnly) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = item.label,
-                            style = OneUi.type.navLabel.copy(fontSize = 9.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
-                            color = c.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                    Column(
+                        modifier = Modifier.padding(horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            if (selected) item.selectedIcon else item.icon,
+                            contentDescription = if (iconOnly) item.label else null,
+                            tint = c.onSurface.copy(alpha = 0.68f + 0.32f * activeWeight),
+                            modifier = Modifier.size(22.dp)
                         )
+                        if (!iconOnly) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = item.label,
+                                style = OneUi.type.navLabel.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                color = c.onSurface.copy(alpha = 0.68f + 0.32f * activeWeight),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
