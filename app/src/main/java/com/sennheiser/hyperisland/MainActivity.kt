@@ -426,7 +426,8 @@ private fun SennHyperAppRoot(
             state = pagerState,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(bottom = if (useFloatingBottomBar) OneUiDimens.FloatingBarReserved else 0.dp),
             beyondViewportPageCount = AppTab.entries.size,
             key = { AppTab.entries[it].name }
         ) { page ->
@@ -439,7 +440,7 @@ private fun SennHyperAppRoot(
                     start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     top = 6.dp,
-                    bottom = if (useFloatingBottomBar) 120.dp else 16.dp
+                    bottom = 16.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -568,23 +569,7 @@ private fun SennHyperAppRoot(
         }
         }
         if (useFloatingBottomBar) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.5f to bgColor.copy(alpha = 0.78f),
-                                1f to bgColor
-                            )
-                        )
-                )
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ThemedBottomNavBar(
                     selectedTab = activeTab,
                     onSelectTab = navigateToTab,

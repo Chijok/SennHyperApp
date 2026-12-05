@@ -114,6 +114,7 @@ object OneUiDimens {
     val GoToTop = 40.dp
     val EdgeVeilBottom = 117.dp
     val EdgeVeilTopExtra = 35.dp
+    val FloatingBarReserved = 104.dp
     val ElevationSm = 2.dp; val ElevationMd = 4.dp; val ElevationLg = 8.dp; val ElevationXl = 16.dp
     val IconSize = 24.dp
     val ListRowSingle = 56.dp
