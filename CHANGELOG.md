@@ -2,6 +2,9 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.10.13 — Expressive: 2 білди (ANIM)
+- Тестовий білд **з** експресивними анімаціями: `MotionScheme.expressive()` + `expressiveClickableCardShape` (форми 16→28dp на натиск). Вибрати тему **Material You**, щоб побачити ефект.
+
 ## v1.10.12 — Переробка ME (Canary)
 - **Material Expressive перероблено з нуля за референсом**: прибрано саморобний `ExpressivePress` (scale + bouncy-кут). Тепер використовується еталонний `expressiveClickableCardShape` — покутові радіуси за позицією картки (16/24/6dp), натиск роздуває до 28dp на `DampingRatioNoBouncy`/`StiffnessMedium`.
 - Ефект застосовано **лише** в темі Material Expressive; One UI / HyperOS / Smart Control зберігають фіксовані форми та звичайний ripple.
