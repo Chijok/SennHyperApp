@@ -276,8 +276,6 @@ private fun SennHyperAppRoot(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
-    hyperOsFloatingBarEnabled: Boolean,
-    onHyperOsFloatingBarChange: (Boolean) -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     val context = LocalContext.current
