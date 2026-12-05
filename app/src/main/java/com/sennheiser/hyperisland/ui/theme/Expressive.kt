@@ -2,50 +2,75 @@ package com.sennheiser.hyperisland.ui.theme
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 Expressive press feedback: a bouncy spring scale together with an animated corner
- * radius, so a card or button visibly morphs its shape while it is held. Hoist
- * [interactionSource] into the caller's `clickable` so the press state is observed.
+ * Where a clickable card sits inside its visual group. Ported 1:1 from the reference app:
+ * the resting corner radii of a card depend on whether it is alone, fully rounded on its own,
+ * or the top / middle / bottom row of a stacked group.
  */
-class ExpressivePress internal constructor(
-    val interactionSource: MutableInteractionSource,
-    val scale: State<Float>,
-    val corner: State<Dp>,
-)
+enum class SettingsCardPosition {
+    Single,
+    GroupedSingle,
+    Top,
+    Middle,
+    Bottom,
+}
 
+internal fun settingsCardRestingRadius(position: SettingsCardPosition, top: Boolean): Dp = when {
+    position == SettingsCardPosition.Single -> 16.dp
+    position in setOf(SettingsCardPosition.GroupedSingle, SettingsCardPosition.Top) && top -> 24.dp
+    position in setOf(SettingsCardPosition.GroupedSingle, SettingsCardPosition.Bottom) && !top -> 24.dp
+    else -> 6.dp
+}
+
+/** The shape a card rests at, for something that has to be drawn around one. */
+internal fun settingsCardRestingShape(position: SettingsCardPosition): RoundedCornerShape =
+    RoundedCornerShape(
+        topStart = settingsCardRestingRadius(position, top = true),
+        topEnd = settingsCardRestingRadius(position, top = true),
+        bottomStart = settingsCardRestingRadius(position, top = false),
+        bottomEnd = settingsCardRestingRadius(position, top = false),
+    )
+
+/**
+ * Expressive press shape: while held, the card swells to 28dp corners, then settles back to its
+ * resting radius with a non-bouncy medium spring. Hoist [interactionSource] into the caller's
+ * `clickable` so the press state is observed.
+ */
 @Composable
-fun rememberExpressivePress(
-    restCorner: Dp,
-    pressedCorner: Dp = restCorner,
-    pressedScale: Float = 0.95f,
-): ExpressivePress {
-    val interactionSource = remember { MutableInteractionSource() }
+fun expressiveClickableCardShape(
+    interactionSource: MutableInteractionSource,
+    position: SettingsCardPosition = SettingsCardPosition.Single,
+): RoundedCornerShape {
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale = animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
+    val topRadius by animateDpAsState(
+        targetValue = if (pressed) 28.dp else settingsCardRestingRadius(position, top = true),
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
-        label = "expressivePressScale",
+        label = "clickable-card-top-corner",
     )
-    val corner = animateDpAsState(
-        targetValue = if (pressed) pressedCorner else restCorner,
+    val bottomRadius by animateDpAsState(
+        targetValue = if (pressed) 28.dp else settingsCardRestingRadius(position, top = false),
         animationSpec = spring(
-            dampingRatio = 0.7f,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
         ),
-        label = "expressivePressCorner",
+        label = "clickable-card-bottom-corner",
     )
-    return ExpressivePress(interactionSource, scale, corner)
+    return RoundedCornerShape(
+        topStart = topRadius,
+        topEnd = topRadius,
+        bottomStart = bottomRadius,
+        bottomEnd = bottomRadius,
+    )
 }

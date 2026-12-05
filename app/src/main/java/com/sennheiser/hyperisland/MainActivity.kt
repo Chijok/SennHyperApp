@@ -107,7 +107,7 @@ import com.sennheiser.hyperisland.design.OneUiKit
 import com.sennheiser.hyperisland.model.AccentColor
 import com.sennheiser.hyperisland.model.AppThemeMode
 import com.sennheiser.hyperisland.ui.theme.SennExpressiveTheme
-import com.sennheiser.hyperisland.ui.theme.rememberExpressivePress
+import com.sennheiser.hyperisland.ui.theme.expressiveClickableCardShape
 import com.sennheiser.hyperisland.oneui9.OneUi
 import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
 import com.sennheiser.hyperisland.oneui9.OneUiChip
@@ -988,12 +988,9 @@ private fun SettingsTabContent(
                 }
                 val selected = appUiTheme == theme
                 val expressive = effectiveTheme == AppUiTheme.MATERIAL_YOU
-                val press = rememberExpressivePress(
-                    restCorner = 16.dp,
-                    pressedCorner = 12.dp,
-                    pressedScale = 0.96f
-                )
-                val rowShape = if (expressive) RoundedCornerShape(press.corner.value) else RoundedCornerShape(16.dp)
+                val interactionSource = remember { MutableInteractionSource() }
+                val expressiveShape = expressiveClickableCardShape(interactionSource)
+                val rowShape = if (expressive) expressiveShape else RoundedCornerShape(16.dp)
                 val rowBg = if (expressive && selected) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
@@ -1012,12 +1009,6 @@ private fun SettingsTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (expressive) Modifier.graphicsLayer {
-                                scaleX = press.scale.value
-                                scaleY = press.scale.value
-                            } else Modifier
-                        )
                         .clip(rowShape)
                         .background(rowBg)
                         .border(
@@ -1027,7 +1018,7 @@ private fun SettingsTabContent(
                         )
                         .then(
                             if (expressive) Modifier.clickable(
-                                interactionSource = press.interactionSource,
+                                interactionSource = interactionSource,
                                 indication = LocalIndication.current
                             ) { onAppUiThemeChange(theme) }
                             else Modifier.clickable { onAppUiThemeChange(theme) }
@@ -1659,28 +1650,19 @@ private fun VisualStyleOptionPill(
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
     val bgColor = MaterialTheme.colorScheme.surfaceVariant
     val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
-    val press = rememberExpressivePress(
-        restCorner = 22.dp,
-        pressedCorner = 16.dp,
-        pressedScale = 0.97f
-    )
-    val pillShape = if (expressive) RoundedCornerShape(press.corner.value) else RoundedCornerShape(22.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val expressiveShape = expressiveClickableCardShape(interactionSource)
+    val pillShape = if (expressive) expressiveShape else RoundedCornerShape(22.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (expressive) Modifier.graphicsLayer {
-                    scaleX = press.scale.value
-                    scaleY = press.scale.value
-                } else Modifier
-            )
             .clip(pillShape)
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, pillShape)
             .then(
                 if (expressive) Modifier.clickable(
-                    interactionSource = press.interactionSource,
+                    interactionSource = interactionSource,
                     indication = LocalIndication.current,
                     onClick = onClick
                 )
@@ -1765,28 +1747,19 @@ private fun ColorThemeCard(
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
     val bgColor = MaterialTheme.colorScheme.surfaceVariant
     val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
-    val press = rememberExpressivePress(
-        restCorner = 16.dp,
-        pressedCorner = 12.dp,
-        pressedScale = 0.94f
-    )
-    val cardShape = if (expressive) RoundedCornerShape(press.corner.value) else RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val expressiveShape = expressiveClickableCardShape(interactionSource)
+    val cardShape = if (expressive) expressiveShape else RoundedCornerShape(16.dp)
 
     Column(
         modifier = modifier
             .height(78.dp)
-            .then(
-                if (expressive) Modifier.graphicsLayer {
-                    scaleX = press.scale.value
-                    scaleY = press.scale.value
-                } else Modifier
-            )
             .clip(cardShape)
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, cardShape)
             .then(
                 if (expressive) Modifier.clickable(
-                    interactionSource = press.interactionSource,
+                    interactionSource = interactionSource,
                     indication = LocalIndication.current,
                     onClick = onClick
                 )
