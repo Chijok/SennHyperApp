@@ -87,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -269,10 +270,13 @@ class MainActivity : ComponentActivity() {
 private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
     if (theme == AppUiTheme.MATERIAL_YOU) {
         val dyn = dynamicDarkColorScheme(context)
+        val tintedBg = lerp(dyn.surfaceContainerLowest, dyn.primary, 0.055f)
+        val tintedTile = lerp(dyn.surfaceContainer, dyn.primary, 0.115f)
+        val tintedHigh = lerp(dyn.surfaceContainerHigh, dyn.primary, 0.17f)
         return dyn.copy(
-            background = dyn.surfaceContainerLowest,
-            surface = dyn.surfaceContainer,
-            surfaceVariant = dyn.surfaceContainerHigh,
+            background = tintedBg,
+            surface = tintedTile,
+            surfaceVariant = tintedHigh,
             secondaryContainer = dyn.primaryContainer,
             onSecondaryContainer = dyn.onPrimaryContainer
         )
@@ -401,7 +405,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.1") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.2") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -688,12 +692,28 @@ private fun StatsTabContent(
 
             when (blockId) {
                 "STATUS" -> {
-                    SectionCard(title = "Стан підключення") {
-                        StatRow("Статус", if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено")
-                        StatRow("Модель", state.model.displayName)
-                        StatRow("Заряд", if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—")
-                        StatRow("Кодек", state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } })
-                        StatRow("Джерело заряду", state.source.label)
+                    val statusVal = if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено"
+                    val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
+                    val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
+                        ExpressiveSegmentedGroup(
+                            title = "Стан підключення",
+                            items = listOf(
+                                { StatRow("Статус", statusVal) },
+                                { StatRow("Модель", state.model.displayName) },
+                                { StatRow("Заряд", battVal) },
+                                { StatRow("Кодек", codecVal) },
+                                { StatRow("Джерело заряду", state.source.label) }
+                            )
+                        )
+                    } else {
+                        SectionCard(title = "Стан підключення") {
+                            StatRow("Статус", statusVal)
+                            StatRow("Модель", state.model.displayName)
+                            StatRow("Заряд", battVal)
+                            StatRow("Кодек", codecVal)
+                            StatRow("Джерело заряду", state.source.label)
+                        }
                     }
                 }
 
@@ -1043,177 +1063,249 @@ private fun SettingsTabContent(
     }
 
     // 3. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
-    SectionCard(title = "Режими та таймер") {
-        val isOneUiCard = effectiveTheme == AppUiTheme.ONE_UI
-        val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
+    val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
+    if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+        ExpressiveSegmentedGroup(
+            title = "Режими та таймер",
+            items = listOf(
+                {
+                    ToggleRow(
+                        title = "Нативний Xiaomi Hyper Island",
+                        subtitle = "Системні сповіщення HyperOS 2/3/4",
+                        checked = nativeIslandEnabled,
+                        enabled = !anyNativeOn || nativeIslandEnabled,
+                        onCheckedChange = onNativeIslandChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Google Live Updates API",
+                        subtitle = "Android 16 Live Updates (стиль Material)",
+                        checked = liveUpdatesEnabled,
+                        enabled = !anyNativeOn || liveUpdatesEnabled,
+                        onCheckedChange = onLiveUpdatesChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Samsung Now Bar",
+                        subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
+                        checked = nowBarEnabled,
+                        enabled = !anyNativeOn || nowBarEnabled,
+                        onCheckedChange = onNowBarChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Overlay-острівець (резерв)",
+                        subtitle = "Додаткова капсула поверх камери",
+                        checked = overlayEnabled,
+                        onCheckedChange = onOverlayChange
+                    )
+                },
+                {
+                    Column {
+                        Text(
+                            text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ThemedSlider(
+                            value = autoHideSeconds,
+                            onValueChange = onAutoHideChange,
+                            valueRange = 3f..20f
+                        )
+                    }
+                }
+            )
+        )
+    } else {
+        SectionCard(title = "Режими та таймер") {
+            val isOneUiCard = effectiveTheme == AppUiTheme.ONE_UI
 
-        ToggleRow(
-            title = "Нативний Xiaomi Hyper Island",
-            subtitle = "Системні сповіщення HyperOS 2/3/4",
-            checked = nativeIslandEnabled,
-            enabled = !anyNativeOn || nativeIslandEnabled,
-            onCheckedChange = onNativeIslandChange
-        )
-        if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
-        else Spacer(Modifier.height(12.dp))
+            ToggleRow(
+                title = "Нативний Xiaomi Hyper Island",
+                subtitle = "Системні сповіщення HyperOS 2/3/4",
+                checked = nativeIslandEnabled,
+                enabled = !anyNativeOn || nativeIslandEnabled,
+                onCheckedChange = onNativeIslandChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
 
-        ToggleRow(
-            title = "Google Live Updates API",
-            subtitle = "Android 16 Live Updates (стиль Material)",
-            checked = liveUpdatesEnabled,
-            enabled = !anyNativeOn || liveUpdatesEnabled,
-            onCheckedChange = onLiveUpdatesChange
-        )
-        if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
-        else Spacer(Modifier.height(12.dp))
+            ToggleRow(
+                title = "Google Live Updates API",
+                subtitle = "Android 16 Live Updates (стиль Material)",
+                checked = liveUpdatesEnabled,
+                enabled = !anyNativeOn || liveUpdatesEnabled,
+                onCheckedChange = onLiveUpdatesChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
 
-        ToggleRow(
-            title = "Samsung Now Bar",
-            subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
-            checked = nowBarEnabled,
-            enabled = !anyNativeOn || nowBarEnabled,
-            onCheckedChange = onNowBarChange
-        )
+            ToggleRow(
+                title = "Samsung Now Bar",
+                subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
+                checked = nowBarEnabled,
+                enabled = !anyNativeOn || nowBarEnabled,
+                onCheckedChange = onNowBarChange
+            )
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 12.dp),
-            color = if (isOneUiCard) Color(0xFF2C2C2E) else Color(0x1EFFFFFF),
-            thickness = 0.7.dp
-        )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = if (isOneUiCard) Color(0xFF2C2C2E) else Color(0x1EFFFFFF),
+                thickness = 0.7.dp
+            )
 
-        ToggleRow(
-            title = "Overlay-острівець (резерв)",
-            subtitle = "Додаткова капсула поверх камери",
-            checked = overlayEnabled,
-            onCheckedChange = onOverlayChange
-        )
+            ToggleRow(
+                title = "Overlay-острівець (резерв)",
+                subtitle = "Додаткова капсула поверх камери",
+                checked = overlayEnabled,
+                onCheckedChange = onOverlayChange
+            )
 
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp
-        )
-        Spacer(Modifier.height(8.dp))
-        ThemedSlider(
-            value = autoHideSeconds,
-            onValueChange = onAutoHideChange,
-            valueRange = 3f..20f
-        )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            ThemedSlider(
+                value = autoHideSeconds,
+                onValueChange = onAutoHideChange,
+                valueRange = 3f..20f
+            )
+        }
     }
 
     val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
     val settingsView = LocalView.current
 
-    // 4. Unified Permissions & System Diagnostics (HyperOS / One UI / Live Updates)
-    SectionCard(title = "Дозволи та діагностика") {
-        DiagnosticRow(
-            label = "Система",
-            value = systemInfo.displayName,
-            ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID
-        )
-        DiagnosticRow(
-            label = "Live Updates API",
-            value = when {
-                !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() && systemInfo.isHyperOs -> "HyperOS Focus"
-                !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
-                canPromote -> "Дозволено системою"
-                else -> "Немає системного дозволу"
-            },
-            ok = liveUpdatesEnabled && canPromote
-        )
-        DiagnosticRow(
-            label = "Now Bar",
-            value = when {
-                !nowBarEnabled -> "Вимкнено в застосунку"
-                !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
-                canPromote -> "Активний"
-                else -> "Натисніть, щоб дозволити"
-            },
-            ok = nowBarEnabled && canPromote,
-            onClick = if (nowBarEnabled && !canPromote) {
-                {
-                    performSystemHaptic(context, settingsView)
-                    LiveUpdatesCompat.openPromotedNotificationSettings(context)
-                }
-            } else {
-                null
-            }
-        )
-        if (systemInfo.isOneUi && nowBarEnabled &&
-            LiveUpdatesCompat.isPlatformLiveUpdatesSupported() && !canPromote
-        ) {
-            Text(
-                text = "One UI 8: Developer options → «Live notifications for all apps», потім дозвольте Live Updates для SennHyperApp.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp
+    // 4. Unified Permissions & System Diagnostics (segmented Expressive tiles in Material Expressive)
+    val diagItems: List<@Composable () -> Unit> = listOf(
+        {
+            DiagnosticRow(
+                label = "Система",
+                value = systemInfo.displayName,
+                ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID
             )
-            Spacer(Modifier.height(6.dp))
-        }
-        DiagnosticRow(
-            label = "Дозвіл Bluetooth",
-            value = if (hasBtPerm) "Надано" else "Надати →",
-            ok = hasBtPerm,
-            onClick = if (!hasBtPerm) {
-                {
+        },
+        {
+            DiagnosticRow(
+                label = "Live Updates API",
+                value = when {
+                    !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() && systemInfo.isHyperOs -> "HyperOS Focus"
+                    !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
+                    canPromote -> "Дозволено системою"
+                    else -> "Немає системного дозволу"
+                },
+                ok = liveUpdatesEnabled && canPromote
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Now Bar",
+                value = when {
+                    !nowBarEnabled -> "Вимкнено в застосунку"
+                    !LiveUpdatesCompat.isPlatformLiveUpdatesSupported() -> "Потрібен Android 16+"
+                    canPromote -> "Активний"
+                    else -> "Натисніть, щоб дозволити"
+                },
+                ok = nowBarEnabled && canPromote,
+                onClick = if (nowBarEnabled && !canPromote) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        LiveUpdatesCompat.openPromotedNotificationSettings(context)
+                    }
+                } else null
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Дозвіл Bluetooth",
+                value = if (hasBtPerm) "Надано" else "Надати →",
+                ok = hasBtPerm,
+                onClick = if (!hasBtPerm) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        onRequestPermissions()
+                    }
+                } else null
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Поверх інших вікон",
+                value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
+                ok = hasOverlayPerm,
+                onClick = {
                     performSystemHaptic(context, settingsView)
-                    onRequestPermissions()
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
                 }
-            } else null
-        )
-        DiagnosticRow(
-            label = "Поверх інших вікон",
-            value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
-            ok = hasOverlayPerm,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${context.packageName}")
-                )
-                runCatching { context.startActivity(intent) }
-            }
-        )
-        DiagnosticRow(
-            label = "Focus Notification",
-            value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
-            ok = hasFocusPerm
-        )
-        DiagnosticRow(
-            label = "Без обмежень батареї",
-            value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
-            ok = ignoringBatteryOpt,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                val intent = Intent(
-                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:${context.packageName}")
-                )
-                runCatching { context.startActivity(intent) }
-            }
-        )
-        DiagnosticRow(
-            label = "Читання сповіщень (плеєр)",
-            value = if (hasNotifAccess) "Надано" else "Увімкнути →",
-            ok = hasNotifAccess,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                MediaPlaybackController.openNotificationAccessSettings(context)
-            }
-        )
-        DiagnosticRow(
-            label = "Обмежені налаштування",
-            value = "Відкрити →",
-            ok = hasNotifAccess,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}")
-                )
-                runCatching { context.startActivity(intent) }
-            }
-        )
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Focus Notification",
+                value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
+                ok = hasFocusPerm
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Без обмежень батареї",
+                value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
+                ok = ignoringBatteryOpt,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Читання сповіщень (плеєр)",
+                value = if (hasNotifAccess) "Надано" else "Увімкнути →",
+                ok = hasNotifAccess,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    MediaPlaybackController.openNotificationAccessSettings(context)
+                }
+            )
+        },
+        {
+            DiagnosticRow(
+                label = "Обмежені налаштування",
+                value = "Відкрити →",
+                ok = hasNotifAccess,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        }
+    )
+
+    if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+        ExpressiveSegmentedGroup(title = "Дозволи та діагностика", items = diagItems)
+    } else {
+        SectionCard(title = "Дозволи та діагностика") {
+            diagItems.forEach { it() }
+        }
     }
 
     // 5. Bluetooth & Target Device
@@ -1658,21 +1750,30 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
         return
     }
     val isExpressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
-    val shape = RoundedCornerShape(if (isExpressive) 24.dp else 20.dp)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (isExpressive) {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
-                        shape = shape
-                    )
-                } else {
-                    Modifier
+    if (isExpressive) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    content()
                 }
-            ),
+            }
+        }
+        return
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -1685,6 +1786,45 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             content()
+        }
+    }
+}
+
+private fun expressiveTileShape(index: Int, count: Int): RoundedCornerShape {
+    return when {
+        count <= 1 -> RoundedCornerShape(24.dp)
+        index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+        index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+        else -> RoundedCornerShape(6.dp)
+    }
+}
+
+@Composable
+private fun ExpressiveSegmentedGroup(
+    title: String,
+    items: List<@Composable () -> Unit>
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            items.forEachIndexed { index, itemContent ->
+                val tileShape = expressiveTileShape(index, items.size)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(tileShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    itemContent()
+                }
+            }
         }
     }
 }
@@ -1749,10 +1889,16 @@ private fun DiagnosticRow(
             .padding(vertical = 6.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val isExprDiag = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
         Icon(
             imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
             contentDescription = null,
-            tint = if (ok) Color(0xFF34C759) else Color(0xFFFF9F0A),
+            tint = when {
+                isExprDiag && ok -> MaterialTheme.colorScheme.primary
+                isExprDiag -> MaterialTheme.colorScheme.onSurfaceVariant
+                ok -> Color(0xFF34C759)
+                else -> Color(0xFFFF9F0A)
+            },
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
