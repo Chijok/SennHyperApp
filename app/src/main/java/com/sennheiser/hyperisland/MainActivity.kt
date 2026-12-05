@@ -213,9 +213,9 @@ class MainActivity : ComponentActivity() {
             val systemInfo = remember { SystemUiDetector.detect() }
             var appUiTheme by remember { mutableStateOf(prefs.appUiTheme) }
             var selectedTab by remember { mutableStateOf(AppTab.STATS) }
-            val effectiveTheme = remember(appUiTheme, systemInfo) {
-                DesignSystem.resolveTheme(appUiTheme, systemInfo)
-            }
+            // Rebuilt on Compose Material 3 Expressive: the interface always renders with the
+            // expressive theme (official M3 components), independent of the stored preference.
+            val effectiveTheme = AppUiTheme.MATERIAL_YOU
 
             val scheme = remember(effectiveTheme) {
                 buildAppColorScheme(context, effectiveTheme)
@@ -338,12 +338,13 @@ private fun SennHyperAppRoot(
     }
     val previewLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
     val accentColor = MaterialTheme.colorScheme.primary
-    val bgColor = MaterialTheme.colorScheme.background
+    val bgColor = MaterialTheme.colorScheme.surfaceContainer
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
     val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
-    val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
+    // Navigation always uses the official M3 Expressive ShortNavigationBar.
+    val expressiveFloating = false
     val useFloatingBottomBar = oneUi || hyperOs4Floating || expressiveFloating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
     val pagerScope = rememberCoroutineScope()
@@ -405,14 +406,13 @@ private fun SennHyperAppRoot(
                 Column {
                     Text(
                         text = "SennHyperApp",
-                        style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
-                        else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = activeTab.label,
-                        style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
-                        color = accentColor
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
                 Text(
@@ -970,108 +970,6 @@ private fun SettingsTabContent(
         .isIgnoringBatteryOptimizations(context.packageName)
 
     val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
-
-    // 1. App UI Theme Selector
-    SectionCard(title = "Тема додатку") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppUiTheme.entries.forEach { theme ->
-                val swatchColor = when (theme) {
-                    AppUiTheme.AUTO -> when (systemInfo.vendor) {
-                        SystemVendor.ONE_UI -> Color(0xFF3E91FF)
-                        SystemVendor.AOSP_EXPRESSIVE, SystemVendor.STOCK_ANDROID -> materialYouDot
-                        SystemVendor.HYPER_OS -> Color(0xFF007BE5)
-                    }
-                    AppUiTheme.HYPER_OS -> Color(0xFF007BE5)
-                    AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
-                    AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
-                    AppUiTheme.MATERIAL_YOU -> materialYouDot
-                }
-                val selected = appUiTheme == theme
-                val expressive = effectiveTheme == AppUiTheme.MATERIAL_YOU
-                val interactionSource = remember { MutableInteractionSource() }
-                val expressiveShape = expressiveClickableCardShape(interactionSource)
-                val rowShape = if (expressive) expressiveShape else RoundedCornerShape(16.dp)
-                val rowBg = if (expressive && selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                }
-                val rowTitle = if (expressive && selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-                val rowSubtitle = if (expressive && selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(rowShape)
-                        .background(rowBg)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) accentColor else Color(0x22FFFFFF),
-                            shape = rowShape
-                        )
-                        .then(
-                            if (expressive) Modifier.clickable(
-                                interactionSource = interactionSource,
-                                indication = LocalIndication.current
-                            ) { onAppUiThemeChange(theme) }
-                            else Modifier.clickable { onAppUiThemeChange(theme) }
-                        )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(swatchColor)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(theme.label, color = rowTitle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(theme.subtitle, color = rowSubtitle, fontSize = 11.sp)
-                    }
-                    if (selected) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
-
-            if (effectiveTheme == AppUiTheme.HYPER_OS) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = Color(0x1EFFFFFF),
-                    thickness = 0.7.dp
-                )
-                ToggleRow(
-                    title = "Плаваючий бар навігації",
-                    subtitle = "Стиль HyperOS 4 (автоувімкнення на OS4+)",
-                    checked = hyperOsFloatingBarEnabled,
-                    onCheckedChange = onHyperOsFloatingBarChange
-                )
-            }
-
-            if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                    thickness = 0.7.dp
-                )
-                ToggleRow(
-                    title = "Плаваючий бар навігації",
-                    subtitle = "Капсула Material Expressive з анімацією",
-                    checked = expressiveFloatingBarEnabled,
-                    onCheckedChange = onExpressiveFloatingBarChange
-                )
-            }
-        }
-    }
 
     // 2. Model Selection (moved from Appearance)
     SectionCard(title = "Модель навушників") {
@@ -1647,89 +1545,71 @@ private fun VisualStyleOptionPill(
         }.asImageBitmap()
     }
 
-    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
-    val bgColor = MaterialTheme.colorScheme.surfaceVariant
-    val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
     val interactionSource = remember { MutableInteractionSource() }
-    val expressiveShape = expressiveClickableCardShape(interactionSource)
-    val pillShape = if (expressive) expressiveShape else RoundedCornerShape(22.dp)
-
-    Row(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(pillShape)
-            .background(bgColor)
-            .border(if (selected) 2.dp else 1.dp, borderColor, pillShape)
-            .then(
-                if (expressive) Modifier.clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = onClick
-                )
-                else Modifier.clickable(onClick = onClick)
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
+        shape = expressiveClickableCardShape(interactionSource),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHighest
+        ),
+        border = if (selected) BorderStroke(2.dp, accentColor) else null,
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF040507))
-                .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(24.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Image(
-                bitmap = leftBmp,
-                contentDescription = null,
-                modifier = Modifier.size(30.dp)
-            )
-            if (mode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "$batteryLevel%",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF040507))
+                    .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(bitmap = leftBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                if (mode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("$batteryLevel%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFF151922)))
+                Spacer(Modifier.width(16.dp))
+                Image(
+                    bitmap = rightBmp,
+                    contentDescription = null,
+                    modifier = if (mode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                        mode == BatteryDisplayMode.ONE_UI_BATTERY
+                    ) Modifier.width(42.dp).height(26.dp) else Modifier.size(30.dp)
                 )
             }
-            Spacer(Modifier.width(16.dp))
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF151922))
-            )
-            Spacer(Modifier.width(16.dp))
-            Image(
-                bitmap = rightBmp,
-                contentDescription = null,
-                modifier = if (mode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-                    mode == BatteryDisplayMode.ONE_UI_BATTERY
-                ) {
-                    Modifier.width(42.dp).height(26.dp)
-                } else {
-                    Modifier.size(30.dp)
-                }
-            )
-        }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = mode.shortTitle,
-                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            )
-            if (selected) {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = mode.shortTitle,
+                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
+                if (selected) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -1744,51 +1624,51 @@ private fun ColorThemeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
-    val bgColor = MaterialTheme.colorScheme.surfaceVariant
-    val expressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
     val interactionSource = remember { MutableInteractionSource() }
-    val expressiveShape = expressiveClickableCardShape(interactionSource)
-    val cardShape = if (expressive) expressiveShape else RoundedCornerShape(16.dp)
-
-    Column(
+    Card(
         modifier = modifier
             .height(78.dp)
-            .clip(cardShape)
-            .background(bgColor)
-            .border(if (selected) 2.dp else 1.dp, borderColor, cardShape)
-            .then(
-                if (expressive) Modifier.clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = onClick
-                )
-                else Modifier.clickable(onClick = onClick)
-            )
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
+        shape = expressiveClickableCardShape(interactionSource),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHighest
+        ),
+        border = if (selected) BorderStroke(2.dp, accentColor) else null,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            dotColors.forEach { c ->
-                Box(
-                    modifier = Modifier
-                        .size(13.dp)
-                        .clip(CircleShape)
-                        .background(c)
-                )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                dotColors.forEach { c ->
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .background(c)
+                    )
+                }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = title,
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                textAlign = TextAlign.Center,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 2
+            )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = title,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            textAlign = TextAlign.Center,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 2
-        )
     }
 }
 

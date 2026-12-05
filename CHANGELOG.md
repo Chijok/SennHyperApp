@@ -2,6 +2,12 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
+## v1.10.15 — Повний UI на Compose M3 Expressive
+- Інтерфейс примусово рендериться через `MaterialExpressiveTheme` (усі гілки офіційних M3-компонентів).
+- Контейнер екрана — `surfaceContainer`, заголовок на `MaterialTheme.typography`.
+- `ColorThemeCard` і `VisualStyleOptionPill` переписані на офіційний `Card` + `expressiveClickableCardShape` (`secondaryContainer`/`surfaceContainerHighest`).
+- Нижня навігація — офіційний `ShortNavigationBar` (кастомні One UI/HyperOS бари більше не використовуються); перемикач тем прибрано.
+
 ## v1.10.14 — Material 3 Expressive (скіл material-expressive-skill)
 - Офіційний `ShortNavigationBar` + `ShortNavigationBarItem` для нижньої навігації в темі Material You (замість `NavigationBar`).
 - Налаштування свідомо лишаються стриманими (скіл: restraint для settings), експресивність — у навігації та станах.
