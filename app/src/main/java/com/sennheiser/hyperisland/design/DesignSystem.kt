@@ -9,6 +9,7 @@ import com.sennheiser.hyperisland.model.AppUiTheme
 enum class SystemVendor(val label: String, val shortLabel: String) {
     HYPER_OS("Xiaomi HyperOS", "HyperOS"),
     ONE_UI("Samsung One UI", "One UI"),
+    AOSP_EXPRESSIVE("AOSP / Pixel", "Expressive"),
     STOCK_ANDROID("Android", "Android")
 }
 
@@ -49,7 +50,33 @@ object SystemUiDetector {
             brand.equals("samsung", ignoreCase = true) ||
             oneUiVersion.isNotBlank()
 
+        val romSig = listOf(
+            Build.DISPLAY.orEmpty(),
+            Build.FINGERPRINT.orEmpty(),
+            Build.PRODUCT.orEmpty(),
+            property("ro.lineage.version"),
+            property("ro.lineage.display.version"),
+            property("ro.evolution.version"),
+            property("ro.evolution.build.version"),
+            property("ro.infinity.version"),
+            property("ro.pixelos.version"),
+            property("ro.pixelexperience.version"),
+            property("ro.modversion"),
+            property("ro.rom.version")
+        ).joinToString(" ").lowercase()
+
+        val customRomName = when {
+            romSig.contains("evolution") -> "Evolution X"
+            romSig.contains("infinity") -> "Infinity X"
+            romSig.contains("pixelos") || romSig.contains("pixel_os") -> "PixelOS"
+            romSig.contains("pixelexperience") || romSig.contains("pixel_experience") || romSig.contains("pixel experience") -> "Pixel Experience"
+            romSig.contains("lineage") -> "LineageOS"
+            manufacturer.equals("Google", ignoreCase = true) -> "Pixel"
+            else -> ""
+        }
+
         val vendor = when {
+            customRomName.isNotEmpty() -> SystemVendor.AOSP_EXPRESSIVE
             isXiaomi -> SystemVendor.HYPER_OS
             isSamsung -> SystemVendor.ONE_UI
             else -> SystemVendor.STOCK_ANDROID
@@ -57,9 +84,10 @@ object SystemUiDetector {
         val version = when (vendor) {
             SystemVendor.HYPER_OS -> hyperOsVersion.ifBlank { Build.VERSION.RELEASE.orEmpty() }
             SystemVendor.ONE_UI -> oneUiVersion.ifBlank { Build.VERSION.RELEASE.orEmpty() }
+            SystemVendor.AOSP_EXPRESSIVE -> "$customRomName · Android ${Build.VERSION.RELEASE.orEmpty()}"
             SystemVendor.STOCK_ANDROID -> Build.VERSION.RELEASE.orEmpty()
         }
-        return SystemUiInfo(vendor, version, manufacturer, isXiaomi, isSamsung)
+        return SystemUiInfo(vendor, version, manufacturer, isXiaomi && customRomName.isEmpty(), isSamsung && customRomName.isEmpty())
     }
 
     private fun property(key: String): String {
@@ -159,7 +187,7 @@ object DesignSystem {
     fun forVendor(vendor: SystemVendor): DesignTokens = when (vendor) {
         SystemVendor.HYPER_OS -> hyperOsTokens
         SystemVendor.ONE_UI -> oneUiTokens
-        SystemVendor.STOCK_ANDROID -> hyperOsTokens
+        SystemVendor.AOSP_EXPRESSIVE, SystemVendor.STOCK_ANDROID -> hyperOsTokens
     }
 
     fun forTheme(
@@ -180,7 +208,8 @@ object DesignSystem {
         return if (theme == AppUiTheme.AUTO) {
             when (detected.vendor) {
                 SystemVendor.ONE_UI -> AppUiTheme.ONE_UI
-                else -> AppUiTheme.HYPER_OS
+                SystemVendor.AOSP_EXPRESSIVE, SystemVendor.STOCK_ANDROID -> AppUiTheme.MATERIAL_YOU
+                SystemVendor.HYPER_OS -> AppUiTheme.HYPER_OS
             }
         } else {
             theme

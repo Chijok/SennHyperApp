@@ -123,6 +123,13 @@ import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -261,7 +268,14 @@ class MainActivity : ComponentActivity() {
 
 private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
     if (theme == AppUiTheme.MATERIAL_YOU) {
-        return dynamicDarkColorScheme(context)
+        val dyn = dynamicDarkColorScheme(context)
+        return dyn.copy(
+            background = dyn.surfaceContainerLowest,
+            surface = dyn.surfaceContainer,
+            surfaceVariant = dyn.surfaceContainerHigh,
+            secondaryContainer = dyn.primaryContainer,
+            onSecondaryContainer = dyn.onPrimaryContainer
+        )
     }
     val tokens = DesignSystem.forTheme(theme, context)
     return darkColorScheme(
@@ -317,21 +331,27 @@ private fun SennHyperAppRoot(
     val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
     val useFloatingBottomBar = oneUi || hyperOs4Floating || expressiveFloating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
+    val pagerScope = rememberCoroutineScope()
     val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
         .coerceIn(0f, (AppTab.entries.size - 1).toFloat())
     val activeTab = AppTab.entries[pagerState.targetPage.coerceIn(0, AppTab.entries.lastIndex)]
 
-    LaunchedEffect(pagerState.targetPage) {
-        val target = AppTab.entries[pagerState.targetPage.coerceIn(0, AppTab.entries.lastIndex)]
-        if (target != selectedTab) {
-            onSelectTab(target)
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = AppTab.entries[pagerState.settledPage.coerceIn(0, AppTab.entries.lastIndex)]
+        if (settled != selectedTab) {
+            onSelectTab(settled)
         }
     }
-    LaunchedEffect(selectedTab) {
-        if (pagerState.currentPage != selectedTab.ordinal) {
+
+    val navigateToTab: (AppTab) -> Unit = { target ->
+        onSelectTab(target)
+        pagerScope.launch {
             pagerState.animateScrollToPage(
-                selectedTab.ordinal,
-                animationSpec = tween(durationMillis = 240)
+                page = target.ordinal,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             )
         }
     }
@@ -342,7 +362,7 @@ private fun SennHyperAppRoot(
             if (!useFloatingBottomBar) {
                 ThemedBottomNavBar(
                     selectedTab = activeTab,
-                    onSelectTab = onSelectTab,
+                    onSelectTab = navigateToTab,
                     cardColor = cardColor,
                     isHyperOs4 = false,
                     isExpressiveFloating = false,
@@ -381,7 +401,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.0") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -535,7 +555,7 @@ private fun SennHyperAppRoot(
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ThemedBottomNavBar(
                     selectedTab = activeTab,
-                    onSelectTab = onSelectTab,
+                    onSelectTab = navigateToTab,
                     cardColor = cardColor,
                     isHyperOs4 = hyperOs4Floating,
                     isExpressiveFloating = expressiveFloating,
@@ -922,7 +942,8 @@ private fun SettingsTabContent(
                 val swatchColor = when (theme) {
                     AppUiTheme.AUTO -> when (systemInfo.vendor) {
                         SystemVendor.ONE_UI -> Color(0xFF3E91FF)
-                        else -> Color(0xFF007BE5)
+                        SystemVendor.AOSP_EXPRESSIVE, SystemVendor.STOCK_ANDROID -> materialYouDot
+                        SystemVendor.HYPER_OS -> Color(0xFF007BE5)
                     }
                     AppUiTheme.HYPER_OS -> Color(0xFF007BE5)
                     AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
@@ -1636,10 +1657,22 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
         }
         return
     }
-    val cardContext = LocalContext.current
-    val shape = RoundedCornerShape(20.dp)
+    val isExpressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+    val shape = RoundedCornerShape(if (isExpressive) 24.dp else 20.dp)
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isExpressive) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                        shape = shape
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -1776,12 +1809,12 @@ private fun ThemedBottomNavBar(
 
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
         if (isExpressiveFloating) {
-            // Material 3 Expressive floating bar: icon-only inactive tabs, spring-expanded icon+label active pill
+            // Material 3 Expressive floating bar: high-contrast tonal pill + bouncy press-scale + smooth spring expansion
             val activePillBg = MaterialTheme.colorScheme.secondaryContainer
             val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
             val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
-            val barSurface = MaterialTheme.colorScheme.surfaceVariant
-            val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+            val barSurface = MaterialTheme.colorScheme.surface
+            val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
 
             Box(
                 modifier = Modifier
@@ -1793,12 +1826,12 @@ private fun ThemedBottomNavBar(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(barSurface.copy(alpha = 0.96f))
+                        .background(barSurface.copy(alpha = 0.98f))
                         .border(1.dp, barOutline, CircleShape)
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                         .animateContentSize(
                             animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                dampingRatio = 0.78f,
                                 stiffness = Spring.StiffnessMediumLow
                             )
                         ),
@@ -1807,23 +1840,59 @@ private fun ThemedBottomNavBar(
                 ) {
                     navItemsTriple.forEach { (tab, icon, label) ->
                         val selected = selectedTab == tab
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.92f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "exprBarScale"
+                        )
+                        val itemBg by animateColorAsState(
+                            targetValue = if (selected) activePillBg else Color.Transparent,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "exprBarBg"
+                        )
+                        val itemTint by animateColorAsState(
+                            targetValue = if (selected) activeContent else inactiveContent,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "exprBarTint"
+                        )
+                        val horizPad by animateDpAsState(
+                            targetValue = if (selected) 18.dp else 14.dp,
+                            animationSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "exprBarPad"
+                        )
+
                         Row(
                             modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
                                 .height(48.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) activePillBg else Color.Transparent)
-                                .clickable {
+                                .background(itemBg)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) {
                                     performSystemHaptic(navContext, navView, stronger = false)
                                     onSelectTab(tab)
                                 }
-                                .padding(horizontal = if (selected) 18.dp else 14.dp),
+                                .padding(horizontal = horizPad),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = label,
-                                tint = if (selected) activeContent else inactiveContent,
+                                tint = itemTint,
                                 modifier = Modifier.size(22.dp)
                             )
                             AnimatedVisibility(
@@ -1831,18 +1900,18 @@ private fun ThemedBottomNavBar(
                                 enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
                                     expandHorizontally(
                                         animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            dampingRatio = 0.78f,
                                             stiffness = Spring.StiffnessMediumLow
                                         )
                                     ),
-                                exit = fadeOut(tween(120)) +
-                                    shrinkHorizontally(animationSpec = tween(160))
+                                exit = fadeOut(tween(100)) +
+                                    shrinkHorizontally(animationSpec = tween(150))
                             ) {
                                 Row {
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = label,
-                                        color = activeContent,
+                                        color = itemTint,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1929,12 +1998,12 @@ private fun ThemedBottomNavBar(
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .widthIn(min = 264.dp, max = 312.dp)
-                    .height(58.dp)
+                    .fillMaxWidth(0.74f)
+                    .widthIn(min = 248.dp, max = 280.dp)
+                    .height(64.dp)
                     .clip(CircleShape)
                     .background(Color(0xEB141518))
-                    .border(1.dp, Color(0x2EFFFFFF), CircleShape)
+                    .border(1.dp, Color(0x30FFFFFF), CircleShape)
                     .padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
                 val slotW = maxWidth / count
@@ -1944,8 +2013,8 @@ private fun ThemedBottomNavBar(
                         .width(slotW)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(Color(0xFF35373D))
-                        .border(0.6.dp, Color(0x26FFFFFF), CircleShape)
+                        .background(Color(0xFF383A40))
+                        .border(0.8.dp, Color(0x2EFFFFFF), CircleShape)
                 )
                 Row(
                     modifier = Modifier.fillMaxSize(),

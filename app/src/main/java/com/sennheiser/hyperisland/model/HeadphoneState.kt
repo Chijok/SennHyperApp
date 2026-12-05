@@ -22,7 +22,7 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
 
 /** Theme of the SennHyperApp interface itself. */
 enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
-    AUTO("auto", "Авто", "Визначати систему: HyperOS або One UI 8.5/9"),
+    AUTO("auto", "Авто", "HyperOS, One UI або Material Expressive"),
     HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi"),
     ONE_UI("one_ui", "One UI 8.5/9", "Samsung Glass UI · Плаваючі панелі"),
     SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser"),
