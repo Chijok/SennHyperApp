@@ -83,9 +83,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -350,7 +353,18 @@ private fun SennHyperAppRoot(
         }
     }
 
+    var scrubJob by remember { mutableStateOf<Job?>(null) }
+    val scrubToPosition: (Float) -> Unit = { pos ->
+        val clamped = pos.coerceIn(0f, AppTab.entries.lastIndex.toFloat())
+        val nearestPage = clamped.roundToInt().coerceIn(0, AppTab.entries.lastIndex)
+        val fraction = (clamped - nearestPage).coerceIn(-0.5f, 0.5f)
+        scrubJob?.cancel()
+        scrubJob = pagerScope.launch {
+            pagerState.scrollToPage(nearestPage, fraction)
+        }
+    }
     val navigateToTab: (AppTab) -> Unit = { target ->
+        scrubJob?.cancel()
         onSelectTab(target)
         pagerScope.launch {
             pagerState.animateScrollToPage(
@@ -408,7 +422,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.10.4") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.11.0") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -567,7 +581,8 @@ private fun SennHyperAppRoot(
                     cardColor = cardColor,
                     isHyperOs4 = hyperOs4Floating,
                     isExpressiveFloating = expressiveFloating,
-                    pagePosition = pagePosition
+                    pagePosition = pagePosition,
+                    onScrubPosition = scrubToPosition
                 )
             }
         }
@@ -2030,7 +2045,8 @@ private fun ThemedBottomNavBar(
     cardColor: Color,
     isHyperOs4: Boolean = false,
     isExpressiveFloating: Boolean = false,
-    pagePosition: Float = selectedTab.ordinal.toFloat()
+    pagePosition: Float = selectedTab.ordinal.toFloat(),
+    onScrubPosition: ((Float) -> Unit)? = null
 ) {
     val navContext = LocalContext.current
     val navView = LocalView.current
@@ -2050,6 +2066,15 @@ private fun ThemedBottomNavBar(
             val barSurface = MaterialTheme.colorScheme.surface
             val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
 
+            val exprCount = navItemsTriple.size.coerceAtLeast(1)
+            val latestExprPos by rememberUpdatedState(pagePosition.coerceIn(0f, (exprCount - 1).toFloat()))
+            val latestExprTab by rememberUpdatedState(selectedTab)
+            val latestExprSelect by rememberUpdatedState(onSelectTab)
+            val latestExprScrub by rememberUpdatedState(onScrubPosition)
+            var exprDragging by remember { mutableStateOf(false) }
+            var exprDragPos by remember { mutableStateOf<Float?>(null) }
+            var exprLastSlot by remember { mutableIntStateOf(selectedTab.ordinal) }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2062,6 +2087,58 @@ private fun ThemedBottomNavBar(
                         .clip(CircleShape)
                         .background(barSurface.copy(alpha = 0.98f))
                         .border(1.dp, barOutline, CircleShape)
+                        .pointerInput(exprCount) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val fracX = (startOffset.x / w).coerceIn(0f, 1f)
+                                    val activeIdx = latestExprTab.ordinal
+                                    val inActive = when (activeIdx) {
+                                        0 -> fracX <= 0.56f
+                                        exprCount - 1 -> fracX >= 0.44f
+                                        else -> fracX in 0.22f..0.78f
+                                    }
+                                    if (inActive) {
+                                        exprDragging = true
+                                        exprDragPos = latestExprPos
+                                        exprLastSlot = activeIdx
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    } else {
+                                        exprDragging = false
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (exprDragging) {
+                                        val finalSlot = (exprDragPos ?: latestExprPos).roundToInt().coerceIn(0, exprCount - 1)
+                                        exprDragging = false
+                                        exprDragPos = null
+                                        latestExprSelect(navItemsTriple[finalSlot].first)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (exprDragging) {
+                                        val finalSlot = (exprDragPos ?: latestExprPos).roundToInt().coerceIn(0, exprCount - 1)
+                                        exprDragging = false
+                                        exprDragPos = null
+                                        latestExprSelect(navItemsTriple[finalSlot].first)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (!exprDragging) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val stepPx = (size.width.toFloat() / exprCount).coerceAtLeast(1f)
+                                    val nextPos = ((exprDragPos ?: latestExprPos) + dragAmount / stepPx)
+                                        .coerceIn(0f, (exprCount - 1).toFloat())
+                                    exprDragPos = nextPos
+                                    latestExprScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, exprCount - 1)
+                                    if (hoveredSlot != exprLastSlot) {
+                                        exprLastSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                         .animateContentSize(
                             animationSpec = spring(
@@ -2210,6 +2287,8 @@ private fun ThemedBottomNavBar(
                 items = navItems,
                 selectedIndex = selectedIndex,
                 pagePosition = pagePosition,
+                onScrubPosition = onScrubPosition,
+                onTabCrossHaptic = { performSystemHaptic(navContext, navView, stronger = false) },
                 onSelect = { index ->
                     performSystemHaptic(navContext, navView, stronger = false)
                     items.getOrNull(index)?.let { onSelectTab(it.first) }
@@ -2219,10 +2298,25 @@ private fun ThemedBottomNavBar(
         return
     }
 
-    // HyperOS 4 floating capsule navigation bar with smooth 1:1 sliding active pill synced to swipe
+    // HyperOS 4 floating capsule navigation bar with smooth 1:1 sliding active pill synced to swipe + active-pill drag
     if (uiTheme == AppUiTheme.HYPER_OS && isHyperOs4) {
         val count = items.size.coerceAtLeast(1)
         val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
+        var dragPos by remember { mutableStateOf<Float?>(null) }
+        var isDraggingActive by remember { mutableStateOf(false) }
+        var lastHapticSlot by remember { mutableIntStateOf(selectedTab.ordinal.coerceIn(0, count - 1)) }
+
+        val latestPos by rememberUpdatedState(clampedPos)
+        val latestOnSelect by rememberUpdatedState(onSelectTab)
+        val latestOnScrub by rememberUpdatedState(onScrubPosition)
+
+        val effectivePos = (dragPos ?: clampedPos).coerceIn(0f, (count - 1).toFloat())
+        val pillScale by animateFloatAsState(
+            targetValue = if (isDraggingActive) 1.04f else 1f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            label = "hyperOsPillDragScale"
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2243,9 +2337,63 @@ private fun ThemedBottomNavBar(
                 val slotW = maxWidth / count
                 Box(
                     modifier = Modifier
-                        .offset(x = slotW * clampedPos)
+                        .fillMaxSize()
+                        .pointerInput(count) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                    val activeCenterPx = (latestPos + 0.5f) * slotPx
+                                    if (kotlin.math.abs(startOffset.x - activeCenterPx) <= slotPx * 0.65f) {
+                                        isDraggingActive = true
+                                        dragPos = latestPos
+                                        lastHapticSlot = latestPos.roundToInt().coerceIn(0, count - 1)
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    } else {
+                                        isDraggingActive = false
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (isDraggingActive) {
+                                        val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                        isDraggingActive = false
+                                        dragPos = null
+                                        latestOnSelect(items[finalSlot].first)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (isDraggingActive) {
+                                        val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                        isDraggingActive = false
+                                        dragPos = null
+                                        latestOnSelect(items[finalSlot].first)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (!isDraggingActive) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                    val nextPos = ((dragPos ?: latestPos) + dragAmount / slotPx)
+                                        .coerceIn(0f, (count - 1).toFloat())
+                                    dragPos = nextPos
+                                    latestOnScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, count - 1)
+                                    if (hoveredSlot != lastHapticSlot) {
+                                        lastHapticSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = slotW * effectivePos)
                         .width(slotW)
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
                         .clip(CircleShape)
                         .background(Color(0xFF383A40))
                         .border(0.8.dp, Color(0x2EFFFFFF), CircleShape)
@@ -2255,7 +2403,7 @@ private fun ThemedBottomNavBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items.forEachIndexed { idx, (tab, icon, label) ->
-                        val activeWeight = (1f - kotlin.math.abs(clampedPos - idx)).coerceIn(0f, 1f)
+                        val activeWeight = (1f - kotlin.math.abs(effectivePos - idx)).coerceIn(0f, 1f)
                         val selected = activeWeight > 0.5f
                         val tint = Color.White.copy(alpha = 0.60f + 0.40f * activeWeight)
                         Column(
@@ -2289,6 +2437,7 @@ private fun ThemedBottomNavBar(
                             )
                         }
                     }
+                }
                 }
             }
         }

@@ -3,7 +3,11 @@ package com.sennheiser.hyperisland.oneui9
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -29,10 +33,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +68,8 @@ fun OneUiFloatingBottomBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     pagePosition: Float = selectedIndex.toFloat(),
+    onScrubPosition: ((Float) -> Unit)? = null,
+    onTabCrossHaptic: (() -> Unit)? = null,
     iconOnly: Boolean = false,
     itemWidth: Dp = if (iconOnly) OneUiDimens.BottomNavItemIconOnly else OneUiDimens.BottomNavItemTypical,
 ) {
@@ -63,6 +77,22 @@ fun OneUiFloatingBottomBar(
     val pad = if (items.size >= 5) 2.dp else OneUiDimens.BottomNavPadding
     val count = items.size.coerceAtLeast(1)
     val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
+
+    var dragPos by remember { mutableStateOf<Float?>(null) }
+    var isDraggingActive by remember { mutableStateOf(false) }
+    var lastHapticSlot by remember { mutableIntStateOf(selectedIndex.coerceIn(0, count - 1)) }
+
+    val latestPos by rememberUpdatedState(clampedPos)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnScrub by rememberUpdatedState(onScrubPosition)
+    val latestOnHaptic by rememberUpdatedState(onTabCrossHaptic)
+
+    val effectivePos = (dragPos ?: clampedPos).coerceIn(0f, (count - 1).toFloat())
+    val pillScale by animateFloatAsState(
+        targetValue = if (isDraggingActive) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "oneUiPillDragScale"
+    )
 
     BoxWithConstraints(
         modifier
@@ -73,22 +103,76 @@ fun OneUiFloatingBottomBar(
             .padding(horizontal = pad, vertical = OneUiDimens.SelectedInset),
     ) {
         val slotW = maxWidth / count
-        // Smooth 1:1 sliding active capsule synced directly to pager swipe offset
         Box(
             Modifier
-                .offset(x = slotW * clampedPos)
-                .width(slotW)
-                .fillMaxHeight()
-                .padding(horizontal = 2.dp)
-                .background(c.selectedCapsule, CircleShape)
-        )
-
-        Row(
-            Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .pointerInput(count) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { startOffset ->
+                            val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                            val activeCenterPx = (latestPos + 0.5f) * slotPx
+                            if (abs(startOffset.x - activeCenterPx) <= slotPx * 0.65f) {
+                                isDraggingActive = true
+                                dragPos = latestPos
+                                lastHapticSlot = latestPos.roundToInt().coerceIn(0, count - 1)
+                                latestOnHaptic?.invoke()
+                            } else {
+                                isDraggingActive = false
+                            }
+                        },
+                        onDragEnd = {
+                            if (isDraggingActive) {
+                                val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                isDraggingActive = false
+                                dragPos = null
+                                latestOnSelect(finalSlot)
+                            }
+                        },
+                        onDragCancel = {
+                            if (isDraggingActive) {
+                                val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                isDraggingActive = false
+                                dragPos = null
+                                latestOnSelect(finalSlot)
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            if (!isDraggingActive) return@detectHorizontalDragGestures
+                            change.consume()
+                            val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                            val nextPos = ((dragPos ?: latestPos) + dragAmount / slotPx)
+                                .coerceIn(0f, (count - 1).toFloat())
+                            dragPos = nextPos
+                            latestOnScrub?.invoke(nextPos)
+                            val hoveredSlot = nextPos.roundToInt().coerceIn(0, count - 1)
+                            if (hoveredSlot != lastHapticSlot) {
+                                lastHapticSlot = hoveredSlot
+                                latestOnHaptic?.invoke()
+                            }
+                        }
+                    )
+                }
         ) {
-            items.forEachIndexed { i, item ->
-                val activeWeight = (1f - kotlin.math.abs(clampedPos - i)).coerceIn(0f, 1f)
+            // Smooth 1:1 sliding active capsule synced to pager swipe or active-pill drag
+            Box(
+                Modifier
+                    .offset(x = slotW * effectivePos)
+                    .width(slotW)
+                    .fillMaxHeight()
+                    .padding(horizontal = 2.dp)
+                    .graphicsLayer {
+                        scaleX = pillScale
+                        scaleY = pillScale
+                    }
+                    .background(c.selectedCapsule, CircleShape)
+            )
+
+            Row(
+                Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEachIndexed { i, item ->
+                    val activeWeight = (1f - kotlin.math.abs(effectivePos - i)).coerceIn(0f, 1f)
                 val selected = activeWeight > 0.5f
                 Box(
                     Modifier
@@ -126,6 +210,7 @@ fun OneUiFloatingBottomBar(
                     }
                 }
             }
+        }
         }
     }
 }
