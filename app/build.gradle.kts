@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.sennheiser.hyperisland"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
-        targetSdk = 35
-        versionCode = 28
-        versionName = "1.8.8"
+        targetSdk = 36
+        versionCode = 48
+        versionName = "1.12.2"
         manifestPlaceholders["appName"] = "SennHyperApp"
     }
 
@@ -46,6 +46,7 @@ android {
 
         create("canary") {
             initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
             applicationIdSuffix = ".canary"
             versionNameSuffix = "-canary"
             manifestPlaceholders["appName"] = "SennHyperApp Canary"

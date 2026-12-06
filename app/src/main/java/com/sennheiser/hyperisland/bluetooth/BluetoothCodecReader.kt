@@ -94,25 +94,33 @@ object BluetoothCodecReader {
     fun mapCodecName(config: BluetoothCodecConfig?): String {
         if (config == null) return ""
 
-        // 1. Android 15+ getExtendedCodecType().getCodecName()
+        @Suppress("DEPRECATION")
+        val legacyType = config.codecType
+
+        // 1. Android 15+ getExtendedCodecType().getCodecName() / getCodecId()
         try {
             val getType = config.javaClass.getMethod("getExtendedCodecType")
             val codecTypeObj = getType.invoke(config)
             if (codecTypeObj != null) {
                 val rawName = codecTypeObj.javaClass.getMethod("getCodecName").invoke(codecTypeObj) as? String
                 val normalized = normalizeCodecString(rawName)
+                if (normalized == "aptX" && legacyType == BluetoothCodecConfig.SOURCE_CODEC_TYPE_APTX_HD) {
+                    return "aptX HD"
+                }
                 if (normalized.isNotBlank()) return normalized
             }
         } catch (_: Throwable) {
         }
 
-        // 2. Inspect config.toString() (Qualcomm / Xiaomi vendor stacks often expose APTX_LOSSLESS, APTX_ADAPTIVE, LDAC, LHDC)
+        // 2. Inspect config.toString() (Qualcomm / Xiaomi vendor stacks expose APTX_LOSSLESS, APTX_ADAPTIVE, APTX-HD, LDAC, LHDC)
         val fromToString = normalizeCodecString(config.toString())
+        if (fromToString == "aptX" && legacyType == BluetoothCodecConfig.SOURCE_CODEC_TYPE_APTX_HD) {
+            return "aptX HD"
+        }
         if (fromToString.isNotBlank()) return fromToString
 
         // 3. Fallback to standard AOSP integer codecType constants
-        @Suppress("DEPRECATION")
-        return when (config.codecType) {
+        return when (legacyType) {
             BluetoothCodecConfig.SOURCE_CODEC_TYPE_SBC -> "SBC"
             BluetoothCodecConfig.SOURCE_CODEC_TYPE_AAC -> "AAC"
             BluetoothCodecConfig.SOURCE_CODEC_TYPE_APTX -> "aptX"
@@ -126,20 +134,21 @@ object BluetoothCodecReader {
 
     private fun normalizeCodecString(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        val upper = raw.uppercase()
+        val compact = raw.uppercase().replace(Regex("[\\s_-]+"), "")
         return when {
-            upper.contains("LOSSLESS") -> "aptX Lossless"
-            upper.contains("APTX_ADAPTIVE") || upper.contains("APTX ADAPTIVE") -> "aptX Adaptive"
-            upper.contains("APTX_HD") || upper.contains("APTX HD") -> "aptX HD"
-            upper.contains("APTX_TWSP") -> "aptX TWS+"
-            upper.contains("APTX") -> "aptX"
-            upper.contains("LDAC") -> "LDAC"
-            upper.contains("LHDCV5") || upper.contains("LHDC_V5") || upper.contains("LHDC V5") -> "LHDC V5"
-            upper.contains("LHDC") -> "LHDC"
-            upper.contains("LC3") -> "LC3"
-            upper.contains("OPUS") -> "Opus"
-            upper.contains("AAC") -> "AAC"
-            upper.contains("SBC") -> "SBC"
+            compact.contains("LOSSLESS") -> "aptX Lossless"
+            compact.contains("APTXADAPTIVE") -> "aptX Adaptive"
+            compact.contains("APTXHD") -> "aptX HD"
+            compact.contains("APTXLL") || compact.contains("APTXLOWLATENCY") -> "aptX LL"
+            compact.contains("APTXTWSP") || compact.contains("APTXTWS") -> "aptX TWS+"
+            compact.contains("APTX") -> "aptX"
+            compact.contains("LDAC") -> "LDAC"
+            compact.contains("LHDCV5") -> "LHDC V5"
+            compact.contains("LHDC") -> "LHDC"
+            compact.contains("LC3") -> "LC3"
+            compact.contains("OPUS") -> "Opus"
+            compact.contains("AAC") -> "AAC"
+            compact.contains("SBC") -> "SBC"
             else -> ""
         }
     }

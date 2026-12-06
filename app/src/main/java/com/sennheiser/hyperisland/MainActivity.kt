@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -23,11 +26,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +45,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +74,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -73,13 +83,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -89,8 +103,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
+import com.sennheiser.hyperisland.design.DesignAssets
+import com.sennheiser.hyperisland.design.DesignSystem
+import com.sennheiser.hyperisland.design.OneUiKit
+import com.sennheiser.hyperisland.oneui9.OneUi
+import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
+import com.sennheiser.hyperisland.oneui9.OneUiChip
+import com.sennheiser.hyperisland.oneui9.OneUiDimens
+import com.sennheiser.hyperisland.oneui9.OneUiFloatingBottomBar
+import com.sennheiser.hyperisland.oneui9.OneUiNavItem
+import com.sennheiser.hyperisland.oneui9.OneUiSectionLabel
+import com.sennheiser.hyperisland.oneui9.OneUiTheme
+import com.sennheiser.hyperisland.design.SystemUiDetector
+import com.sennheiser.hyperisland.design.SystemUiInfo
+import com.sennheiser.hyperisland.design.SystemVendor
 import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
 import com.sennheiser.hyperisland.island.HyperIslandNotifier
+import com.sennheiser.hyperisland.island.LiveUpdatesCompat
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
@@ -100,6 +129,22 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -131,7 +176,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
 import com.sennheiser.hyperisland.media.MediaPlaybackController
 import com.sennheiser.hyperisland.media.MediaPlaybackState
@@ -164,14 +211,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val prefs = remember { AppPreferences(context) }
+            val systemInfo = remember { SystemUiDetector.detect() }
             var appUiTheme by remember { mutableStateOf(prefs.appUiTheme) }
+            var selectedTab by remember { mutableStateOf(AppTab.STATS) }
+            val effectiveTheme = remember(appUiTheme, systemInfo) {
+                DesignSystem.resolveTheme(appUiTheme, systemInfo)
+            }
 
-            val scheme = remember(appUiTheme) { buildAppColorScheme(context, appUiTheme) }
+            val scheme = remember(effectiveTheme) {
+                buildAppColorScheme(context, effectiveTheme)
+            }
 
-            MaterialTheme(colorScheme = scheme) {
-                CompositionLocalProvider(LocalAppUiTheme provides appUiTheme) {
+            val rootContent: @Composable () -> Unit = {
+                CompositionLocalProvider(LocalAppUiTheme provides effectiveTheme) {
                     SennHyperAppRoot(
                     appUiTheme = appUiTheme,
+                    effectiveTheme = effectiveTheme,
+                    systemInfo = systemInfo,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
                     onAppUiThemeChange = {
                         appUiTheme = it
                         prefs.appUiTheme = it
@@ -180,6 +238,11 @@ class MainActivity : ComponentActivity() {
                     onRequestPermissions = { requestRuntimePermissions() }
                     )
                 }
+            }
+            if (effectiveTheme == AppUiTheme.ONE_UI) {
+                OneUiTheme(darkTheme = true) { rootContent() }
+            } else {
+                MaterialTheme(colorScheme = scheme) { rootContent() }
             }
         }
     }
@@ -214,45 +277,52 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
-    return when (theme) {
-        AppUiTheme.HYPER_OS -> darkColorScheme(
-            primary = Color(0xFF267AF7),
-            onPrimary = Color.White,
-            background = Color(0xFF000000),
-            surface = Color(0xFF202022),
-            surfaceVariant = Color(0xFF2A2A2D),
-            onBackground = Color.White,
-            onSurface = Color.White,
-            onSurfaceVariant = Color(0xFF9E9EA4)
+    if (theme == AppUiTheme.MATERIAL_YOU) {
+        val dyn = dynamicDarkColorScheme(context)
+        val tintedBg = lerp(Color(0xFF06090B), dyn.primaryContainer, 0.30f)
+        val tintedTile = lerp(Color(0xFF0E1316), dyn.primaryContainer, 0.46f)
+        val tintedHigh = lerp(Color(0xFF151C20), dyn.primaryContainer, 0.60f)
+        return dyn.copy(
+            background = tintedBg,
+            surface = tintedTile,
+            surfaceVariant = tintedHigh,
+            secondaryContainer = dyn.primaryContainer,
+            onSecondaryContainer = dyn.onPrimaryContainer
         )
-        AppUiTheme.SMART_CONTROL -> darkColorScheme(
-            primary = Color(0xFF009CDE),
-            onPrimary = Color.White,
-            background = Color(0xFF000000),
-            surface = Color(0xFF141416),
-            surfaceVariant = Color(0xFF1E1F23),
-            onBackground = Color.White,
-            onSurface = Color.White,
-            onSurfaceVariant = Color(0xFF9A9CA3)
-        )
-        AppUiTheme.MATERIAL_YOU -> dynamicDarkColorScheme(context)
     }
+    val tokens = DesignSystem.forTheme(theme, context)
+    return darkColorScheme(
+        primary = Color(tokens.accent),
+        onPrimary = Color(tokens.onAccent),
+        background = Color(tokens.background),
+        surface = Color(tokens.surface),
+        surfaceVariant = Color(tokens.surfaceVariant),
+        onBackground = Color(tokens.onBackground),
+        onSurface = Color(tokens.onSurface),
+        onSurfaceVariant = Color(tokens.onSurfaceVariant)
+    )
 }
 
 @Composable
 private fun SennHyperAppRoot(
     appUiTheme: AppUiTheme,
+    effectiveTheme: AppUiTheme,
+    systemInfo: SystemUiInfo,
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { AppPreferences(context) }
     val state by HeadphoneStateStore.state.collectAsState()
-
-    var selectedTab by remember { mutableStateOf(AppTab.STATS) }
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
+    var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
+    var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
+    var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
+    var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
@@ -269,51 +339,149 @@ private fun SennHyperAppRoot(
     val bgColor = MaterialTheme.colorScheme.background
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
+    val oneUi = effectiveTheme == AppUiTheme.ONE_UI
+    val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
+    val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
+    val useFloatingBottomBar = oneUi || hyperOs4Floating || expressiveFloating
+    val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
+    val pagerScope = rememberCoroutineScope()
+    val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+        .coerceIn(0f, (AppTab.entries.size - 1).toFloat())
+    val activeTab = AppTab.entries[pagerState.targetPage.coerceIn(0, AppTab.entries.lastIndex)]
+
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = AppTab.entries[pagerState.settledPage.coerceIn(0, AppTab.entries.lastIndex)]
+        if (settled != selectedTab) {
+            onSelectTab(settled)
+        }
+    }
+
+    var scrubJob by remember { mutableStateOf<Job?>(null) }
+    val scrubToPosition: (Float) -> Unit = { pos ->
+        val clamped = pos.coerceIn(0f, AppTab.entries.lastIndex.toFloat())
+        val nearestPage = clamped.roundToInt().coerceIn(0, AppTab.entries.lastIndex)
+        val fraction = (clamped - nearestPage).coerceIn(-0.5f, 0.5f)
+        scrubJob?.cancel()
+        scrubJob = pagerScope.launch {
+            pagerState.scrollToPage(nearestPage, fraction)
+        }
+    }
+    val navigateToTab: (AppTab) -> Unit = { target ->
+        scrubJob?.cancel()
+        onSelectTab(target)
+        pagerScope.launch {
+            pagerState.animateScrollToPage(
+                page = target.ordinal,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    val statsScrollState = rememberScrollState()
+    val appearanceScrollState = rememberScrollState()
+    val settingsScrollState = rememberScrollState()
+    var diagnosticsScrollY by remember { mutableIntStateOf(0) }
+    var highlightNotifPermsToken by remember { mutableIntStateOf(0) }
+    var highlightNotifPerms by remember { mutableStateOf(false) }
+
+    LaunchedEffect(highlightNotifPermsToken) {
+        if (highlightNotifPermsToken > 0) {
+            highlightNotifPerms = true
+            delay(260)
+            val targetY = (diagnosticsScrollY - 40).coerceAtLeast(0)
+            settingsScrollState.animateScrollTo(targetY)
+            delay(3600)
+            highlightNotifPerms = false
+        }
+    }
+
+    val openNotifPermissionGuide: () -> Unit = {
+        navigateToTab(AppTab.SETTINGS)
+        highlightNotifPermsToken += 1
+    }
 
     Scaffold(
         containerColor = bgColor,
         bottomBar = {
-            ThemedBottomNavBar(
-                selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it },
-                cardColor = cardColor
-            )
+            if (!useFloatingBottomBar) {
+                ThemedBottomNavBar(
+                    selectedTab = activeTab,
+                    onSelectTab = navigateToTab,
+                    cardColor = cardColor,
+                    isHyperOs4 = false,
+                    isExpressiveFloating = false,
+                    pagePosition = pagePosition
+                )
+            }
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        Column(Modifier.fillMaxSize()) {
+            // Shared pinned top header (stays stationary while pages swipe smoothly underneath)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bgColor)
+                    .padding(
+                        start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                        end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                        top = 14.dp,
+                        bottom = 10.dp
+                    ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
                     Text(
                         text = "SennHyperApp",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
+                        else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = selectedTab.label,
-                        fontSize = 12.sp,
+                        text = activeTab.label,
+                        style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
                         color = accentColor
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.8.8") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.12.2") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
             }
 
-            when (selectedTab) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            beyondViewportPageCount = AppTab.entries.size,
+            key = { AppTab.entries[it].name }
+        ) { page ->
+        val tab = AppTab.entries[page]
+        val tabScrollState = when (tab) {
+            AppTab.STATS -> statsScrollState
+            AppTab.APPEARANCE -> appearanceScrollState
+            AppTab.SETTINGS -> settingsScrollState
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(tabScrollState)
+                .padding(
+                    start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    top = 6.dp,
+                    bottom = if (useFloatingBottomBar) 96.dp else 16.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+
+            when (tab) {
                 AppTab.STATS -> StatsTabContent(
                     context = context,
                     state = state.copy(model = previewModel),
@@ -333,12 +501,14 @@ private fun SennHyperAppRoot(
                             statsBlockOrder = updated
                             prefs.statsBlockOrder = updated
                         }
-                    }
+                    },
+                    onOpenNotifPermissionGuide = openNotifPermissionGuide
                 )
 
                 AppTab.APPEARANCE -> AppearanceTabContent(
                     context = context,
                     previewModel = previewModel,
+                    isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled),
                     previewLevel = previewLevel,
                     ancMode = state.ancMode,
                     codecName = state.codecName.ifBlank { previewModel.defaultPreviewCodec },
@@ -365,7 +535,19 @@ private fun SennHyperAppRoot(
                 AppTab.SETTINGS -> SettingsTabContent(
                     context = context,
                     appUiTheme = appUiTheme,
+                    effectiveTheme = effectiveTheme,
+                    systemInfo = systemInfo,
                     onAppUiThemeChange = onAppUiThemeChange,
+                    hyperOsFloatingBarEnabled = hyperOsFloatingBarEnabled,
+                    onHyperOsFloatingBarChange = {
+                        hyperOsFloatingBarEnabled = it
+                        prefs.enableHyperOsFloatingBar = it
+                    },
+                    expressiveFloatingBarEnabled = expressiveFloatingBarEnabled,
+                    onExpressiveFloatingBarChange = {
+                        expressiveFloatingBarEnabled = it
+                        prefs.enableExpressiveFloatingBar = it
+                    },
                     selectedModelPref = selectedModelPref,
                     onModelPrefChange = {
                         selectedModelPref = it
@@ -373,14 +555,39 @@ private fun SennHyperAppRoot(
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     nativeIslandEnabled = nativeIslandEnabled,
-                    onNativeIslandChange = {
-                        nativeIslandEnabled = it
-                        prefs.enableNativeHyperIsland = it
+                    onNativeIslandChange = { enabled ->
+                        nativeIslandEnabled = enabled
+                        if (enabled) {
+                            liveUpdatesEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableNativeHyperIsland = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
                     },
                     overlayEnabled = overlayEnabled,
                     onOverlayChange = {
                         overlayEnabled = it
                         prefs.enableOverlayFallback = it
+                    },
+                    liveUpdatesEnabled = liveUpdatesEnabled,
+                    onLiveUpdatesChange = { enabled ->
+                        liveUpdatesEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableLiveUpdates = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    nowBarEnabled = nowBarEnabled,
+                    onNowBarChange = { enabled ->
+                        nowBarEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            liveUpdatesEnabled = false
+                        }
+                        prefs.enableNowBar = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
                     },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
@@ -392,9 +599,27 @@ private fun SennHyperAppRoot(
                         pinnedMac = it
                         prefs.targetDeviceMac = it
                     },
-                    onRequestPermissions = onRequestPermissions
+                    onRequestPermissions = onRequestPermissions,
+                    highlightNotifPerms = highlightNotifPerms,
+                    onDiagnosticsPositioned = { diagnosticsScrollY = it }
                 )
             }
+        }
+        }
+        }
+        if (useFloatingBottomBar) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                ThemedBottomNavBar(
+                    selectedTab = activeTab,
+                    onSelectTab = navigateToTab,
+                    cardColor = cardColor,
+                    isHyperOs4 = hyperOs4Floating,
+                    isExpressiveFloating = expressiveFloating,
+                    pagePosition = pagePosition,
+                    onScrubPosition = scrubToPosition
+                )
+            }
+        }
         }
     }
 }
@@ -409,7 +634,8 @@ private fun StatsTabContent(
     blockOrder: List<String>,
     isEditingOrder: Boolean,
     onToggleEditOrder: () -> Unit,
-    onMoveBlock: (index: Int, delta: Int) -> Unit
+    onMoveBlock: (index: Int, delta: Int) -> Unit,
+    onOpenNotifPermissionGuide: () -> Unit = {}
 ) {
     val view = LocalView.current
 
@@ -520,12 +746,28 @@ private fun StatsTabContent(
 
             when (blockId) {
                 "STATUS" -> {
-                    SectionCard(title = "Стан підключення") {
-                        StatRow("Статус", if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено")
-                        StatRow("Модель", state.model.displayName)
-                        StatRow("Заряд", if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—")
-                        StatRow("Кодек", state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } })
-                        StatRow("Джерело заряду", state.source.label)
+                    val statusVal = if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено"
+                    val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
+                    val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
+                        ExpressiveSegmentedGroup(
+                            title = "Стан підключення",
+                            items = listOf(
+                                { StatRow("Статус", statusVal) },
+                                { StatRow("Модель", state.model.displayName) },
+                                { StatRow("Заряд", battVal) },
+                                { StatRow("Кодек", codecVal) },
+                                { StatRow("Джерело заряду", state.source.label) }
+                            )
+                        )
+                    } else {
+                        SectionCard(title = "Стан підключення") {
+                            StatRow("Статус", statusVal)
+                            StatRow("Модель", state.model.displayName)
+                            StatRow("Заряд", battVal)
+                            StatRow("Кодек", codecVal)
+                            StatRow("Джерело заряду", state.source.label)
+                        }
                     }
                 }
 
@@ -575,7 +817,9 @@ private fun StatsTabContent(
                 "MEDIA" -> {
                     SystemMediaPlayerCard(
                         context = context,
-                        media = mediaState
+                        media = mediaState,
+                        deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій",
+                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide
                     )
                 }
             }
@@ -621,6 +865,7 @@ private fun StatsTabContent(
 private fun AppearanceTabContent(
     context: Context,
     previewModel: HeadphoneModel,
+    isLiveUpdatesMode: Boolean,
     previewLevel: Int,
     ancMode: AncMode,
     codecName: String,
@@ -650,12 +895,13 @@ private fun AppearanceTabContent(
         }
     }
 
-    SectionCard(title = "Дизайн розгорнутої картки") {
+    SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = "Новий стиль (RemoteViews)",
-                subtitle = "Фото, кодек, ANC та Smart Control",
+                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Новий стиль (RemoteViews)",
+                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Фото, кодек, ANC та Smart Control",
                 isNewStyle = true,
+                isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
                 batteryLevel = previewLevel,
                 codecName = codecName,
@@ -666,9 +912,10 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = "Старий стиль (HyperOS Шаблон)",
-                subtitle = "Компактна системна картка + кнопки ANC",
+                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Компактна системна картка + кнопки ANC",
                 isNewStyle = false,
+                isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
                 batteryLevel = previewLevel,
                 codecName = codecName,
@@ -710,6 +957,14 @@ private fun AppearanceTabContent(
                 onClick = { onColorThemeChange(BatteryColorTheme.HYPER_OS) },
                 modifier = Modifier.weight(1f)
             )
+            ColorThemeCard(
+                title = "One UI",
+                dotColors = listOf(Color(0xFFF2F4F8), Color(0xFF3E91FF)),
+                selected = colorTheme == BatteryColorTheme.ONE_UI,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.ONE_UI) },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -719,20 +974,35 @@ private fun AppearanceTabContent(
 private fun SettingsTabContent(
     context: Context,
     appUiTheme: AppUiTheme,
+    effectiveTheme: AppUiTheme,
+    systemInfo: SystemUiInfo,
     onAppUiThemeChange: (AppUiTheme) -> Unit,
+    hyperOsFloatingBarEnabled: Boolean,
+    onHyperOsFloatingBarChange: (Boolean) -> Unit,
+    expressiveFloatingBarEnabled: Boolean,
+    onExpressiveFloatingBarChange: (Boolean) -> Unit,
     selectedModelPref: String,
     onModelPrefChange: (String) -> Unit,
     nativeIslandEnabled: Boolean,
     onNativeIslandChange: (Boolean) -> Unit,
     overlayEnabled: Boolean,
     onOverlayChange: (Boolean) -> Unit,
+    liveUpdatesEnabled: Boolean,
+    onLiveUpdatesChange: (Boolean) -> Unit,
+    nowBarEnabled: Boolean,
+    onNowBarChange: (Boolean) -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
     onPinnedMacChange: (String) -> Unit,
-    onRequestPermissions: () -> Unit
+    onRequestPermissions: () -> Unit,
+    highlightNotifPerms: Boolean = false,
+    onDiagnosticsPositioned: (Int) -> Unit = {}
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
+    val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
+    val designPack = remember(activeVendor) { DesignAssets.forVendor(activeVendor) }
+    val canPromote = LiveUpdatesCompat.canPostPromotedNotifications(context)
     val materialYouDot = remember { Color(HeadphoneIconRenderer.getMaterialYouAccent(context)) }
     val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
     val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
@@ -750,7 +1020,13 @@ private fun SettingsTabContent(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppUiTheme.entries.forEach { theme ->
                 val swatchColor = when (theme) {
+                    AppUiTheme.AUTO -> when (systemInfo.vendor) {
+                        SystemVendor.ONE_UI -> Color(0xFF3E91FF)
+                        SystemVendor.AOSP_EXPRESSIVE, SystemVendor.STOCK_ANDROID -> materialYouDot
+                        SystemVendor.HYPER_OS -> Color(0xFF007BE5)
+                    }
                     AppUiTheme.HYPER_OS -> Color(0xFF007BE5)
+                    AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
                     AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
                     AppUiTheme.MATERIAL_YOU -> materialYouDot
                 }
@@ -785,6 +1061,34 @@ private fun SettingsTabContent(
                     }
                 }
             }
+
+            if (effectiveTheme == AppUiTheme.HYPER_OS) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = Color(0x1EFFFFFF),
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = "Плаваючий бар навігації",
+                    subtitle = "Стиль HyperOS 4 (автоувімкнення на OS4+)",
+                    checked = hyperOsFloatingBarEnabled,
+                    onCheckedChange = onHyperOsFloatingBarChange
+                )
+            }
+
+            if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = "Плаваючий бар навігації",
+                    subtitle = "Капсула Material Expressive з анімацією",
+                    checked = expressiveFloatingBarEnabled,
+                    onCheckedChange = onExpressiveFloatingBarChange
+                )
+            }
         }
     }
 
@@ -818,109 +1122,298 @@ private fun SettingsTabContent(
         }
     }
 
-    // 3. Modes & Timer (moved from Appearance)
-    SectionCard(title = "Режими та таймер") {
-        ToggleRow(
-            title = "Нативний Xiaomi Hyper Island",
-            subtitle = "Системні сповіщення HyperOS 2/3",
-            checked = nativeIslandEnabled,
-            onCheckedChange = onNativeIslandChange
+    // 3. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
+    val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
+    if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+        ExpressiveSegmentedGroup(
+            title = "Режими та таймер",
+            items = listOf(
+                {
+                    ToggleRow(
+                        title = "Нативний Xiaomi Hyper Island",
+                        subtitle = "Системні сповіщення HyperOS 2/3/4",
+                        checked = nativeIslandEnabled,
+                        enabled = !anyNativeOn || nativeIslandEnabled,
+                        onCheckedChange = onNativeIslandChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Google Live Updates API",
+                        subtitle = "Android 16 Live Updates (стиль Material)",
+                        checked = liveUpdatesEnabled,
+                        enabled = !anyNativeOn || liveUpdatesEnabled,
+                        onCheckedChange = onLiveUpdatesChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Samsung Now Bar",
+                        subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
+                        checked = nowBarEnabled,
+                        enabled = !anyNativeOn || nowBarEnabled,
+                        onCheckedChange = onNowBarChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Overlay-острівець (резерв)",
+                        subtitle = "Додаткова капсула поверх камери",
+                        checked = overlayEnabled,
+                        onCheckedChange = onOverlayChange
+                    )
+                },
+                {
+                    Column {
+                        Text(
+                            text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ThemedSlider(
+                            value = autoHideSeconds,
+                            onValueChange = onAutoHideChange,
+                            valueRange = 3f..20f
+                        )
+                    }
+                }
+            )
         )
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Overlay-острівець (резерв)",
-            subtitle = "Додаткова капсула поверх камери",
-            checked = overlayEnabled,
-            onCheckedChange = onOverlayChange
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Автоприховування Hyper Island: ${autoHideSeconds.roundToInt()} сек",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp
-        )
-        Spacer(Modifier.height(8.dp))
-        ThemedSlider(
-            value = autoHideSeconds,
-            onValueChange = onAutoHideChange,
-            valueRange = 3f..20f
-        )
+    } else {
+        SectionCard(title = "Режими та таймер") {
+            val isOneUiCard = effectiveTheme == AppUiTheme.ONE_UI
+
+            ToggleRow(
+                title = "Нативний Xiaomi Hyper Island",
+                subtitle = "Системні сповіщення HyperOS 2/3/4",
+                checked = nativeIslandEnabled,
+                enabled = !anyNativeOn || nativeIslandEnabled,
+                onCheckedChange = onNativeIslandChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Google Live Updates API",
+                subtitle = "Android 16 Live Updates (стиль Material)",
+                checked = liveUpdatesEnabled,
+                enabled = !anyNativeOn || liveUpdatesEnabled,
+                onCheckedChange = onLiveUpdatesChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Samsung Now Bar",
+                subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
+                checked = nowBarEnabled,
+                enabled = !anyNativeOn || nowBarEnabled,
+                onCheckedChange = onNowBarChange
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = if (isOneUiCard) Color(0xFF2C2C2E) else Color(0x1EFFFFFF),
+                thickness = 0.7.dp
+            )
+
+            ToggleRow(
+                title = "Overlay-острівець (резерв)",
+                subtitle = "Додаткова капсула поверх камери",
+                checked = overlayEnabled,
+                onCheckedChange = onOverlayChange
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            ThemedSlider(
+                value = autoHideSeconds,
+                onValueChange = onAutoHideChange,
+                valueRange = 3f..20f
+            )
+        }
     }
 
     val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
     val settingsView = LocalView.current
 
-    // 4. Permissions & HyperOS Diagnostics (inline clickable links, no bulky buttons)
-    SectionCard(title = "Дозволи та діагностика HyperOS") {
-        DiagnosticRow(
-            label = "Версія HyperOS",
-            value = hyperOsVersion,
-            ok = hyperOsVersion != "Не визначено"
-        )
-        DiagnosticRow(
-            label = "Дозвіл Bluetooth",
-            value = if (hasBtPerm) "Надано" else "Надати →",
-            ok = hasBtPerm,
-            onClick = if (!hasBtPerm) {
-                {
+    // 4. Unified Permissions & System Diagnostics (segmented Expressive tiles in Material Expressive)
+    val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
+    val hyperOsApiSupported = systemInfo.isHyperOs
+    val nowBarApiSupported = systemInfo.isOneUi && luSupported
+    val hasAnySupportedApi = hyperOsApiSupported || luSupported || nowBarApiSupported
+    val devOptionsEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+    }
+
+    val diagItems: List<@Composable () -> Unit> = buildList {
+        add {
+            DiagnosticRow(
+                label = "Система",
+                value = systemInfo.displayName,
+                ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID,
+                optional = hasAnySupportedApi
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Live Updates API",
+                value = when {
+                    !luSupported -> "Потрібен Android 16+"
+                    canPromote -> "Підтримується"
+                    else -> "Дозволити →"
+                },
+                ok = luSupported && canPromote,
+                optional = !luSupported && hasAnySupportedApi,
+                onClick = if (luSupported && !canPromote) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        LiveUpdatesCompat.openPromotedNotificationSettings(context)
+                    }
+                } else null
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Now Bar",
+                value = when {
+                    !systemInfo.isOneUi -> "Лише One UI 7+"
+                    !luSupported -> "Потрібен Android 16+"
+                    canPromote -> "Підтримується"
+                    else -> "Дозволити →"
+                },
+                ok = nowBarApiSupported && canPromote,
+                optional = !nowBarApiSupported && hasAnySupportedApi,
+                onClick = if (nowBarApiSupported && !canPromote) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        LiveUpdatesCompat.openPromotedNotificationSettings(context)
+                    }
+                } else null
+            )
+        }
+        if (systemInfo.isOneUi) {
+            add {
+                DiagnosticRow(
+                    label = "Now Bar (для всіх програм)",
+                    subtitle = "Параметри розробника → Додаткові → Програми → Живі сповіщення",
+                    value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
+                    ok = false,
+                    optional = true,
+                    onClick = {
+                        performSystemHaptic(context, settingsView)
+                        val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        if (runCatching { context.startActivity(devIntent) }.isFailure) {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
+                        }
+                    }
+                )
+            }
+        }
+        add {
+            DiagnosticRow(
+                label = "Дозвіл Bluetooth",
+                value = if (hasBtPerm) "Надано" else "Надати →",
+                ok = hasBtPerm,
+                onClick = if (!hasBtPerm) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        onRequestPermissions()
+                    }
+                } else null
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Поверх інших вікон",
+                value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
+                ok = hasOverlayPerm,
+                optional = !overlayEnabled,
+                onClick = {
                     performSystemHaptic(context, settingsView)
-                    onRequestPermissions()
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
                 }
-            } else null
-        )
-        DiagnosticRow(
-            label = "Поверх інших вікон",
-            value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
-            ok = hasOverlayPerm,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${context.packageName}")
-                )
-                runCatching { context.startActivity(intent) }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Focus Notification",
+                value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
+                ok = hasFocusPerm,
+                optional = !systemInfo.isHyperOs && hasAnySupportedApi
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Без обмежень батареї",
+                value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
+                ok = ignoringBatteryOpt,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Читання сповіщень (плеєр)",
+                value = if (hasNotifAccess) "Надано" else "Увімкнути →",
+                ok = hasNotifAccess,
+                highlighted = highlightNotifPerms,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    MediaPlaybackController.openNotificationAccessSettings(context)
+                }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Обмежені налаштування",
+                value = "Відкрити →",
+                ok = hasNotifAccess,
+                highlighted = highlightNotifPerms,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                onDiagnosticsPositioned(coords.positionInParent().y.roundToInt())
             }
-        )
-        DiagnosticRow(
-            label = "Focus Notification",
-            value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
-            ok = hasFocusPerm
-        )
-        DiagnosticRow(
-            label = "Без обмежень батареї",
-            value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
-            ok = ignoringBatteryOpt,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                val intent = Intent(
-                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:${context.packageName}")
-                )
-                runCatching { context.startActivity(intent) }
+    ) {
+        if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+            ExpressiveSegmentedGroup(title = "Дозволи та діагностика", items = diagItems)
+        } else {
+            SectionCard(title = "Дозволи та діагностика") {
+                diagItems.forEach { it() }
             }
-        )
-        DiagnosticRow(
-            label = "Читання сповіщень (плеєр)",
-            value = if (hasNotifAccess) "Надано" else "Увімкнути →",
-            ok = hasNotifAccess,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                MediaPlaybackController.openNotificationAccessSettings(context)
-            }
-        )
-        DiagnosticRow(
-            label = "Обмежені налаштування",
-            value = "Відкрити →",
-            ok = hasNotifAccess,
-            onClick = {
-                performSystemHaptic(context, settingsView)
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}")
-                )
-                runCatching { context.startActivity(intent) }
-            }
-        )
+        }
     }
 
     // 5. Bluetooth & Target Device
@@ -974,6 +1467,7 @@ private fun ExpandedCardStyleVisual(
     title: String,
     subtitle: String,
     isNewStyle: Boolean,
+    isLiveUpdatesMode: Boolean = false,
     model: HeadphoneModel,
     batteryLevel: Int,
     codecName: String,
@@ -1019,7 +1513,80 @@ private fun ExpandedCardStyleVisual(
                 .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(16.dp))
                 .padding(10.dp)
         ) {
-            if (isNewStyle) {
+            if (isLiveUpdatesMode) {
+                // Authentic Android 16 Live Updates / Now Bar preview (right-aligned headphone ring + text ANC actions)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "SennHyperApp · зараз",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isNewStyle) {
+                                    "${model.displayName} · $codecName"
+                                } else {
+                                    "$codecName\n≈ ${(batteryLevel / 100f * model.ratedHours).roundToInt()} год роботи"
+                                },
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                maxLines = if (isNewStyle) 1 else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, batteryColor, CircleShape)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = model.imageRes),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (ancMode == AncMode.TRANSPARENCY) "● Проз." else "Проз.",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (ancMode == AncMode.OFF) "● Вимк" else "Вимк",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else if (isNewStyle) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
@@ -1129,6 +1696,8 @@ private fun VisualStyleOptionPill(
         when (mode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
                 HeadphoneIconRenderer.createHyperOsBatteryBitmap(batteryLevel, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -1185,7 +1754,9 @@ private fun VisualStyleOptionPill(
             Image(
                 bitmap = rightBmp,
                 contentDescription = null,
-                modifier = if (mode == BatteryDisplayMode.HYPER_OS_BATTERY) {
+                modifier = if (mode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                    mode == BatteryDisplayMode.ONE_UI_BATTERY
+                ) {
                     Modifier.width(42.dp).height(26.dp)
                 } else {
                     Modifier.size(30.dp)
@@ -1283,6 +1854,8 @@ private fun HyperIslandPreview(
         when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
                 HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(displayLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -1292,12 +1865,14 @@ private fun HyperIslandPreview(
         }.asImageBitmap()
     }
 
+    val tokens = DesignSystem.forTheme(LocalAppUiTheme.current, context)
+    val previewShape = RoundedCornerShape(tokens.cardCornerDp.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(36.dp))
-            .background(Color(0xFF07080B))
-            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(36.dp))
+            .clip(previewShape)
+            .background(Color(tokens.islandBackground))
+            .border(1.dp, Color(tokens.islandStroke), previewShape)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
@@ -1317,20 +1892,22 @@ private fun HyperIslandPreview(
                     } else {
                         state.model.displayName
                     },
-                    color = Color.White,
+                    color = Color(tokens.onSurface),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = listOfNotNull(state.ancMode.shortLabel, codecLabel.takeIf { it.isNotBlank() }, "≈ ${state.estimatedHoursLeft} год").joinToString(" · "),
-                    color = Color(0xFF94A3B8),
+                    color = Color(tokens.onSurfaceVariant),
                     fontSize = 12.sp
                 )
             }
             Image(
                 bitmap = rightBmp,
                 contentDescription = "Заряд $displayLevel%",
-                modifier = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY) {
+                modifier = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                    displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                ) {
                     Modifier.width(56.dp).height(34.dp)
                 } else {
                     Modifier.size(44.dp)
@@ -1342,9 +1919,44 @@ private fun HyperIslandPreview(
 
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    val oneUi = LocalAppUiTheme.current == AppUiTheme.ONE_UI
+    if (oneUi) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OneUiSectionLabel(title)
+            OneUiCardGroup {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    content()
+                }
+            }
+        }
+        return
+    }
+    val isExpressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+    if (isExpressive) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    content()
+                }
+            }
+        }
+        return
+    }
+    val shape = RoundedCornerShape(20.dp)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -1356,6 +1968,45 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             content()
+        }
+    }
+}
+
+private fun expressiveTileShape(index: Int, count: Int): RoundedCornerShape {
+    return when {
+        count <= 1 -> RoundedCornerShape(24.dp)
+        index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+        index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+        else -> RoundedCornerShape(6.dp)
+    }
+}
+
+@Composable
+private fun ExpressiveSegmentedGroup(
+    title: String,
+    items: List<@Composable () -> Unit>
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            items.forEachIndexed { index, itemContent ->
+                val tileShape = expressiveTileShape(index, items.size)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(tileShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    itemContent()
+                }
+            }
         }
     }
 }
@@ -1378,18 +2029,29 @@ private fun ToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val alpha = if (enabled) 1f else 0.48f
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                fontSize = 12.sp
+            )
         }
         Spacer(Modifier.width(12.dp))
-        ThemedSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        ThemedSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -1398,30 +2060,72 @@ private fun DiagnosticRow(
     label: String,
     value: String,
     ok: Boolean,
+    optional: Boolean = false,
+    highlighted: Boolean = false,
+    subtitle: String? = null,
     onClick: (() -> Unit)? = null
 ) {
     val isActionLink = onClick != null && !ok
+    val accent = MaterialTheme.colorScheme.primary
+    val highlightBg by animateColorAsState(
+        targetValue = if (highlighted) accent.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "diagHighlightBg"
+    )
+    val highlightBorder by animateColorAsState(
+        targetValue = if (highlighted) accent.copy(alpha = 0.72f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "diagHighlightBorder"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(highlightBg)
+            .then(
+                if (highlighted) Modifier.border(1.2.dp, highlightBorder, RoundedCornerShape(12.dp))
+                else Modifier
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 6.dp, horizontal = 2.dp),
+            .padding(vertical = 7.dp, horizontal = if (highlighted) 8.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val isExprDiag = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+        val iconVector = when {
+            ok -> Icons.Rounded.CheckCircle
+            optional -> Icons.Rounded.Close
+            else -> Icons.Rounded.Warning
+        }
+        val iconTint = when {
+            isExprDiag && ok -> MaterialTheme.colorScheme.primary
+            optional -> Color(0xFF7D828C)
+            isExprDiag -> MaterialTheme.colorScheme.onSurfaceVariant
+            ok -> Color(0xFF34C759)
+            else -> Color(0xFFFF9F0A)
+        }
         Icon(
-            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+            imageVector = iconVector,
             contentDescription = null,
-            tint = if (ok) Color(0xFF34C759) else Color(0xFFFF9F0A),
+            tint = iconTint,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
-        Text(
-            text = label,
-            color = if (onClick != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = if (onClick != null || highlighted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
         Spacer(Modifier.width(8.dp))
         Text(
             text = value,
@@ -1453,42 +2157,421 @@ private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<S
 private fun ThemedBottomNavBar(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
-    cardColor: Color
+    cardColor: Color,
+    isHyperOs4: Boolean = false,
+    isExpressiveFloating: Boolean = false,
+    pagePosition: Float = selectedTab.ordinal.toFloat(),
+    onScrubPosition: ((Float) -> Unit)? = null
 ) {
     val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val navItemsTriple = listOf(
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
+    )
+
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        if (isExpressiveFloating) {
+            // Material 3 Expressive floating bar: high-contrast tonal pill + bouncy press-scale + smooth spring expansion
+            val activePillBg = MaterialTheme.colorScheme.secondaryContainer
+            val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
+            val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
+            val barSurface = MaterialTheme.colorScheme.surface
+            val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
+
+            val exprCount = navItemsTriple.size.coerceAtLeast(1)
+            val latestExprPos by rememberUpdatedState(pagePosition.coerceIn(0f, (exprCount - 1).toFloat()))
+            val latestExprTab by rememberUpdatedState(selectedTab)
+            val latestExprSelect by rememberUpdatedState(onSelectTab)
+            val latestExprScrub by rememberUpdatedState(onScrubPosition)
+            var exprDragging by remember { mutableStateOf(false) }
+            var exprDragPos by remember { mutableStateOf<Float?>(null) }
+            var exprLastSlot by remember { mutableIntStateOf(selectedTab.ordinal) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(barSurface.copy(alpha = 0.98f))
+                        .border(1.dp, barOutline, CircleShape)
+                        .pointerInput(exprCount) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val fracX = (startOffset.x / w).coerceIn(0f, 1f)
+                                    val activeIdx = latestExprTab.ordinal
+                                    val inActive = when (activeIdx) {
+                                        0 -> fracX <= 0.56f
+                                        exprCount - 1 -> fracX >= 0.44f
+                                        else -> fracX in 0.22f..0.78f
+                                    }
+                                    if (inActive) {
+                                        exprDragging = true
+                                        exprDragPos = latestExprPos
+                                        exprLastSlot = activeIdx
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    } else {
+                                        exprDragging = false
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (exprDragging) {
+                                        val finalSlot = (exprDragPos ?: latestExprPos).roundToInt().coerceIn(0, exprCount - 1)
+                                        exprDragging = false
+                                        exprDragPos = null
+                                        latestExprSelect(navItemsTriple[finalSlot].first)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (exprDragging) {
+                                        val finalSlot = (exprDragPos ?: latestExprPos).roundToInt().coerceIn(0, exprCount - 1)
+                                        exprDragging = false
+                                        exprDragPos = null
+                                        latestExprSelect(navItemsTriple[finalSlot].first)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (!exprDragging) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val stepPx = (size.width.toFloat() / exprCount).coerceAtLeast(1f)
+                                    val nextPos = ((exprDragPos ?: latestExprPos) + dragAmount / stepPx)
+                                        .coerceIn(0f, (exprCount - 1).toFloat())
+                                    exprDragPos = nextPos
+                                    latestExprScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, exprCount - 1)
+                                    if (hoveredSlot != exprLastSlot) {
+                                        exprLastSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.94f,
+                                stiffness = 260f
+                            )
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    navItemsTriple.forEach { (tab, icon, label) ->
+                        val selected = selectedTab == tab
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.96f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.92f,
+                                stiffness = 360f
+                            ),
+                            label = "exprBarScale"
+                        )
+                        val itemBg by animateColorAsState(
+                            targetValue = if (selected) activePillBg else Color.Transparent,
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                            label = "exprBarBg"
+                        )
+                        val itemTint by animateColorAsState(
+                            targetValue = if (selected) activeContent else inactiveContent,
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                            label = "exprBarTint"
+                        )
+                        val horizPad by animateDpAsState(
+                            targetValue = if (selected) 18.dp else 14.dp,
+                            animationSpec = spring(
+                                dampingRatio = 0.94f,
+                                stiffness = 260f
+                            ),
+                            label = "exprBarPad"
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .background(itemBg)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                                .padding(horizontal = horizPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = itemTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            AnimatedVisibility(
+                                visible = selected,
+                                enter = fadeIn(tween(durationMillis = 240, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                                    expandHorizontally(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.94f,
+                                            stiffness = 260f
+                                        ),
+                                        expandFrom = Alignment.Start
+                                    ),
+                                exit = fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                                    shrinkHorizontally(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.94f,
+                                            stiffness = 260f
+                                        ),
+                                        shrinkTowards = Alignment.Start
+                                    )
+                            ) {
+                                Row {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = label,
+                                        color = itemTint,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+
         NavigationBar(containerColor = cardColor) {
-            NavigationBarItem(
-                selected = selectedTab == AppTab.STATS,
-                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.STATS) },
-                icon = { Icon(Icons.Rounded.Headphones, contentDescription = null) },
-                label = { Text(AppTab.STATS.label) }
-            )
-            NavigationBarItem(
-                selected = selectedTab == AppTab.APPEARANCE,
-                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.APPEARANCE) },
-                icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                label = { Text(AppTab.APPEARANCE.label) }
-            )
-            NavigationBarItem(
-                selected = selectedTab == AppTab.SETTINGS,
-                onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(AppTab.SETTINGS) },
-                icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                label = { Text(AppTab.SETTINGS.label) }
-            )
+            navItemsTriple.forEach { (tab, icon, label) ->
+                NavigationBarItem(
+                    selected = selectedTab == tab,
+                    onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) },
+                    icon = { Icon(icon, contentDescription = null) },
+                    label = { Text(label) }
+                )
+            }
         }
         return
     }
 
-    val activeColor = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF009CDE) else Color.White
-    val inactiveColor = if (uiTheme == AppUiTheme.SMART_CONTROL) Color(0xFF8A8F98) else Color(0xFF6E737D)
+    val activeColor = when (uiTheme) {
+        AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
+        else -> Color.White
+    }
+    val inactiveColor = when (uiTheme) {
+        AppUiTheme.SMART_CONTROL -> Color(0xFF8A8F98)
+        AppUiTheme.ONE_UI -> Color(0xFF8A8A8E)
+        else -> Color(0xFF6E737D)
+    }
     val items = listOf(
         Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
         Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
         Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
     )
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        val navItems = items.map { (tab, _, label) ->
+            val kitIcon = when (tab) {
+                AppTab.STATS -> OneUiKit.iconHeadphones
+                AppTab.APPEARANCE -> OneUiKit.iconBrush
+                AppTab.SETTINGS -> OneUiKit.iconSettings
+            }
+            OneUiNavItem(label = label, icon = painterResource(kitIcon))
+        }
+        val selectedIndex = items.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            OneUiFloatingBottomBar(
+                items = navItems,
+                selectedIndex = selectedIndex,
+                pagePosition = pagePosition,
+                onScrubPosition = onScrubPosition,
+                onTabCrossHaptic = { performSystemHaptic(navContext, navView, stronger = false) },
+                onSelect = { index ->
+                    performSystemHaptic(navContext, navView, stronger = false)
+                    items.getOrNull(index)?.let { onSelectTab(it.first) }
+                }
+            )
+        }
+        return
+    }
+
+    // HyperOS 4 floating capsule navigation bar with smooth 1:1 sliding active pill synced to swipe + active-pill drag
+    if (uiTheme == AppUiTheme.HYPER_OS && isHyperOs4) {
+        val count = items.size.coerceAtLeast(1)
+        val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
+        var dragPos by remember { mutableStateOf<Float?>(null) }
+        var isDraggingActive by remember { mutableStateOf(false) }
+        var lastHapticSlot by remember { mutableIntStateOf(selectedTab.ordinal.coerceIn(0, count - 1)) }
+
+        val latestPos by rememberUpdatedState(clampedPos)
+        val latestOnSelect by rememberUpdatedState(onSelectTab)
+        val latestOnScrub by rememberUpdatedState(onScrubPosition)
+
+        val effectivePos = (dragPos ?: clampedPos).coerceIn(0f, (count - 1).toFloat())
+        val pillScale by animateFloatAsState(
+            targetValue = if (isDraggingActive) 1.04f else 1f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            label = "hyperOsPillDragScale"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .widthIn(min = 264.dp, max = 296.dp)
+                    .height(66.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEB141518))
+                    .border(1.dp, Color(0x30FFFFFF), CircleShape)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                val slotW = maxWidth / count
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(count) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                    val activeCenterPx = (latestPos + 0.5f) * slotPx
+                                    if (kotlin.math.abs(startOffset.x - activeCenterPx) <= slotPx * 0.65f) {
+                                        isDraggingActive = true
+                                        dragPos = latestPos
+                                        lastHapticSlot = latestPos.roundToInt().coerceIn(0, count - 1)
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    } else {
+                                        isDraggingActive = false
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (isDraggingActive) {
+                                        val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                        isDraggingActive = false
+                                        dragPos = null
+                                        latestOnSelect(items[finalSlot].first)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (isDraggingActive) {
+                                        val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                        isDraggingActive = false
+                                        dragPos = null
+                                        latestOnSelect(items[finalSlot].first)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (!isDraggingActive) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                    val nextPos = ((dragPos ?: latestPos) + dragAmount / slotPx)
+                                        .coerceIn(0f, (count - 1).toFloat())
+                                    dragPos = nextPos
+                                    latestOnScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, count - 1)
+                                    if (hoveredSlot != lastHapticSlot) {
+                                        lastHapticSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = slotW * effectivePos)
+                        .width(slotW)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .clip(CircleShape)
+                        .background(Color(0xFF383A40))
+                        .border(0.8.dp, Color(0x2EFFFFFF), CircleShape)
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEachIndexed { idx, (tab, _, label) ->
+                        val activeWeight = (1f - kotlin.math.abs(effectivePos - idx)).coerceIn(0f, 1f)
+                        val selected = activeWeight > 0.5f
+                        val tint = Color.White.copy(alpha = 0.78f + 0.22f * activeWeight)
+                        val hyperIconRes = when (tab) {
+                            AppTab.STATS -> R.drawable.ic_hyperos_nav_stats
+                            AppTab.APPEARANCE -> R.drawable.ic_hyperos_nav_appearance
+                            AppTab.SETTINGS -> R.drawable.ic_hyperos_nav_settings
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                                .padding(horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(hyperIconRes),
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontSize = 9.8.sp,
+                                lineHeight = 11.5.sp,
+                                letterSpacing = (-0.2).sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                }
+            }
+        }
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -1539,13 +2622,18 @@ private fun ThemedBottomNavBar(
 @Composable
 private fun ThemedSwitch(
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val swContext = LocalContext.current
     val swView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
-        Switch(checked = checked, onCheckedChange = { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(it) })
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(it) }
+        )
         return
     }
 
@@ -1564,7 +2652,7 @@ private fun ThemedSwitch(
                 .then(
                     if (!checked) Modifier.border(1.6.dp, Color(0xFF7D838C), CircleShape) else Modifier
                 )
-                .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+                .clickable(enabled = enabled) { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
@@ -1573,6 +2661,36 @@ private fun ThemedSwitch(
                     .size(23.dp)
                     .clip(CircleShape)
                     .background(Color.White)
+            )
+        }
+        return
+    }
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        // Authentic Samsung One UI switch (46x26dp pill, #3E91FF ON / #525256 OFF, 20dp white thumb)
+        val thumbOffset by animateDpAsState(
+            targetValue = if (checked) 23.dp else 3.dp,
+            label = "oneUiSwitchThumb"
+        )
+        val track = if (checked) Color(0xFF3E91FF) else Color(0xFF525256)
+        Box(
+            modifier = Modifier
+                .width(46.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(if (enabled) track else track.copy(alpha = 0.45f))
+                .clickable(enabled = enabled) {
+                    performSystemHaptic(swContext, swView, stronger = false)
+                    onCheckedChange(!checked)
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (enabled) Color.White else Color.White.copy(alpha = 0.65f))
             )
         }
         return
@@ -1591,7 +2709,7 @@ private fun ThemedSwitch(
             .height(29.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .clickable { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+            .clickable(enabled = enabled) { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -1684,15 +2802,73 @@ private fun ThemedSlider(
         return
     }
 
-    // Xiaomi HyperOS capsule slider: 29dp height, #4788FE active, #424244 inactive, 23dp white thumb
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        // Authentic Samsung One UI slider (12dp rounded track + hollow ring thumb with #3E91FF stroke)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+                .pointerInput(valueRange) {
+                    detectTapGestures { offset -> updateFromX(offset.x) }
+                }
+                .pointerInput(valueRange) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        updateFromX(change.position.x)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cy = size.height / 2f
+                val trackH = 12.dp.toPx()
+                val thumbR = 10.dp.toPx()
+                val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                val cx = thumbR + usableW * fraction
+
+                drawLine(
+                    color = Color(0xFF3A3A3E),
+                    start = Offset(thumbR, cy),
+                    end = Offset(size.width - thumbR, cy),
+                    strokeWidth = trackH,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF3E91FF),
+                    start = Offset(thumbR, cy),
+                    end = Offset(cx, cy),
+                    strokeWidth = trackH,
+                    cap = StrokeCap.Round
+                )
+                // Hollow dark center + crisp Samsung blue ring
+                drawCircle(
+                    color = Color(0xFF141416),
+                    radius = thumbR,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color(0xFF3E91FF),
+                    radius = thumbR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
+        }
+        return
+    }
+
+    // Xiaomi HyperOS capsule slider
     val barHeight = 29.dp
     val thumbSize = 23.dp
+    val inactiveTrack = Color(0xFF424244)
+    val activeTrack = Color(0xFF4788FE)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(barHeight)
             .clip(CircleShape)
-            .background(Color(0xFF424244))
+            .background(inactiveTrack)
             .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
             .pointerInput(valueRange) {
                 detectTapGestures { offset -> updateFromX(offset.x) }
@@ -1711,7 +2887,7 @@ private fun ThemedSlider(
                 .fillMaxWidth(fillFraction)
                 .height(barHeight)
                 .clip(CircleShape)
-                .background(Color(0xFF4788FE)),
+                .background(activeTrack),
             contentAlignment = Alignment.CenterEnd
         ) {
             Box(
@@ -1747,22 +2923,41 @@ private fun ThemedChip(
         return
     }
 
-    val shape = if (uiTheme == AppUiTheme.SMART_CONTROL) RoundedCornerShape(10.dp) else RoundedCornerShape(14.dp)
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        OneUiChip(
+            text = label,
+            selected = selected,
+            modifier = modifier,
+            onClick = { performSystemHaptic(chipContext, chipView, stronger = false); onClick() }
+        )
+        return
+    }
+
+    val shape = when (uiTheme) {
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(10.dp)
+        AppUiTheme.ONE_UI -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(14.dp)
+    }
     val bgColor = when {
         selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        selected && uiTheme == AppUiTheme.ONE_UI -> Color(0x2E3E91FF)
         selected -> Color(0x28267AF7)
         uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF141416)
+        uiTheme == AppUiTheme.ONE_UI -> Color(0xFF2A2A2C)
         else -> Color(0xFF262629)
     }
     val borderColor = when {
         selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        selected && uiTheme == AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
         selected -> Color(0xFF267AF7)
         uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF3A3F47)
+        uiTheme == AppUiTheme.ONE_UI -> Color(0xFF3A3A3C)
         else -> Color(0x22FFFFFF)
     }
     val textColor = when {
         selected -> Color.White
         uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFFD6DAE0)
+        uiTheme == AppUiTheme.ONE_UI -> Color(0xFFD6D6DA)
         else -> Color(0xFFB6BCC6)
     }
 
@@ -1802,7 +2997,9 @@ private fun formatMediaTime(ms: Long): String {
 @Composable
 private fun SystemMediaPlayerCard(
     context: Context,
-    media: MediaPlaybackState
+    media: MediaPlaybackState,
+    deviceLabel: String = "Цей пристрій",
+    onOpenNotifPermissionGuide: () -> Unit = {}
 ) {
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs) {
@@ -1816,9 +3013,392 @@ private fun SystemMediaPlayerCard(
     val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     when (LocalAppUiTheme.current) {
-        AppUiTheme.HYPER_OS -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
-        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
-        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
+        AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
+        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide)
+        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
+        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
+    }
+}
+
+@Composable
+private fun OneUiMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float,
+    deviceLabel: String,
+    onOpenNotifPermissionGuide: () -> Unit
+) {
+    val mediaView = LocalView.current
+    val waveAccent = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(0)?.let { Color(it) } ?: Color(0xFF3E91FF)
+    }
+    val waveAccentLight = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(1)?.let { Color(it) } ?: waveAccent.copy(alpha = 0.72f)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "oneUiWave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "oneUiWavePhase"
+    )
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val combinedTitle = if (media.artist.isNotBlank()) "$titleText · ${media.artist}" else titleText
+
+    var barWidthPx by remember { mutableStateOf(1f) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val shownProgress = dragFraction ?: progress
+    val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
+
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF16181E))
+    ) {
+        // Full-bleed album artwork background with dark atmospheric scrim (One UI 8.5/9 player)
+        if (media.artwork != null) {
+            Image(
+                bitmap = media.artwork.asImageBitmap(),
+                contentDescription = titleText,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xA6090B0E),
+                                Color(0xBF0B0D11),
+                                Color(0xD908090C)
+                            )
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF1D222B),
+                                Color(0xFF121418)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Top row: active output device label (left) + output switcher icon (right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = deviceLabel,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.openAudioOutputSwitcher(context)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = "Аудіопристрій",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Centered badge + "Title · Artist"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = Color(0xFF111317),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = combinedTitle,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Signature One UI filled-peak waveform seekbar with glowing white-ringed thumb (tap + drag)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                    .pointerInput(durationMs) {
+                        detectTapGestures { offset ->
+                            if (durationMs > 0L) {
+                                val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                            }
+                        }
+                    }
+                    .pointerInput(durationMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                if (durationMs > 0L) {
+                                    dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                if (durationMs > 0L) {
+                                    change.consume()
+                                    dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onDragEnd = {
+                                val finalF = dragFraction
+                                dragFraction = null
+                                if (finalF != null && durationMs > 0L) {
+                                    performSystemHaptic(context, mediaView, stronger = false)
+                                    MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                }
+                            },
+                            onDragCancel = { dragFraction = null }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val baselineY = size.height * 0.64f
+                    val thumbR = 8.dp.toPx()
+                    val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                    val thumbX = thumbR + usableW * shownProgress
+                    val trackH = 4.5.dp.toPx()
+
+                    // Unplayed straight track on the right
+                    val rightStart = (thumbX + thumbR + 4.dp.toPx()).coerceAtMost(size.width - thumbR)
+                    if (rightStart < size.width - thumbR) {
+                        drawLine(
+                            color = Color(0x66FFFFFF),
+                            start = Offset(rightStart, baselineY),
+                            end = Offset(size.width - thumbR, baselineY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Played filled waveform hills above the left segment
+                    val leftSpan = (thumbX - thumbR).coerceAtLeast(0f)
+                    if (leftSpan > 4f) {
+                        val maxHillH = if (media.isPlaying) 12.dp.toPx() else 5.dp.toPx()
+                        val phase = if (media.isPlaying) wavePhase else 0.7f
+                        val steps = 36
+
+                        // Back soft highlight hill
+                        val backHill = Path().apply {
+                            moveTo(thumbR, baselineY)
+                            for (i in 0..steps) {
+                                val t = i.toFloat() / steps
+                                val x = thumbR + leftSpan * t
+                                val env = sin(t * PI.toFloat())
+                                val peak = (0.5f + 0.5f * sin(t * 3.1f * PI.toFloat() - phase)) * env
+                                lineTo(x, baselineY - peak * maxHillH)
+                            }
+                            lineTo(thumbX, baselineY)
+                            close()
+                        }
+                        drawPath(backHill, color = waveAccentLight.copy(alpha = 0.55f))
+
+                        // Front vibrant hill
+                        val frontHill = Path().apply {
+                            moveTo(thumbR, baselineY)
+                            for (i in 0..steps) {
+                                val t = i.toFloat() / steps
+                                val x = thumbR + leftSpan * t
+                                val env = sin(t * PI.toFloat())
+                                val peak = (0.45f + 0.55f * sin(t * 2.2f * PI.toFloat() - phase * 1.2f + 1.2f)) * env
+                                lineTo(x, baselineY - peak * maxHillH * 0.85f)
+                            }
+                            lineTo(thumbX, baselineY)
+                            close()
+                        }
+                        drawPath(frontHill, color = waveAccent.copy(alpha = 0.85f))
+
+                        // Crisp played baseline
+                        drawLine(
+                            color = waveAccent,
+                            start = Offset(thumbR, baselineY),
+                            end = Offset(thumbX, baselineY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Glowing white-ringed circular thumb
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(waveAccent.copy(alpha = 0.55f), Color.Transparent),
+                            center = Offset(thumbX, baselineY),
+                            radius = thumbR * 2.1f
+                        ),
+                        radius = thumbR * 2.1f,
+                        center = Offset(thumbX, baselineY)
+                    )
+                    drawCircle(color = waveAccent, radius = thumbR, center = Offset(thumbX, baselineY))
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbR,
+                        center = Offset(thumbX, baselineY),
+                        style = Stroke(width = 2.4.dp.toPx())
+                    )
+                }
+            }
+
+            // Timestamps row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
+                    color = Color(0xFFB5BBC6),
+                    fontSize = 11.sp
+                )
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFFB5BBC6),
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Centered translucent circular transport buttons (Prev / Play-Pause / Next)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x36FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipPrevious(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Попередній трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x42FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.togglePlayPause(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x36FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipNext(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Наступний трек",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    color = Color(0xFF3E91FF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -1828,7 +3408,8 @@ private fun HyperOsMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val c1 = remember(media.artworkColors) {
@@ -2018,7 +3599,7 @@ private fun HyperOsMediaPlayerCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Time + glowing white progress bar + duration (supports both tap and drag scrubbing)
+            // Time + glowing white progress bar + duration (tap + drag scrubbing)
             var barWidthPx by remember { mutableStateOf(1f) }
             var dragFraction by remember { mutableStateOf<Float?>(null) }
             val shownProgress = dragFraction ?: progress
@@ -2085,29 +3666,34 @@ private fun HyperOsMediaPlayerCard(
                         )
                         val fillEnd = (size.width * shownProgress).coerceAtLeast(if (shownProgress > 0f) h else 0f)
                         if (fillEnd > 0f) {
-                            val glowTail = (fillEnd - 28.dp.toPx()).coerceAtLeast(0f)
-                            // Soft elongated horizontal comet bloom along the leading tip (no circle dot)
-                            drawLine(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.White.copy(alpha = 0.22f),
-                                        Color.White.copy(alpha = 0.42f)
-                                    ),
-                                    startX = glowTail,
-                                    endX = (fillEnd + 2.dp.toPx()).coerceAtLeast(glowTail + 1f)
-                                ),
-                                start = Offset(glowTail, cy),
-                                end = Offset(fillEnd, cy),
-                                strokeWidth = h * 2.05f,
-                                cap = StrokeCap.Round
-                            )
-                            // Main crisp bar: muted silver-white fading into pure white at the tip
+                            val glowTail = (fillEnd - 26.dp.toPx()).coerceAtLeast(0f)
+                            // Authentic Gaussian-blurred soft white comet glow (zero sharp outline)
+                            drawIntoCanvas { canvas ->
+                                val blurPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    style = android.graphics.Paint.Style.STROKE
+                                    strokeCap = android.graphics.Paint.Cap.ROUND
+                                    strokeWidth = h * 1.45f
+                                    maskFilter = BlurMaskFilter(9.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                                    shader = android.graphics.LinearGradient(
+                                        glowTail, cy,
+                                        (fillEnd + 1.dp.toPx()).coerceAtLeast(glowTail + 1f), cy,
+                                        intArrayOf(
+                                            android.graphics.Color.TRANSPARENT,
+                                            android.graphics.Color.argb(140, 255, 255, 255),
+                                            android.graphics.Color.argb(235, 255, 255, 255)
+                                        ),
+                                        floatArrayOf(0f, 0.55f, 1f),
+                                        android.graphics.Shader.TileMode.CLAMP
+                                    )
+                                }
+                                canvas.nativeCanvas.drawLine(glowTail, cy, fillEnd, cy, blurPaint)
+                            }
+                            // Main crisp bar: muted silver-white fading smoothly into pure white at the tip
                             drawLine(
                                 brush = Brush.horizontalGradient(
                                     colorStops = arrayOf(
-                                        0.0f to Color(0xFFAAB2BC),
-                                        0.68f to Color(0xFFC8CFD8),
+                                        0.0f to Color(0xFFA2AAB5),
+                                        0.62f to Color(0xFFC4CCD6),
                                         1.0f to Color.White
                                     ),
                                     startX = 0f,
@@ -2137,7 +3723,8 @@ private fun HyperOsMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }
@@ -2151,7 +3738,8 @@ private fun MaterialYouMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val accent = MaterialTheme.colorScheme.primary
@@ -2288,7 +3876,12 @@ private fun MaterialYouMediaPlayerCard(
 
                 Spacer(Modifier.width(12.dp))
 
-                val playShape = if (media.isPlaying) RoundedCornerShape(16.dp) else CircleShape
+                val playRadius by animateDpAsState(
+                    targetValue = if (media.isPlaying) 15.dp else 24.dp,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+                    label = "m3PlayMorph"
+                )
+                val playShape = RoundedCornerShape(playRadius)
                 Box(
                     modifier = Modifier
                         .width(56.dp)
@@ -2331,6 +3924,8 @@ private fun MaterialYouMediaPlayerCard(
 
                 Spacer(Modifier.width(8.dp))
 
+                var dragFraction by remember { mutableStateOf<Float?>(null) }
+                val shownProgress = dragFraction ?: progress
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -2438,7 +4033,8 @@ private fun MaterialYouMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }
@@ -2452,7 +4048,8 @@ private fun SmartControlMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val accent = Color(0xFF009CDE)
@@ -2788,7 +4385,8 @@ private fun SmartControlMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }

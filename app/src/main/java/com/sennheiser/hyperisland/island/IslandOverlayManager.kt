@@ -19,6 +19,8 @@ import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.sennheiser.hyperisland.design.DesignSystem
+import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.prefs.AppPreferences
@@ -94,6 +96,7 @@ class IslandOverlayManager(private val context: Context) {
         val displayMode = prefs.batteryDisplayMode
         val colorTheme = prefs.batteryColorTheme
         val batteryLabel = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else ""
+        val tokens = DesignSystem.forTheme(prefs.appUiTheme, context, SystemUiDetector.detect())
 
         val pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -103,9 +106,9 @@ class IslandOverlayManager(private val context: Context) {
             elevation = dp(12).toFloat()
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(34).toFloat()
-                setColor(Color.parseColor("#F50B0D12"))
-                setStroke(dp(1), Color.parseColor("#2EFFFFFF"))
+                cornerRadius = dp(tokens.islandCornerDp).toFloat()
+                setColor(tokens.islandBackground)
+                setStroke(dp(1), tokens.islandStroke)
             }
             setOnClickListener { dismiss() }
         }
@@ -136,9 +139,9 @@ class IslandOverlayManager(private val context: Context) {
             } else {
                 state.deviceName
             }
-            setTextColor(Color.WHITE)
+            setTextColor(tokens.onSurface)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(tokens.fontFamily, Typeface.BOLD)
             maxLines = 1
         }
 
@@ -149,7 +152,7 @@ class IslandOverlayManager(private val context: Context) {
             } else {
                 "Підключено по Bluetooth"
             }
-            setTextColor(Color.parseColor("#A8B0C2"))
+            setTextColor(tokens.onSurfaceVariant)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 1
         }
@@ -161,6 +164,8 @@ class IslandOverlayManager(private val context: Context) {
         val rightBmp = when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
                 HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -169,8 +174,10 @@ class IslandOverlayManager(private val context: Context) {
                 HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
         }
 
-        val rightWidth = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY) dp(52) else dp(44)
-        val rightHeight = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY) dp(32) else dp(44)
+        val isWideBattery = displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+            displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+        val rightWidth = if (isWideBattery) dp(52) else dp(44)
+        val rightHeight = if (isWideBattery) dp(32) else dp(44)
         val rightView = ImageView(context).apply {
             setImageBitmap(rightBmp)
             layoutParams = LinearLayout.LayoutParams(rightWidth, rightHeight).apply {

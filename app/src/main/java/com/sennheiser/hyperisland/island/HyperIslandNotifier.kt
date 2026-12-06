@@ -18,6 +18,9 @@ import android.widget.RemoteViews
 import com.sennheiser.hyperisland.MainActivity
 import com.sennheiser.hyperisland.R
 import com.sennheiser.hyperisland.bluetooth.AncActionReceiver
+import com.sennheiser.hyperisland.design.DesignAssets
+import com.sennheiser.hyperisland.design.DesignSystem
+import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
@@ -38,7 +41,7 @@ class HyperIslandNotifier(private val context: Context) {
     }
 
     private fun ensureChannel() {
-        val channel = NotificationChannel(
+        val islandChannel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.channel_island_name),
             NotificationManager.IMPORTANCE_HIGH
@@ -48,7 +51,22 @@ class HyperIslandNotifier(private val context: Context) {
             enableVibration(false)
             setSound(null, null)
         }
-        notificationManager.createNotificationChannel(channel)
+        notificationManager.createNotificationChannel(islandChannel)
+
+        // IMPORTANCE_DEFAULT prevents heads-up expanded popup banners on Live Updates / Now Bar
+        // while remaining fully eligible for Android 16/17 status-bar pill & Now Bar promotion.
+        val liveUpdatesChannel = NotificationChannel(
+            CHANNEL_ID_LIVE_UPDATES,
+            "Live Updates / Now Bar",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.channel_island_desc)
+            setShowBadge(false)
+            enableVibration(false)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        notificationManager.createNotificationChannel(liveUpdatesChannel)
     }
 
     fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean) {
@@ -56,6 +74,9 @@ class HyperIslandNotifier(private val context: Context) {
         val colorTheme = prefs.batteryColorTheme
         val activeAccent = HeadphoneIconRenderer.resolveAppAccentColor(context, prefs.appUiTheme)
         val activeAccentHex = HeadphoneIconRenderer.toHexColor(activeAccent)
+        val systemInfo = SystemUiDetector.detect()
+        val vendor = DesignSystem.resolveVendor(prefs.appUiTheme, systemInfo)
+        val assets = DesignAssets.forVendor(vendor)
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val codecSuffix = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
@@ -95,6 +116,8 @@ class HyperIslandNotifier(private val context: Context) {
         val pillRightBitmap = when (displayMode) {
             BatteryDisplayMode.HYPER_OS_BATTERY ->
                 HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
                 HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
@@ -120,9 +143,12 @@ class HyperIslandNotifier(private val context: Context) {
         val ancTransPending = buildAncPendingIntent(102, AncActionReceiver.ACTION_ANC_TRANSPARENCY)
         val ancOffPending = buildAncPendingIntent(103, AncActionReceiver.ACTION_ANC_OFF)
 
-        val ancOnAction = Notification.Action.Builder(Icon.createWithBitmap(ancOnBmp), AncMode.ANC.shortLabel, ancOnPending).build()
-        val ancTransAction = Notification.Action.Builder(Icon.createWithBitmap(ancTransBmp), AncMode.TRANSPARENCY.shortLabel, ancTransPending).build()
-        val ancOffAction = Notification.Action.Builder(Icon.createWithBitmap(ancOffBmp), AncMode.OFF.shortLabel, ancOffPending).build()
+        val ancOnLabel = if (state.ancMode == AncMode.ANC) "● ${AncMode.ANC.shortLabel}" else AncMode.ANC.shortLabel
+        val ancTransLabel = if (state.ancMode == AncMode.TRANSPARENCY) "● ${AncMode.TRANSPARENCY.shortLabel}" else AncMode.TRANSPARENCY.shortLabel
+        val ancOffLabel = if (state.ancMode == AncMode.OFF) "● ${AncMode.OFF.shortLabel}" else AncMode.OFF.shortLabel
+        val ancOnAction = Notification.Action.Builder(Icon.createWithBitmap(ancOnBmp), ancOnLabel, ancOnPending).build()
+        val ancTransAction = Notification.Action.Builder(Icon.createWithBitmap(ancTransBmp), ancTransLabel, ancTransPending).build()
+        val ancOffAction = Notification.Action.Builder(Icon.createWithBitmap(ancOffBmp), ancOffLabel, ancOffPending).build()
 
         val focusActionsBundle = Bundle().apply {
             putParcelable(ACTION_KEY_ANC_ON, ancOnAction)
@@ -130,51 +156,140 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(ACTION_KEY_ANC_OFF, ancOffAction)
         }
 
+        val fullModelTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
+            state.deviceName
+        } else {
+            "Sennheiser ${state.deviceName}"
+        }
+
+        // One line in the same order as the card: battery · codec · ANC state · runtime
+        val richText = buildString {
+            if (state.batteryLevel in 0..100) append(batteryText)
+            if (state.codecName.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append(state.codecName)
+            }
+            if (isNotEmpty()) append(" · ")
+            append(state.ancMode.fullLabel)
+            if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
+        }
+
         val tickerText = "${state.deviceName} $batteryText"
 
-        val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_accentum_plus)
-            .setContentTitle("${state.deviceName} · $batteryText")
-            .setContentText(subtitleText)
-            .setOngoing(!state.isTestMode)
-            .setOnlyAlertOnce(!expandIsland)
-            .setCategory(Notification.CATEGORY_STATUS)
+        val useHyperIsland = prefs.enableNativeHyperIsland
+        val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
+        val useNowBar = !useHyperIsland && !useLiveUpdates && prefs.enableNowBar
+        val activeChannelId = if (useLiveUpdates || useNowBar) CHANNEL_ID_LIVE_UPDATES else CHANNEL_ID
 
-        val notification = if (prefs.enableCustomExpandedCard) {
-            val customRv = buildExpandedRemoteViews(
+        val builder = Notification.Builder(context, activeChannelId)
+            .setSmallIcon(R.drawable.ic_accentum_plus)
+            .setContentTitle(fullModelTitle)
+            .setContentText(richText)
+            .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
+            .setOngoing(!state.isTestMode)
+            .setOnlyAlertOnce(if (useLiveUpdates || useNowBar) true else !expandIsland)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .apply {
+                if (!useHyperIsland) {
+                    setContentIntent(
+                        PendingIntent.getActivity(
+                            context,
+                            0,
+                            Intent(context, MainActivity::class.java),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+            }
+
+        val adaptiveBarColor = when {
+            useNowBar -> 0xFF3E91FF.toInt()
+            useLiveUpdates -> HeadphoneIconRenderer.getMaterialYouAccent(context)
+            else -> HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme)
+        }
+
+        if (useLiveUpdates || useNowBar) {
+            LiveUpdatesCompat.apply(
+                builder = builder,
                 state = state,
-                batteryText = batteryText,
-                colorTheme = colorTheme,
-                ancOnBmp = ancOnBmp,
-                ancTransBmp = ancTransBmp,
-                ancOffBmp = ancOffBmp,
-                ancOnPending = ancOnPending,
-                ancTransPending = ancTransPending,
-                ancOffPending = ancOffPending
+                enableLiveUpdates = useLiveUpdates,
+                enableNowBar = useNowBar,
+                useCompactStyle = prefs.enableCustomExpandedCard,
+                trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
+                barColor = adaptiveBarColor
             )
-            val customExtras = Bundle().apply {
-                putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
-                putBundle("miui.focus.pics", picsBundle)
-                putString("miui.focus.ticker", tickerText)
-                putParcelable("miui.focus.rv", customRv)
-                putParcelable("miui.focus.rvNight", customRv)
-                putBoolean("android.requestPromotedOngoing", true)
-            }
-            builder.addExtras(customExtras).build()
-        } else {
-            val resourceBundle = Bundle().apply {
-                putBundle("miui.focus.pics", picsBundle)
-                putBundle("miui.focus.actions", focusActionsBundle)
-                putBoolean("android.requestPromotedOngoing", true)
-            }
-            val built = builder
+
+            val smartControlPending = PendingIntent.getActivity(
+                context,
+                201,
+                buildSmartControlLaunchIntent(),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder
                 .addAction(ancOnAction)
                 .addAction(ancTransAction)
                 .addAction(ancOffAction)
-                .addExtras(resourceBundle)
-                .build()
-            built.extras.putString("miui.focus.param", islandJson)
-            built
+                .addAction(
+                    Notification.Action.Builder(
+                        Icon.createWithResource(context, assets.notificationIcon),
+                        "Smart Control ↗",
+                        smartControlPending
+                    ).build()
+                )
+        }
+
+        val customRv = buildExpandedRemoteViews(
+            state = state,
+            batteryText = batteryText,
+            colorTheme = colorTheme,
+            ancOnBmp = ancOnBmp,
+            ancTransBmp = ancTransBmp,
+            ancOffBmp = ancOffBmp,
+            ancOnPending = ancOnPending,
+            ancTransPending = ancTransPending,
+            ancOffPending = ancOffPending
+        )
+
+        // Adapt card styling to active system mode while keeping identical element layout
+        when {
+            useNowBar -> {
+                customRv.setInt(R.id.island_root, "setBackgroundResource", R.drawable.bg_island_card_oneui)
+                customRv.setInt(R.id.btn_open_smart_control, "setBackgroundResource", R.drawable.bg_island_btn_oneui)
+            }
+            useLiveUpdates -> {
+                customRv.setInt(R.id.island_root, "setBackgroundResource", R.drawable.bg_island_card_material)
+                customRv.setInt(R.id.btn_open_smart_control, "setBackgroundResource", R.drawable.bg_island_btn_material)
+            }
+            else -> {
+                customRv.setInt(R.id.island_root, "setBackgroundResource", R.drawable.bg_island_card_hyperos)
+            }
+        }
+
+        val notification = when {
+            useHyperIsland && prefs.enableCustomExpandedCard -> {
+                val customExtras = Bundle().apply {
+                    putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
+                    putBundle("miui.focus.pics", picsBundle)
+                    putString("miui.focus.ticker", tickerText)
+                    putParcelable("miui.focus.rv", customRv)
+                    putParcelable("miui.focus.rvNight", customRv)
+                }
+                builder.addExtras(customExtras).build()
+            }
+            useHyperIsland -> {
+                val resourceBundle = Bundle().apply {
+                    putBundle("miui.focus.pics", picsBundle)
+                    putBundle("miui.focus.actions", focusActionsBundle)
+                }
+                val built = builder.addExtras(resourceBundle).build()
+                built.extras.putString("miui.focus.param", islandJson)
+                built
+            }
+            else -> {
+                // Android 16 Live Updates & One UI 8 Now Bar strictly forbid setCustomContentView/RemoteViews.
+                // Both Design 1 (ProgressStyle) and Design 2 (BigTextStyle) are applied via LiveUpdatesCompat.apply() above.
+                builder.build()
+            }
         }
 
         notificationManager.notify(NOTIFICATION_ID, notification)
@@ -192,12 +307,12 @@ class HyperIslandNotifier(private val context: Context) {
         ancOffPending: PendingIntent
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.hyper_island_expanded)
-        val fullModelTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
+        val rvTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
             state.deviceName
         } else {
             "Sennheiser ${state.deviceName}"
         }
-        rv.setTextViewText(R.id.tv_island_title, fullModelTitle)
+        rv.setTextViewText(R.id.tv_island_title, rvTitle)
         rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
 
         rv.setTextViewText(R.id.tv_island_battery, batteryText)
@@ -472,6 +587,7 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         const val CHANNEL_ID = "sennheiser_hyper_island_channel"
+        const val CHANNEL_ID_LIVE_UPDATES = "sennheiser_live_updates_channel"
         const val NOTIFICATION_ID = 4201
         private const val PIC_HEADPHONE_PILL = "miui.focus.pic_headphone_pill"
         private const val PIC_HEADPHONE_CARD = "miui.focus.pic_headphone_card"

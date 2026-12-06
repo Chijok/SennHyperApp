@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/island_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="#090B0F"
@@ -17,8 +18,8 @@
 
         <ImageView
             android:id="@+id/iv_island_hero"
-            android:layout_width="74dp"
-            android:layout_height="74dp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
             android:contentDescription="Sennheiser Headphones"
             android:scaleType="fitCenter" />
 
@@ -37,7 +38,7 @@
                 android:maxLines="1"
                 android:text="Sennheiser ACCENTUM Plus"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -53,7 +54,7 @@
                     android:layout_height="wrap_content"
                     android:text="84%"
                     android:textColor="#009CDE"
-                    android:textSize="15sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -68,7 +69,7 @@
                     android:paddingBottom="2dp"
                     android:text="aptX Adaptive"
                     android:textColor="#CBD5E1"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -81,7 +82,7 @@
                 android:maxLines="1"
                 android:text="Шумопоглинання · ≈ 42 год"
                 android:textColor="#94A3B8"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -94,15 +95,15 @@
 
         <ImageView
             android:id="@+id/btn_island_anc_on"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:contentDescription="ANC"
             android:scaleType="fitCenter" />
 
         <ImageView
             android:id="@+id/btn_island_anc_trans"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_marginStart="10dp"
             android:layout_marginEnd="10dp"
             android:contentDescription="Прозорість"
@@ -110,15 +111,15 @@
 
         <ImageView
             android:id="@+id/btn_island_anc_off"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:contentDescription="Вимк"
             android:scaleType="fitCenter" />
 
         <TextView
             android:id="@+id/btn_open_smart_control"
             android:layout_width="0dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:background="@drawable/bg_island_smart_btn"
@@ -126,7 +127,7 @@
             android:maxLines="1"
             android:text="Smart Control ↗"
             android:textColor="#E2E8F0"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
