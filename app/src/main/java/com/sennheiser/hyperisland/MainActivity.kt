@@ -176,7 +176,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
 import com.sennheiser.hyperisland.media.MediaPlaybackController
 import com.sennheiser.hyperisland.media.MediaPlaybackState
@@ -378,6 +380,29 @@ private fun SennHyperAppRoot(
         }
     }
 
+    val statsScrollState = rememberScrollState()
+    val appearanceScrollState = rememberScrollState()
+    val settingsScrollState = rememberScrollState()
+    var diagnosticsScrollY by remember { mutableIntStateOf(0) }
+    var highlightNotifPermsToken by remember { mutableIntStateOf(0) }
+    var highlightNotifPerms by remember { mutableStateOf(false) }
+
+    LaunchedEffect(highlightNotifPermsToken) {
+        if (highlightNotifPermsToken > 0) {
+            highlightNotifPerms = true
+            delay(260)
+            val targetY = (diagnosticsScrollY - 40).coerceAtLeast(0)
+            settingsScrollState.animateScrollTo(targetY)
+            delay(3600)
+            highlightNotifPerms = false
+        }
+    }
+
+    val openNotifPermissionGuide: () -> Unit = {
+        navigateToTab(AppTab.SETTINGS)
+        highlightNotifPermsToken += 1
+    }
+
     Scaffold(
         containerColor = bgColor,
         bottomBar = {
@@ -423,7 +448,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.11.2") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.12.0") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -438,10 +463,15 @@ private fun SennHyperAppRoot(
             key = { AppTab.entries[it].name }
         ) { page ->
         val tab = AppTab.entries[page]
+        val tabScrollState = when (tab) {
+            AppTab.STATS -> statsScrollState
+            AppTab.APPEARANCE -> appearanceScrollState
+            AppTab.SETTINGS -> settingsScrollState
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(tabScrollState)
                 .padding(
                     start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
@@ -471,7 +501,8 @@ private fun SennHyperAppRoot(
                             statsBlockOrder = updated
                             prefs.statsBlockOrder = updated
                         }
-                    }
+                    },
+                    onOpenNotifPermissionGuide = openNotifPermissionGuide
                 )
 
                 AppTab.APPEARANCE -> AppearanceTabContent(
@@ -568,7 +599,9 @@ private fun SennHyperAppRoot(
                         pinnedMac = it
                         prefs.targetDeviceMac = it
                     },
-                    onRequestPermissions = onRequestPermissions
+                    onRequestPermissions = onRequestPermissions,
+                    highlightNotifPerms = highlightNotifPerms,
+                    onDiagnosticsPositioned = { diagnosticsScrollY = it }
                 )
             }
         }
@@ -601,7 +634,8 @@ private fun StatsTabContent(
     blockOrder: List<String>,
     isEditingOrder: Boolean,
     onToggleEditOrder: () -> Unit,
-    onMoveBlock: (index: Int, delta: Int) -> Unit
+    onMoveBlock: (index: Int, delta: Int) -> Unit,
+    onOpenNotifPermissionGuide: () -> Unit = {}
 ) {
     val view = LocalView.current
 
@@ -784,7 +818,8 @@ private fun StatsTabContent(
                     SystemMediaPlayerCard(
                         context = context,
                         media = mediaState,
-                        deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій"
+                        deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій",
+                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide
                     )
                 }
             }
@@ -960,7 +995,9 @@ private fun SettingsTabContent(
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
     onPinnedMacChange: (String) -> Unit,
-    onRequestPermissions: () -> Unit
+    onRequestPermissions: () -> Unit,
+    highlightNotifPerms: Boolean = false,
+    onDiagnosticsPositioned: (Int) -> Unit = {}
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
     val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
@@ -1207,16 +1244,26 @@ private fun SettingsTabContent(
     val settingsView = LocalView.current
 
     // 4. Unified Permissions & System Diagnostics (segmented Expressive tiles in Material Expressive)
-    val diagItems: List<@Composable () -> Unit> = listOf(
-        {
+    val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
+    val hyperOsApiSupported = systemInfo.isHyperOs
+    val nowBarApiSupported = systemInfo.isOneUi && luSupported
+    val hasAnySupportedApi = hyperOsApiSupported || luSupported || nowBarApiSupported
+    val devOptionsEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+    }
+
+    val diagItems: List<@Composable () -> Unit> = buildList {
+        add {
             DiagnosticRow(
                 label = "Система",
                 value = systemInfo.displayName,
-                ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID
+                ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID,
+                optional = hasAnySupportedApi
             )
-        },
-        {
-            val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
+        }
+        add {
             DiagnosticRow(
                 label = "Live Updates API",
                 value = when {
@@ -1225,6 +1272,7 @@ private fun SettingsTabContent(
                     else -> "Дозволити →"
                 },
                 ok = luSupported && canPromote,
+                optional = !luSupported && hasAnySupportedApi,
                 onClick = if (luSupported && !canPromote) {
                     {
                         performSystemHaptic(context, settingsView)
@@ -1232,9 +1280,8 @@ private fun SettingsTabContent(
                     }
                 } else null
             )
-        },
-        {
-            val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
+        }
+        add {
             DiagnosticRow(
                 label = "Now Bar",
                 value = when {
@@ -1243,16 +1290,35 @@ private fun SettingsTabContent(
                     canPromote -> "Підтримується"
                     else -> "Дозволити →"
                 },
-                ok = systemInfo.isOneUi && luSupported && canPromote,
-                onClick = if (systemInfo.isOneUi && luSupported && !canPromote) {
+                ok = nowBarApiSupported && canPromote,
+                optional = !nowBarApiSupported && hasAnySupportedApi,
+                onClick = if (nowBarApiSupported && !canPromote) {
                     {
                         performSystemHaptic(context, settingsView)
                         LiveUpdatesCompat.openPromotedNotificationSettings(context)
                     }
                 } else null
             )
-        },
-        {
+        }
+        if (systemInfo.isOneUi) {
+            add {
+                DiagnosticRow(
+                    label = "Now Bar (для всіх програм)",
+                    subtitle = "Параметри розробника → Додаткові → Програми → Живі сповіщення",
+                    value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
+                    ok = false,
+                    optional = true,
+                    onClick = {
+                        performSystemHaptic(context, settingsView)
+                        val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        if (runCatching { context.startActivity(devIntent) }.isFailure) {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
+                        }
+                    }
+                )
+            }
+        }
+        add {
             DiagnosticRow(
                 label = "Дозвіл Bluetooth",
                 value = if (hasBtPerm) "Надано" else "Надати →",
@@ -1264,12 +1330,13 @@ private fun SettingsTabContent(
                     }
                 } else null
             )
-        },
-        {
+        }
+        add {
             DiagnosticRow(
                 label = "Поверх інших вікон",
                 value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
                 ok = hasOverlayPerm,
+                optional = !overlayEnabled,
                 onClick = {
                     performSystemHaptic(context, settingsView)
                     val intent = Intent(
@@ -1279,15 +1346,16 @@ private fun SettingsTabContent(
                     runCatching { context.startActivity(intent) }
                 }
             )
-        },
-        {
+        }
+        add {
             DiagnosticRow(
                 label = "Focus Notification",
                 value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
-                ok = hasFocusPerm
+                ok = hasFocusPerm,
+                optional = !systemInfo.isHyperOs && hasAnySupportedApi
             )
-        },
-        {
+        }
+        add {
             DiagnosticRow(
                 label = "Без обмежень батареї",
                 value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
@@ -1301,23 +1369,25 @@ private fun SettingsTabContent(
                     runCatching { context.startActivity(intent) }
                 }
             )
-        },
-        {
+        }
+        add {
             DiagnosticRow(
                 label = "Читання сповіщень (плеєр)",
                 value = if (hasNotifAccess) "Надано" else "Увімкнути →",
                 ok = hasNotifAccess,
+                highlighted = highlightNotifPerms,
                 onClick = {
                     performSystemHaptic(context, settingsView)
                     MediaPlaybackController.openNotificationAccessSettings(context)
                 }
             )
-        },
-        {
+        }
+        add {
             DiagnosticRow(
                 label = "Обмежені налаштування",
                 value = "Відкрити →",
                 ok = hasNotifAccess,
+                highlighted = highlightNotifPerms,
                 onClick = {
                     performSystemHaptic(context, settingsView)
                     val intent = Intent(
@@ -1328,13 +1398,21 @@ private fun SettingsTabContent(
                 }
             )
         }
-    )
+    }
 
-    if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
-        ExpressiveSegmentedGroup(title = "Дозволи та діагностика", items = diagItems)
-    } else {
-        SectionCard(title = "Дозволи та діагностика") {
-            diagItems.forEach { it() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                onDiagnosticsPositioned(coords.positionInParent().y.roundToInt())
+            }
+    ) {
+        if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+            ExpressiveSegmentedGroup(title = "Дозволи та діагностика", items = diagItems)
+        } else {
+            SectionCard(title = "Дозволи та діагностика") {
+                diagItems.forEach { it() }
+            }
         }
     }
 
@@ -1982,36 +2060,72 @@ private fun DiagnosticRow(
     label: String,
     value: String,
     ok: Boolean,
+    optional: Boolean = false,
+    highlighted: Boolean = false,
+    subtitle: String? = null,
     onClick: (() -> Unit)? = null
 ) {
     val isActionLink = onClick != null && !ok
+    val accent = MaterialTheme.colorScheme.primary
+    val highlightBg by animateColorAsState(
+        targetValue = if (highlighted) accent.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "diagHighlightBg"
+    )
+    val highlightBorder by animateColorAsState(
+        targetValue = if (highlighted) accent.copy(alpha = 0.72f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "diagHighlightBorder"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(highlightBg)
+            .then(
+                if (highlighted) Modifier.border(1.2.dp, highlightBorder, RoundedCornerShape(12.dp))
+                else Modifier
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 6.dp, horizontal = 2.dp),
+            .padding(vertical = 7.dp, horizontal = if (highlighted) 8.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val isExprDiag = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+        val iconVector = when {
+            ok -> Icons.Rounded.CheckCircle
+            optional -> Icons.Rounded.Close
+            else -> Icons.Rounded.Warning
+        }
+        val iconTint = when {
+            isExprDiag && ok -> MaterialTheme.colorScheme.primary
+            optional -> Color(0xFF7D828C)
+            isExprDiag -> MaterialTheme.colorScheme.onSurfaceVariant
+            ok -> Color(0xFF34C759)
+            else -> Color(0xFFFF9F0A)
+        }
         Icon(
-            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+            imageVector = iconVector,
             contentDescription = null,
-            tint = when {
-                isExprDiag && ok -> MaterialTheme.colorScheme.primary
-                isExprDiag -> MaterialTheme.colorScheme.onSurfaceVariant
-                ok -> Color(0xFF34C759)
-                else -> Color(0xFFFF9F0A)
-            },
+            tint = iconTint,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
-        Text(
-            text = label,
-            color = if (onClick != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = if (onClick != null || highlighted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
         Spacer(Modifier.width(8.dp))
         Text(
             text = value,
@@ -2879,7 +2993,8 @@ private fun formatMediaTime(ms: Long): String {
 private fun SystemMediaPlayerCard(
     context: Context,
     media: MediaPlaybackState,
-    deviceLabel: String = "Цей пристрій"
+    deviceLabel: String = "Цей пристрій",
+    onOpenNotifPermissionGuide: () -> Unit = {}
 ) {
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs) {
@@ -2893,10 +3008,10 @@ private fun SystemMediaPlayerCard(
     val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     when (LocalAppUiTheme.current) {
-        AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
-        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel)
-        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
-        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress)
+        AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
+        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide)
+        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
+        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
     }
 }
 
@@ -2907,7 +3022,8 @@ private fun OneUiMediaPlayerCard(
     currentPosMs: Long,
     durationMs: Long,
     progress: Float,
-    deviceLabel: String
+    deviceLabel: String,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val waveAccent = remember(media.artworkColors) {
@@ -3272,7 +3388,8 @@ private fun OneUiMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }
@@ -3286,7 +3403,8 @@ private fun HyperOsMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val c1 = remember(media.artworkColors) {
@@ -3600,7 +3718,8 @@ private fun HyperOsMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }
@@ -3614,7 +3733,8 @@ private fun MaterialYouMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val accent = MaterialTheme.colorScheme.primary
@@ -3906,7 +4026,8 @@ private fun MaterialYouMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }
@@ -3920,7 +4041,8 @@ private fun SmartControlMediaPlayerCard(
     media: MediaPlaybackState,
     currentPosMs: Long,
     durationMs: Long,
-    progress: Float
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit
 ) {
     val mediaView = LocalView.current
     val accent = Color(0xFF009CDE)
@@ -4256,7 +4378,8 @@ private fun SmartControlMediaPlayerCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
-                        MediaPlaybackController.openNotificationAccessSettings(context)
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
                     }
                 )
             }
