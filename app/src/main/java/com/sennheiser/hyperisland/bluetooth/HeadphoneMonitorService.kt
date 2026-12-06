@@ -124,23 +124,32 @@ class HeadphoneMonitorService : Service() {
             }
 
             ACTION_TEST_ISLAND -> {
-                val battery = intent.getIntExtra(EXTRA_BATTERY_LEVEL, 84)
-                val selectedModel = prefs.resolveModel("ACCENTUM Plus")
-                val testState = HeadphoneState(
-                    isConnected = true,
-                    isTestMode = true,
-                    deviceName = selectedModel.displayName,
-                    deviceAddress = "00:1B:66:XX:XX:XX",
-                    model = selectedModel,
-                    batteryLevel = battery,
-                    codecName = selectedModel.defaultPreviewCodec,
-                    ancMode = HeadphoneStateStore.state.value.ancMode,
-                    source = BatterySource.SIMULATED,
-                    lastUpdatedMs = System.currentTimeMillis()
-                )
-                HeadphoneStateStore.update(testState)
-                dispatchIsland(testState, expandIsland = true)
-                scheduleAutoDismiss()
+                val current = HeadphoneStateStore.state.value
+                if (current.isConnected && !current.isTestMode) {
+                    // Headphones are connected: show island with real battery, real codec, and real ANC
+                    val resolved = prefs.resolveModel(current.deviceName)
+                    val realState = current.copy(model = resolved)
+                    dispatchIsland(realState, expandIsland = true)
+                    scheduleAutoDismiss()
+                } else {
+                    val battery = intent.getIntExtra(EXTRA_BATTERY_LEVEL, 84)
+                    val selectedModel = prefs.resolveModel("ACCENTUM Plus")
+                    val testState = HeadphoneState(
+                        isConnected = true,
+                        isTestMode = true,
+                        deviceName = selectedModel.displayName,
+                        deviceAddress = "00:1B:66:XX:XX:XX",
+                        model = selectedModel,
+                        batteryLevel = battery,
+                        codecName = selectedModel.defaultPreviewCodec,
+                        ancMode = current.ancMode,
+                        source = BatterySource.SIMULATED,
+                        lastUpdatedMs = System.currentTimeMillis()
+                    )
+                    HeadphoneStateStore.update(testState)
+                    dispatchIsland(testState, expandIsland = true)
+                    scheduleAutoDismiss()
+                }
             }
 
             ACTION_DISMISS_TEST -> {
