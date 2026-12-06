@@ -16,11 +16,11 @@
 
 | Xiaomi HyperOS | Samsung One UI | Material Expressive |
 | :---: | :---: | :---: |
-| ![HyperOS](docs/screenshots/hyperos-main.png) | ![One UI](docs/screenshots/oneui-main.png) | ![Material Expressive](docs/screenshots/expressive-main.png) |
+| ![HyperOS](docs/screenshots/hyperos-main.jpg) | ![One UI](docs/screenshots/oneui-main.jpg) | ![Material Expressive](docs/screenshots/expressive-main.jpg) |
 
 | Hyper Island | Live Updates / Now Bar |
 | :---: | :---: |
-| ![Hyper Island](docs/screenshots/hyper-island.png) | ![Live Updates](docs/screenshots/live-updates.png) |
+| ![Hyper Island](docs/screenshots/hyper-island.jpg) | ![Live Updates](docs/screenshots/live-updates.jpg) |
 
 ---
 
