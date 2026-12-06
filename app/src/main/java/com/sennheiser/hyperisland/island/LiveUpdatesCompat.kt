@@ -71,6 +71,7 @@ object LiveUpdatesCompat {
         builder.setOngoing(true)
         builder.setOnlyAlertOnce(true)
         builder.setCategory(Notification.CATEGORY_STATUS)
+        builder.setVisibility(Notification.VISIBILITY_PUBLIC)
         builder.setColor(barColor)
         builder.setWhen(System.currentTimeMillis())
         builder.setShowWhen(true)

@@ -41,7 +41,7 @@ class HyperIslandNotifier(private val context: Context) {
     }
 
     private fun ensureChannel() {
-        val channel = NotificationChannel(
+        val islandChannel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.channel_island_name),
             NotificationManager.IMPORTANCE_HIGH
@@ -51,7 +51,22 @@ class HyperIslandNotifier(private val context: Context) {
             enableVibration(false)
             setSound(null, null)
         }
-        notificationManager.createNotificationChannel(channel)
+        notificationManager.createNotificationChannel(islandChannel)
+
+        // IMPORTANCE_DEFAULT prevents heads-up expanded popup banners on Live Updates / Now Bar
+        // while remaining fully eligible for Android 16/17 status-bar pill & Now Bar promotion.
+        val liveUpdatesChannel = NotificationChannel(
+            CHANNEL_ID_LIVE_UPDATES,
+            "Live Updates / Now Bar",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.channel_island_desc)
+            setShowBadge(false)
+            enableVibration(false)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        notificationManager.createNotificationChannel(liveUpdatesChannel)
     }
 
     fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean) {
@@ -161,16 +176,21 @@ class HyperIslandNotifier(private val context: Context) {
 
         val tickerText = "${state.deviceName} $batteryText"
 
-        val builder = Notification.Builder(context, CHANNEL_ID)
+        val useHyperIsland = prefs.enableNativeHyperIsland
+        val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
+        val useNowBar = !useHyperIsland && !useLiveUpdates && prefs.enableNowBar
+        val activeChannelId = if (useLiveUpdates || useNowBar) CHANNEL_ID_LIVE_UPDATES else CHANNEL_ID
+
+        val builder = Notification.Builder(context, activeChannelId)
             .setSmallIcon(R.drawable.ic_accentum_plus)
             .setContentTitle(fullModelTitle)
             .setContentText(richText)
             .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
             .setOngoing(!state.isTestMode)
-            .setOnlyAlertOnce(!expandIsland)
+            .setOnlyAlertOnce(if (useLiveUpdates || useNowBar) true else !expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
             .apply {
-                if (!prefs.enableNativeHyperIsland) {
+                if (!useHyperIsland) {
                     setContentIntent(
                         PendingIntent.getActivity(
                             context,
@@ -181,10 +201,6 @@ class HyperIslandNotifier(private val context: Context) {
                     )
                 }
             }
-
-        val useHyperIsland = prefs.enableNativeHyperIsland
-        val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
-        val useNowBar = !useHyperIsland && !useLiveUpdates && prefs.enableNowBar
 
         val adaptiveBarColor = when {
             useNowBar -> 0xFF3E91FF.toInt()
@@ -571,6 +587,7 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         const val CHANNEL_ID = "sennheiser_hyper_island_channel"
+        const val CHANNEL_ID_LIVE_UPDATES = "sennheiser_live_updates_channel"
         const val NOTIFICATION_ID = 4201
         private const val PIC_HEADPHONE_PILL = "miui.focus.pic_headphone_pill"
         private const val PIC_HEADPHONE_CARD = "miui.focus.pic_headphone_card"
