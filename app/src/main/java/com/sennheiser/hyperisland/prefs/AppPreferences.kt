@@ -23,6 +23,38 @@ class AppPreferences(context: Context) {
 
     private val defaultSystemInfo by lazy { SystemUiDetector.detect() }
 
+    init {
+        normalizeExclusiveApiModes()
+    }
+
+    private fun normalizeExclusiveApiModes() {
+        val hasAnySaved = prefs.contains(KEY_NATIVE_ISLAND) ||
+            prefs.contains(KEY_LIVE_UPDATES) ||
+            prefs.contains(KEY_NOW_BAR)
+        if (!hasAnySaved) {
+            applyRecommendedApiForSystem()
+            return
+        }
+        val hyperOn = prefs.getBoolean(KEY_NATIVE_ISLAND, false)
+        val liveOn = prefs.getBoolean(KEY_LIVE_UPDATES, false)
+        val nowBarOn = prefs.getBoolean(KEY_NOW_BAR, false)
+        val activeCount = listOf(hyperOn, liveOn, nowBarOn).count { it }
+        if (activeCount > 1) {
+            applyRecommendedApiForSystem()
+        }
+    }
+
+    private fun applyRecommendedApiForSystem() {
+        val useHyper = defaultSystemInfo.isHyperOs
+        val useNowBar = !useHyper && defaultSystemInfo.isOneUi
+        val useLive = !useHyper && !useNowBar
+        prefs.edit()
+            .putBoolean(KEY_NATIVE_ISLAND, useHyper)
+            .putBoolean(KEY_LIVE_UPDATES, useLive)
+            .putBoolean(KEY_NOW_BAR, useNowBar)
+            .apply()
+    }
+
     var enableNativeHyperIsland: Boolean
         get() = prefs.getBoolean(KEY_NATIVE_ISLAND, defaultSystemInfo.isHyperOs)
         set(value) {

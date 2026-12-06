@@ -144,6 +144,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -276,9 +277,9 @@ class MainActivity : ComponentActivity() {
 private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
     if (theme == AppUiTheme.MATERIAL_YOU) {
         val dyn = dynamicDarkColorScheme(context)
-        val tintedBg = lerp(dyn.surfaceContainerLowest, dyn.primary, 0.055f)
-        val tintedTile = lerp(dyn.surfaceContainer, dyn.primary, 0.115f)
-        val tintedHigh = lerp(dyn.surfaceContainerHigh, dyn.primary, 0.17f)
+        val tintedBg = lerp(Color(0xFF06090B), dyn.primaryContainer, 0.30f)
+        val tintedTile = lerp(Color(0xFF0E1316), dyn.primaryContainer, 0.46f)
+        val tintedHigh = lerp(Color(0xFF151C20), dyn.primaryContainer, 0.60f)
         return dyn.copy(
             background = tintedBg,
             surface = tintedTile,
@@ -422,7 +423,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.11.0") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.11.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -2142,8 +2143,8 @@ private fun ThemedBottomNavBar(
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                         .animateContentSize(
                             animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
+                                dampingRatio = 0.94f,
+                                stiffness = 260f
                             )
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2154,28 +2155,28 @@ private fun ThemedBottomNavBar(
                         val interactionSource = remember { MutableInteractionSource() }
                         val pressed by interactionSource.collectIsPressedAsState()
                         val pressScale by animateFloatAsState(
-                            targetValue = if (pressed) 0.92f else 1f,
+                            targetValue = if (pressed) 0.96f else 1f,
                             animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
+                                dampingRatio = 0.92f,
+                                stiffness = 360f
                             ),
                             label = "exprBarScale"
                         )
                         val itemBg by animateColorAsState(
                             targetValue = if (selected) activePillBg else Color.Transparent,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
                             label = "exprBarBg"
                         )
                         val itemTint by animateColorAsState(
                             targetValue = if (selected) activeContent else inactiveContent,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
                             label = "exprBarTint"
                         )
                         val horizPad by animateDpAsState(
                             targetValue = if (selected) 18.dp else 14.dp,
                             animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
+                                dampingRatio = 0.94f,
+                                stiffness = 260f
                             ),
                             label = "exprBarPad"
                         )
@@ -2208,15 +2209,22 @@ private fun ThemedBottomNavBar(
                             )
                             AnimatedVisibility(
                                 visible = selected,
-                                enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                                enter = fadeIn(tween(durationMillis = 240, delayMillis = 40, easing = FastOutSlowInEasing)) +
                                     expandHorizontally(
                                         animationSpec = spring(
-                                            dampingRatio = 0.78f,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
+                                            dampingRatio = 0.94f,
+                                            stiffness = 260f
+                                        ),
+                                        expandFrom = Alignment.Start
                                     ),
-                                exit = fadeOut(tween(100)) +
-                                    shrinkHorizontally(animationSpec = tween(150))
+                                exit = fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                                    shrinkHorizontally(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.94f,
+                                            stiffness = 260f
+                                        ),
+                                        shrinkTowards = Alignment.Start
+                                    )
                             ) {
                                 Row {
                                     Spacer(Modifier.width(8.dp))
@@ -2326,8 +2334,8 @@ private fun ThemedBottomNavBar(
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth(0.74f)
-                    .widthIn(min = 248.dp, max = 280.dp)
+                    .fillMaxWidth(0.78f)
+                    .widthIn(min = 264.dp, max = 296.dp)
                     .height(64.dp)
                     .clip(CircleShape)
                     .background(Color(0xEB141518))
@@ -2415,7 +2423,7 @@ private fun ThemedBottomNavBar(
                                     performSystemHaptic(navContext, navView, stronger = false)
                                     onSelectTab(tab)
                                 }
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -2429,10 +2437,12 @@ private fun ThemedBottomNavBar(
                             Text(
                                 text = label,
                                 color = tint,
-                                fontSize = 10.5.sp,
-                                lineHeight = 12.sp,
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.5.sp,
+                                letterSpacing = (-0.2).sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

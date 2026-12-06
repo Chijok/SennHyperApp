@@ -71,6 +71,9 @@ object LiveUpdatesCompat {
         builder.setOngoing(true)
         builder.setOnlyAlertOnce(true)
         builder.setCategory(Notification.CATEGORY_STATUS)
+        builder.setColor(barColor)
+        builder.setWhen(System.currentTimeMillis())
+        builder.setShowWhen(true)
 
         val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
 
