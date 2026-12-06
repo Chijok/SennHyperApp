@@ -448,7 +448,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.12.0") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.12.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -2450,7 +2450,7 @@ private fun ThemedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth(0.78f)
                     .widthIn(min = 264.dp, max = 296.dp)
-                    .height(64.dp)
+                    .height(66.dp)
                     .clip(CircleShape)
                     .background(Color(0xEB141518))
                     .border(1.dp, Color(0x30FFFFFF), CircleShape)
@@ -2524,10 +2524,15 @@ private fun ThemedBottomNavBar(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items.forEachIndexed { idx, (tab, icon, label) ->
+                    items.forEachIndexed { idx, (tab, _, label) ->
                         val activeWeight = (1f - kotlin.math.abs(effectivePos - idx)).coerceIn(0f, 1f)
                         val selected = activeWeight > 0.5f
-                        val tint = Color.White.copy(alpha = 0.60f + 0.40f * activeWeight)
+                        val tint = Color.White.copy(alpha = 0.78f + 0.22f * activeWeight)
+                        val hyperIconRes = when (tab) {
+                            AppTab.STATS -> R.drawable.ic_hyperos_nav_stats
+                            AppTab.APPEARANCE -> R.drawable.ic_hyperos_nav_appearance
+                            AppTab.SETTINGS -> R.drawable.ic_hyperos_nav_settings
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -2542,19 +2547,19 @@ private fun ThemedBottomNavBar(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = icon,
+                                painter = painterResource(hyperIconRes),
                                 contentDescription = label,
                                 tint = tint,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = label,
                                 color = tint,
-                                fontSize = 9.5.sp,
+                                fontSize = 9.8.sp,
                                 lineHeight = 11.5.sp,
                                 letterSpacing = (-0.2).sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
