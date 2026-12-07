@@ -124,6 +124,7 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
@@ -448,7 +449,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.12.2") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.13.0") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -775,14 +776,14 @@ private fun StatsTabContent(
                     OutlinedButton(
                         onClick = {
                             performSystemHaptic(context, view, stronger = true)
-                            HyperIslandNotifier.openSmartControl(context)
+                            HyperIslandNotifier.openCompanionApp(context, state.model)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Відкрити Smart Control", fontWeight = FontWeight.SemiBold)
+                        Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp))
                         Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -1092,32 +1093,34 @@ private fun SettingsTabContent(
         }
     }
 
-    // 2. Model Selection (moved from Appearance)
+    // 2. Model Selection grouped by brand (Sennheiser, soundcore Space, Sony XM / CH)
     SectionCard(title = "Модель навушників") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ThemedChip(
-                selected = selectedModelPref == "auto",
-                onClick = { onModelPrefChange("auto") },
-                label = "Авто"
+        ThemedChip(
+            selected = selectedModelPref == "auto",
+            onClick = { onModelPrefChange("auto") },
+            label = "Авто (визначення за Bluetooth)"
+        )
+        HeadphoneBrand.entries.forEach { brand ->
+            val brandModels = HeadphoneModel.entries.filter { it.brand == brand }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = brand.groupTitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
             )
-            HeadphoneModel.entries.forEach { model ->
-                ThemedChip(
-                    selected = selectedModelPref == model.prefValue,
-                    onClick = { onModelPrefChange(model.prefValue) },
-                    label = model.displayName,
-                    leadingContent = {
-                        Image(
-                            painter = painterResource(id = model.imageRes),
-                            contentDescription = model.displayName,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                        )
-                    }
-                )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                brandModels.forEach { model ->
+                    ThemedChip(
+                        selected = selectedModelPref == model.prefValue,
+                        onClick = { onModelPrefChange(model.prefValue) },
+                        label = model.displayName
+                    )
+                }
             }
         }
     }
@@ -1419,7 +1422,7 @@ private fun SettingsTabContent(
     // 5. Bluetooth & Target Device
     SectionCard(title = "Bluetooth і пристрій") {
         Text(
-            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання Sennheiser:",
+            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання (Sennheiser, soundcore, Sony):",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
@@ -1427,7 +1430,7 @@ private fun SettingsTabContent(
         ThemedChip(
             selected = pinnedMac.isEmpty(),
             onClick = { onPinnedMacChange("") },
-            label = "Авто (усі Sennheiser)"
+            label = "Авто (усі підтримувані)"
         )
         pairedDevices.forEach { (name, mac) ->
             Spacer(Modifier.height(6.dp))
@@ -1630,7 +1633,7 @@ private fun ExpandedCardStyleVisual(
                                 .background(Color(0xFF1E2430)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Smart Control ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Text("${model.brand.companionAppName} ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

@@ -25,6 +25,7 @@ import com.sennheiser.hyperisland.island.HyperIslandNotifier
 import com.sennheiser.hyperisland.island.IslandOverlayManager
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatterySource
+import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
@@ -228,7 +229,7 @@ class HeadphoneMonitorService : Service() {
                 val task = Runnable {
                     pendingCodecQueryRunnable = null
                     val curBefore = HeadphoneStateStore.state.value
-                    if (!curBefore.isConnected || curBefore.isTestMode || curBefore.codecName.isNotBlank()) return@Runnable
+                    if (!curBefore.isConnected || curBefore.isTestMode || curBefore.codecName.isNotBlank() || curBefore.model.brand != HeadphoneBrand.SENNHEISER) return@Runnable
                     lastGaiaCodecQueryMs = System.currentTimeMillis()
                     SennheiserAncController.queryActiveCodec(this, addr) { gaiaCodec, gaiaNote ->
                         val finalNote = gaiaNote.ifBlank { note }
@@ -447,7 +448,7 @@ class HeadphoneMonitorService : Service() {
         HeadphoneStateStore.updateAncMode(mode, "Перемикання...")
         val current = HeadphoneStateStore.state.value
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
-            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode) { _, message ->
+            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode, current.model) { _, message ->
                 HeadphoneStateStore.updateAncStatus(message)
             }
         } else {

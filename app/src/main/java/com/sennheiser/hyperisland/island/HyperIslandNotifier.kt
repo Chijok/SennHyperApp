@@ -24,6 +24,7 @@ import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import org.json.JSONArray
@@ -156,11 +157,7 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(ACTION_KEY_ANC_OFF, ancOffAction)
         }
 
-        val fullModelTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
-            state.deviceName
-        } else {
-            "Sennheiser ${state.deviceName}"
-        }
+        val fullModelTitle = state.model.fullTitle(state.deviceName)
 
         // One line in the same order as the card: battery · codec · ANC state · runtime
         val richText = buildString {
@@ -219,23 +216,25 @@ class HyperIslandNotifier(private val context: Context) {
                 barColor = adaptiveBarColor
             )
 
-            val smartControlPending = PendingIntent.getActivity(
+            val companionPending = PendingIntent.getActivity(
                 context,
                 201,
-                buildSmartControlLaunchIntent(),
+                buildCompanionAppLaunchIntent(state.model),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder
-                .addAction(ancOnAction)
-                .addAction(ancTransAction)
-                .addAction(ancOffAction)
-                .addAction(
-                    Notification.Action.Builder(
-                        Icon.createWithResource(context, assets.notificationIcon),
-                        "Smart Control ↗",
-                        smartControlPending
-                    ).build()
-                )
+            if (state.model.supportsAnc) {
+                builder
+                    .addAction(ancOnAction)
+                    .addAction(ancTransAction)
+                    .addAction(ancOffAction)
+            }
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, assets.notificationIcon),
+                    "${state.model.brand.companionAppName} ↗",
+                    companionPending
+                ).build()
+            )
         }
 
         val customRv = buildExpandedRemoteViews(
@@ -307,11 +306,7 @@ class HyperIslandNotifier(private val context: Context) {
         ancOffPending: PendingIntent
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.hyper_island_expanded)
-        val rvTitle = if (state.deviceName.contains("Sennheiser", ignoreCase = true)) {
-            state.deviceName
-        } else {
-            "Sennheiser ${state.deviceName}"
-        }
+        val rvTitle = state.model.fullTitle(state.deviceName)
         rv.setTextViewText(R.id.tv_island_title, rvTitle)
         rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
 
@@ -340,29 +335,27 @@ class HyperIslandNotifier(private val context: Context) {
         rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
         rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
 
-        val smartControlIntent = buildSmartControlLaunchIntent()
-        val smartControlPending = PendingIntent.getActivity(
+        val companionIntent = buildCompanionAppLaunchIntent(state.model)
+        val companionPending = PendingIntent.getActivity(
             context,
             201,
-            smartControlIntent,
+            companionIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        rv.setOnClickPendingIntent(R.id.btn_open_smart_control, smartControlPending)
+        rv.setTextViewText(R.id.btn_open_smart_control, "${state.model.brand.companionAppName} ↗")
+        rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
 
         return rv
     }
 
-    private fun buildSmartControlLaunchIntent(): Intent {
+    private fun buildCompanionAppLaunchIntent(model: HeadphoneModel): Intent {
         val pm = context.packageManager
-        val plusIntent = pm.getLaunchIntentForPackage("com.sonova.chb.control")
-        if (plusIntent != null) {
-            plusIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return plusIntent
-        }
-        val legacyIntent = pm.getLaunchIntentForPackage("com.sennheiser.control")
-        if (legacyIntent != null) {
-            legacyIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return legacyIntent
+        for (pkg in model.brand.companionPackages) {
+            val launch = pm.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                return launch
+            }
         }
         return Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -574,17 +567,20 @@ class HyperIslandNotifier(private val context: Context) {
     }
 
     companion object {
-        fun openSmartControl(context: Context) {
+        fun openCompanionApp(context: Context, model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS) {
             val pm = context.packageManager
-            val intent = pm.getLaunchIntentForPackage("com.sonova.chb.control")
-                ?: pm.getLaunchIntentForPackage("com.sennheiser.control")
-                ?: Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://play.google.com/store/apps/details?id=com.sonova.chb.control")
-                )
+            val primaryPkg = model.brand.companionPackages.first()
+            val intent = model.brand.companionPackages.firstNotNullOfOrNull { pkg ->
+                pm.getLaunchIntentForPackage(pkg)
+            } ?: Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$primaryPkg")
+            )
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }
         }
+
+        fun openSmartControl(context: Context) = openCompanionApp(context, HeadphoneModel.ACCENTUM_PLUS)
 
         const val CHANNEL_ID = "sennheiser_hyper_island_channel"
         const val CHANNEL_ID_LIVE_UPDATES = "sennheiser_live_updates_channel"

@@ -18,6 +18,8 @@
     <queries>
         <package android:name="com.sonova.chb.control" />
         <package android:name="com.sennheiser.control" />
+        <package android:name="com.oceanwing.soundcore" />
+        <package android:name="com.sony.songpal.mdr" />
     </queries>
 
     <uses-feature
