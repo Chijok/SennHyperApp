@@ -144,9 +144,10 @@ class HyperIslandNotifier(private val context: Context) {
         val ancTransPending = buildAncPendingIntent(102, AncActionReceiver.ACTION_ANC_TRANSPARENCY)
         val ancOffPending = buildAncPendingIntent(103, AncActionReceiver.ACTION_ANC_OFF)
 
-        val ancOnLabel = if (state.ancMode == AncMode.ANC) "● ${AncMode.ANC.shortLabel}" else AncMode.ANC.shortLabel
-        val ancTransLabel = if (state.ancMode == AncMode.TRANSPARENCY) "● ${AncMode.TRANSPARENCY.shortLabel}" else AncMode.TRANSPARENCY.shortLabel
-        val ancOffLabel = if (state.ancMode == AncMode.OFF) "● ${AncMode.OFF.shortLabel}" else AncMode.OFF.shortLabel
+        val showActiveDot = !systemInfo.isColorOsOrOxygenOs
+        val ancOnLabel = if (showActiveDot && state.ancMode == AncMode.ANC) "● ${AncMode.ANC.shortLabel}" else AncMode.ANC.shortLabel
+        val ancTransLabel = if (showActiveDot && state.ancMode == AncMode.TRANSPARENCY) "● ${AncMode.TRANSPARENCY.shortLabel}" else AncMode.TRANSPARENCY.shortLabel
+        val ancOffLabel = if (showActiveDot && state.ancMode == AncMode.OFF) "● ${AncMode.OFF.shortLabel}" else AncMode.OFF.shortLabel
         val ancOnAction = Notification.Action.Builder(Icon.createWithBitmap(ancOnBmp), ancOnLabel, ancOnPending).build()
         val ancTransAction = Notification.Action.Builder(Icon.createWithBitmap(ancTransBmp), ancTransLabel, ancTransPending).build()
         val ancOffAction = Notification.Action.Builder(Icon.createWithBitmap(ancOffBmp), ancOffLabel, ancOffPending).build()
