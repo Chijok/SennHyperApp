@@ -115,7 +115,8 @@ class HeadphoneMonitorService : Service() {
                     val resolved = prefs.resolveModel(current.deviceName)
                     val updated = current.copy(
                         model = resolved,
-                        deviceName = if (current.isTestMode) resolved.displayName else current.deviceName
+                        deviceName = if (current.isTestMode) resolved.displayName else current.deviceName,
+                        codecName = if (current.isTestMode) resolved.defaultPreviewCodec else current.codecName
                     )
                     HeadphoneStateStore.update(updated)
                     if (autoDismissRunnable != null || current.isTestMode) {

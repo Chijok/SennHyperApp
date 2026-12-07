@@ -449,7 +449,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.13.2") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.13.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -899,8 +899,8 @@ private fun AppearanceTabContent(
     SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Новий стиль (RemoteViews)",
-                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Фото, кодек, ANC та Smart Control",
+                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Новий стиль (RemoteViews)",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та ${previewModel.brand.companionAppName}",
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -913,8 +913,8 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
-                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Компактна системна картка + кнопки ANC",
+                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
+                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна системна картка + кнопки ANC",
                 isNewStyle = false,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -1532,7 +1532,7 @@ private fun ExpandedCardStyleVisual(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = if (isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
+                                text = if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1540,7 +1540,7 @@ private fun ExpandedCardStyleVisual(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isNewStyle) {
+                                text = if (!isNewStyle) {
                                     "${model.displayName} · $codecName"
                                 } else {
                                     "$codecName\n≈ ${(batteryLevel / 100f * model.ratedHours).roundToInt()} год роботи"
@@ -1548,7 +1548,7 @@ private fun ExpandedCardStyleVisual(
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 10.sp,
                                 lineHeight = 13.sp,
-                                maxLines = if (isNewStyle) 1 else 2,
+                                maxLines = if (!isNewStyle) 1 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
