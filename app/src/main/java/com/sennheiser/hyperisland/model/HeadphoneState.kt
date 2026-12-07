@@ -105,28 +105,26 @@ enum class HeadphoneModel(
     MOMENTUM_4("momentum_4", HeadphoneBrand.SENNHEISER, "MOMENTUM 4", 60f, "aptX Adaptive", R.drawable.img_model_momentum4),
     MOMENTUM_5("momentum_5", HeadphoneBrand.SENNHEISER, "MOMENTUM 5", 65f, "aptX Lossless", R.drawable.img_model_momentum5),
 
-    // Anker soundcore Space series (temporary placeholder artwork until custom PNGs are added)
-    SOUNDCORE_SPACE_ONE("space_one", HeadphoneBrand.SOUNDCORE, "Space One", 40f, "LDAC", R.drawable.img_model_accentum_plus),
-    SOUNDCORE_SPACE_ONE_PRO("space_one_pro", HeadphoneBrand.SOUNDCORE, "Space One Pro", 40f, "LDAC", R.drawable.img_model_accentum_plus),
-    SOUNDCORE_SPACE_2("space_2", HeadphoneBrand.SOUNDCORE, "Space 2", 50f, "LDAC", R.drawable.img_model_accentum_plus),
-    SOUNDCORE_SPACE_Q45("space_q45", HeadphoneBrand.SOUNDCORE, "Space Q45", 50f, "LDAC", R.drawable.img_model_accentum_plus),
-    SOUNDCORE_SPACE_A40("space_a40", HeadphoneBrand.SOUNDCORE, "Space A40", 10f, "LDAC", R.drawable.img_model_accentum_plus),
+    // Anker soundcore Space series (over-ear)
+    SOUNDCORE_SPACE_ONE("space_one", HeadphoneBrand.SOUNDCORE, "Space One", 40f, "LDAC", R.drawable.img_model_space_one),
+    SOUNDCORE_SPACE_ONE_PRO("space_one_pro", HeadphoneBrand.SOUNDCORE, "Space One Pro", 40f, "LDAC", R.drawable.img_model_space_one_pro),
+    SOUNDCORE_SPACE_2("space_2", HeadphoneBrand.SOUNDCORE, "Space 2", 50f, "LDAC", R.drawable.img_model_space_2),
+    SOUNDCORE_SPACE_2_PRO("space_2_pro", HeadphoneBrand.SOUNDCORE, "Space 2 Pro", 50f, "LDAC", R.drawable.img_model_space_2_pro),
+    SOUNDCORE_SPACE_Q45("space_q45", HeadphoneBrand.SOUNDCORE, "Space Q45", 50f, "LDAC", R.drawable.img_model_space_q45),
 
-    // Sony 1000XM series
-    SONY_WH_1000XM3("wh_1000xm3", HeadphoneBrand.SONY, "WH-1000XM3", 30f, "LDAC", R.drawable.img_model_momentum4, usesSonyMdrV1 = true),
-    SONY_WH_1000XM4("wh_1000xm4", HeadphoneBrand.SONY, "WH-1000XM4", 30f, "LDAC", R.drawable.img_model_momentum4),
-    SONY_WH_1000XM5("wh_1000xm5", HeadphoneBrand.SONY, "WH-1000XM5", 30f, "LDAC", R.drawable.img_model_momentum4),
-    SONY_WH_1000XM6("wh_1000xm6", HeadphoneBrand.SONY, "WH-1000XM6", 30f, "LDAC", R.drawable.img_model_momentum4),
-    SONY_WF_1000XM4("wf_1000xm4", HeadphoneBrand.SONY, "WF-1000XM4", 8f, "LDAC", R.drawable.img_model_momentum4),
-    SONY_WF_1000XM5("wf_1000xm5", HeadphoneBrand.SONY, "WF-1000XM5", 8f, "LDAC", R.drawable.img_model_momentum4),
+    // Sony 1000XM series (over-ear)
+    SONY_WH_1000XM3("wh_1000xm3", HeadphoneBrand.SONY, "WH-1000XM3", 30f, "LDAC", R.drawable.img_model_wh_1000xm3, usesSonyMdrV1 = true),
+    SONY_WH_1000XM4("wh_1000xm4", HeadphoneBrand.SONY, "WH-1000XM4", 30f, "LDAC", R.drawable.img_model_wh_1000xm4),
+    SONY_WH_1000XM5("wh_1000xm5", HeadphoneBrand.SONY, "WH-1000XM5", 30f, "LDAC", R.drawable.img_model_wh_1000xm5),
+    SONY_WH_1000XM6("wh_1000xm6", HeadphoneBrand.SONY, "WH-1000XM6", 30f, "LDAC", R.drawable.img_model_wh_1000xm6),
 
-    // Sony CH series
-    SONY_WH_CH730N("wh_ch730n", HeadphoneBrand.SONY, "WH-CH730N", 50f, "AAC", R.drawable.img_model_momentum4),
-    SONY_WH_CH720N("wh_ch720n", HeadphoneBrand.SONY, "WH-CH720N", 35f, "AAC", R.drawable.img_model_momentum4),
-    SONY_WH_CH710N("wh_ch710n", HeadphoneBrand.SONY, "WH-CH710N", 35f, "AAC", R.drawable.img_model_momentum4, usesSonyMdrV1 = true),
-    SONY_WH_CH700N("wh_ch700n", HeadphoneBrand.SONY, "WH-CH700N", 35f, "aptX HD", R.drawable.img_model_momentum4, usesSonyMdrV1 = true),
-    SONY_WH_CH530("wh_ch530", HeadphoneBrand.SONY, "WH-CH530", 55f, "AAC", R.drawable.img_model_momentum4, supportsAnc = false),
-    SONY_WH_CH520("wh_ch520", HeadphoneBrand.SONY, "WH-CH520", 50f, "AAC", R.drawable.img_model_momentum4, supportsAnc = false);
+    // Sony CH series (over-ear / on-ear)
+    SONY_WH_CH730N("wh_ch730n", HeadphoneBrand.SONY, "WH-CH730N", 50f, "AAC", R.drawable.img_model_wh_ch730n),
+    SONY_WH_CH720N("wh_ch720n", HeadphoneBrand.SONY, "WH-CH720N", 35f, "AAC", R.drawable.img_model_wh_ch720n),
+    SONY_WH_CH710N("wh_ch710n", HeadphoneBrand.SONY, "WH-CH710N", 35f, "AAC", R.drawable.img_model_wh_ch710n, usesSonyMdrV1 = true),
+    SONY_WH_CH700N("wh_ch700n", HeadphoneBrand.SONY, "WH-CH700N", 35f, "aptX HD", R.drawable.img_model_wh_ch700n, usesSonyMdrV1 = true),
+    SONY_WH_CH530("wh_ch530", HeadphoneBrand.SONY, "WH-CH530", 55f, "AAC", R.drawable.img_model_wh_ch530, supportsAnc = false),
+    SONY_WH_CH520("wh_ch520", HeadphoneBrand.SONY, "WH-CH520", 50f, "AAC", R.drawable.img_model_wh_ch520, supportsAnc = false);
 
     fun fullTitle(rawDeviceName: String? = null): String {
         val base = rawDeviceName?.takeIf { it.isNotBlank() } ?: displayName
@@ -147,22 +145,18 @@ enum class HeadphoneModel(
             val lower = name?.lowercase()?.trim() ?: return ACCENTUM_PLUS
             val compact = lower.replace(Regex("[\\s_-]+"), "")
             return when {
-                // Soundcore Space series
+                // Soundcore Space series (over-ear)
+                compact.contains("space2pro") || compact.contains("spacetwopro") -> SOUNDCORE_SPACE_2_PRO
                 compact.contains("spaceonepro") || compact.contains("a3062") -> SOUNDCORE_SPACE_ONE_PRO
                 compact.contains("spaceone") || compact.contains("a3035") -> SOUNDCORE_SPACE_ONE
                 compact.contains("space2") || compact.contains("spacetwo") || compact.contains("d1402") -> SOUNDCORE_SPACE_2
                 compact.contains("spaceq45") || compact.contains("q45") || compact.contains("a3040") -> SOUNDCORE_SPACE_Q45
-                compact.contains("spacea40") || compact.contains("a40") || compact.contains("a3936") -> SOUNDCORE_SPACE_A40
 
-                // Sony XM series
+                // Sony XM series (over-ear)
                 compact.contains("wh1000xm6") || compact.contains("1000xm6") -> SONY_WH_1000XM6
-                compact.contains("wh1000xm5") -> SONY_WH_1000XM5
-                compact.contains("wh1000xm4") -> SONY_WH_1000XM4
+                compact.contains("wh1000xm5") || compact.contains("1000xm5") -> SONY_WH_1000XM5
+                compact.contains("wh1000xm4") || compact.contains("1000xm4") -> SONY_WH_1000XM4
                 compact.contains("wh1000xm3") || compact.contains("1000xm3") -> SONY_WH_1000XM3
-                compact.contains("wf1000xm5") -> SONY_WF_1000XM5
-                compact.contains("wf1000xm4") -> SONY_WF_1000XM4
-                compact.contains("1000xm5") -> SONY_WH_1000XM5
-                compact.contains("1000xm4") -> SONY_WH_1000XM4
 
                 // Sony CH series
                 compact.contains("ch730n") || compact.contains("ch730") -> SONY_WH_CH730N
