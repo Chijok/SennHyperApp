@@ -422,6 +422,9 @@ class HeadphoneMonitorService : Service() {
         val name = device.name?.takeIf { it.isNotBlank() } ?: "ACCENTUM Plus"
         val resolvedModel = prefs.resolveModel(name)
         val prev = HeadphoneStateStore.state.value
+        val sameRealDevice = !prev.isTestMode &&
+            prev.deviceAddress.isNotBlank() &&
+            prev.deviceAddress.equals(device.address, ignoreCase = true)
         val newState = HeadphoneState(
             isConnected = true,
             isTestMode = false,
@@ -429,8 +432,8 @@ class HeadphoneMonitorService : Service() {
             deviceAddress = device.address ?: "",
             model = resolvedModel,
             batteryLevel = batteryLevel,
-            codecName = prev.codecName,
-            codecStatusNote = prev.codecStatusNote,
+            codecName = if (sameRealDevice) prev.codecName else "",
+            codecStatusNote = if (sameRealDevice) prev.codecStatusNote else "",
             ancMode = prev.ancMode,
             lastAncStatus = prev.lastAncStatus,
             source = source,
