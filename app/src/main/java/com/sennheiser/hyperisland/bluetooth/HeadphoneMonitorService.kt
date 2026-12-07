@@ -230,15 +230,30 @@ class HeadphoneMonitorService : Service() {
                 val task = Runnable {
                     pendingCodecQueryRunnable = null
                     val curBefore = HeadphoneStateStore.state.value
-                    if (!curBefore.isConnected || curBefore.isTestMode || curBefore.codecName.isNotBlank() || curBefore.model.brand != HeadphoneBrand.SENNHEISER) return@Runnable
-                    lastGaiaCodecQueryMs = System.currentTimeMillis()
-                    SennheiserAncController.queryActiveCodec(this, addr) { gaiaCodec, gaiaNote ->
-                        val finalNote = gaiaNote.ifBlank { note }
-                        HeadphoneStateStore.updateCodec(gaiaCodec, finalNote)
+                    if (!curBefore.isConnected || curBefore.isTestMode || curBefore.codecName.isNotBlank()) return@Runnable
+                    val onProtocolCodec: (String, String) -> Unit = { protoCodec, protoNote ->
+                        val finalNote = protoNote.ifBlank { note }
+                        HeadphoneStateStore.updateCodec(protoCodec, finalNote)
                         val cur = HeadphoneStateStore.state.value
-                        if (gaiaCodec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                        if (protoCodec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
                             dispatchIsland(cur, expandIsland = false)
                         }
+                    }
+                    when (curBefore.model.brand) {
+                        HeadphoneBrand.SENNHEISER -> {
+                            lastGaiaCodecQueryMs = System.currentTimeMillis()
+                            SennheiserAncController.queryActiveCodec(this, addr, onProtocolCodec)
+                        }
+                        HeadphoneBrand.SONY -> {
+                            lastGaiaCodecQueryMs = System.currentTimeMillis()
+                            SennheiserAncController.querySonyActiveCodec(
+                                context = this,
+                                deviceAddress = addr,
+                                preferV1 = curBefore.model.usesSonyMdrV1,
+                                onResult = onProtocolCodec
+                            )
+                        }
+                        else -> Unit
                     }
                 }
                 pendingCodecQueryRunnable = task

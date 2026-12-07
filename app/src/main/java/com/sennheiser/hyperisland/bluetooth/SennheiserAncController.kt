@@ -21,8 +21,12 @@ object SennheiserAncController {
     private const val SOUNDCORE_RFCOMM_PREFIX = "0cf12d31-fac3-4553-bd80-d6832e7"
     private val SOUNDCORE_DEFAULT_UUID: UUID = UUID.fromString("0cf12d31-fac3-4553-bd80-d6832e7b3158")
     private val SPP_FALLBACK_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+    private const val SONY_MDR_V2_PREFIX = "956c7b26-"
+    private const val SONY_MDR_V1_PREFIX = "96cc203e-"
     private val SONY_MDR_V2_UUID: UUID = UUID.fromString("956c7b26-d49a-4ba8-b03f-b17d393cb6e2")
+    private val SONY_MDR_V2_ALT_UUID: UUID = UUID.fromString("956c7b26-b496-4447-ad7b-3a47900d8c86")
     private val SONY_MDR_V1_UUID: UUID = UUID.fromString("96cc203e-5068-46ad-b32d-e316f5e069ba")
+    private val SONY_MDR_V1_ALT_UUID: UUID = UUID.fromString("96cc203e-50f8-4944-9c22-edcb48f6216f")
     private const val VENDOR_SENNHEISER = 0x0495
     private const val CMD_GET_CODEC = 0x0800
     private const val CMD_SET_NOISE_MODE = 0x1A00
@@ -376,11 +380,7 @@ object SennheiserAncController {
                     return@execute
                 }
 
-                val uuids = if (preferV1) {
-                    listOf(SONY_MDR_V1_UUID, SONY_MDR_V2_UUID)
-                } else {
-                    listOf(SONY_MDR_V2_UUID, SONY_MDR_V1_UUID)
-                }
+                val uuids = resolveSonyMdrUuids(device, preferV1)
 
                 var connectedUuid: UUID? = null
                 for (uuid in uuids) {
@@ -398,7 +398,7 @@ object SennheiserAncController {
                     throw IllegalStateException("Sony MDR RFCOMM unavailable")
                 }
 
-                val payload = if (connectedUuid == SONY_MDR_V1_UUID) {
+                val payload = if (connectedUuid.toString().lowercase().startsWith(SONY_MDR_V1_PREFIX)) {
                     when (mode) {
                         AncMode.ANC -> byteArrayOf(0x68, 0x02, 0x11, 0x02, 0x02, 0x01, 0x00, 0x00)
                         AncMode.TRANSPARENCY -> byteArrayOf(0x68, 0x02, 0x11, 0x02, 0x00, 0x01, 0x00, 0x14)
@@ -420,7 +420,7 @@ object SennheiserAncController {
                 Thread.sleep(160L)
                 socket!!.close()
                 mainHandler.removeCallbacks(watchdog)
-                Log.d(TAG, "Sent Sony MDR ($mode, v1=${connectedUuid == SONY_MDR_V1_UUID}) to $deviceAddress")
+                Log.d(TAG, "Sent Sony MDR ($mode, v1=${connectedUuid.toString().lowercase().startsWith(SONY_MDR_V1_PREFIX)}) to $deviceAddress")
                 mainHandler.post { onResult(true, "Застосовано: ${mode.fullLabel}") }
             } catch (t: Throwable) {
                 mainHandler.removeCallbacks(watchdog)
@@ -462,5 +462,195 @@ object SennheiserAncController {
         writeEscaped(checksum)
         out.write(0x3C)
         return out.toByteArray()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resolveSonyMdrUuids(device: android.bluetooth.BluetoothDevice, preferV1: Boolean): List<UUID> {
+        val advertised = runCatching {
+            device.uuids?.map { it.uuid }.orEmpty()
+        }.getOrDefault(emptyList())
+        val advV2 = advertised.filter { it.toString().lowercase().startsWith(SONY_MDR_V2_PREFIX) }
+        val advV1 = advertised.filter { it.toString().lowercase().startsWith(SONY_MDR_V1_PREFIX) }
+        val defaultsV2 = listOf(SONY_MDR_V2_UUID, SONY_MDR_V2_ALT_UUID)
+        val defaultsV1 = listOf(SONY_MDR_V1_UUID, SONY_MDR_V1_ALT_UUID)
+        return if (preferV1) {
+            (advV1 + defaultsV1 + advV2 + defaultsV2).distinct()
+        } else {
+            (advV2 + defaultsV2 + advV1 + defaultsV1).distinct()
+        }
+    }
+
+    /**
+     * Queries the active Bluetooth audio codec directly from Sony headphones
+     * via Sony MDR RFCOMM Table 1 (0x0C) COMMON_GET_STATUS (0x12, inquiredType = 0x02 CODEC_INDICATOR).
+     * Parses both COMMON_RET_STATUS (0x13 0x02 <codec>) and unsolicited COMMON_NTFY_STATUS (0x15 0x02 <codec>).
+     */
+    @SuppressLint("MissingPermission")
+    fun querySonyActiveCodec(
+        context: Context,
+        deviceAddress: String,
+        preferV1: Boolean = false,
+        onResult: (codecName: String, note: String) -> Unit
+    ) {
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) {
+            return
+        }
+
+        executor.execute {
+            var socket: BluetoothSocket? = null
+            val watchdog = Runnable { try { socket?.close() } catch (_: Throwable) {} }
+            mainHandler.postDelayed(watchdog, 4500L)
+
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress)
+                if (device == null) {
+                    mainHandler.removeCallbacks(watchdog)
+                    return@execute
+                }
+
+                val candidates = resolveSonyMdrUuids(device, preferV1)
+                var connected = false
+                for (uuid in candidates) {
+                    try {
+                        val s = device.createInsecureRfcommSocketToServiceRecord(uuid)
+                        s.connect()
+                        socket = s
+                        connected = true
+                        break
+                    } catch (_: Throwable) {
+                        try { socket?.close() } catch (_: Throwable) {}
+                    }
+                }
+                if (!connected || socket == null) {
+                    mainHandler.removeCallbacks(watchdog)
+                    mainHandler.post { onResult("", "") }
+                    return@execute
+                }
+
+                val out = socket!!.outputStream
+                // Send COMMON_GET_STATUS (0x12) for CODEC_INDICATOR (0x02) on Table 1 (0x0C)
+                out.write(buildSonyMdrFrame(dataType = 0x0C, seqNum = 0x00, payload = byteArrayOf(0x12, 0x02)))
+                out.flush()
+
+                val input = socket!!.inputStream
+                val acc = ByteArrayOutputStream()
+                val buf = ByteArray(256)
+                val deadline = System.currentTimeMillis() + 2200L
+                var parsedCodecByte: Int? = null
+                var sentRetry = false
+
+                while (System.currentTimeMillis() < deadline && parsedCodecByte == null) {
+                    if (input.available() > 0) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        acc.write(buf, 0, n)
+                        val bytes = acc.toByteArray()
+                        val frames = parseSonyMdrFrames(bytes)
+                        for ((dataType, seq, payload) in frames) {
+                            // ACK incoming DATA frames so newer Sony MDR V2 devices continue replying cleanly
+                            if (dataType == 0x0C || dataType == 0x0E) {
+                                runCatching {
+                                    out.write(buildSonyMdrFrame(dataType = 0x01, seqNum = (seq xor 1).toByte(), payload = ByteArray(0)))
+                                    out.flush()
+                                }
+                            }
+                            if (dataType == 0x0C && payload.size >= 3) {
+                                val cmd = payload[0].toInt() and 0xFF
+                                val inquired = payload[1].toInt() and 0xFF
+                                // 0x13 = COMMON_RET_STATUS, 0x15 = COMMON_NTFY_STATUS, 0x02 = CODEC_INDICATOR
+                                if ((cmd == 0x13 || cmd == 0x15) && inquired == 0x02) {
+                                    parsedCodecByte = payload[2].toInt() and 0xFF
+                                    break
+                                }
+                            }
+                        }
+                    } else {
+                        if (!sentRetry && System.currentTimeMillis() > deadline - 1200L) {
+                            sentRetry = true
+                            runCatching {
+                                out.write(buildSonyMdrFrame(dataType = 0x0C, seqNum = 0x01, payload = byteArrayOf(0x12, 0x02)))
+                                out.flush()
+                            }
+                        }
+                        Thread.sleep(45L)
+                    }
+                }
+
+                mainHandler.removeCallbacks(watchdog)
+                try { socket?.close() } catch (_: Throwable) {}
+
+                if (parsedCodecByte != null) {
+                    val (label, note) = mapSonyCodecByte(parsedCodecByte!!)
+                    Log.d(TAG, "Sony MDR codec byte=0x${parsedCodecByte!!.toString(16)} -> $label ($note)")
+                    mainHandler.post { onResult(label, note) }
+                } else {
+                    mainHandler.post { onResult("", "") }
+                }
+            } catch (t: Throwable) {
+                mainHandler.removeCallbacks(watchdog)
+                try { socket?.close() } catch (_: Throwable) {}
+                Log.w(TAG, "Sony MDR codec query failed: ${t.message}")
+                mainHandler.post { onResult("", "") }
+            }
+        }
+    }
+
+    private fun parseSonyMdrFrames(raw: ByteArray): List<Triple<Int, Int, ByteArray>> {
+        val result = mutableListOf<Triple<Int, Int, ByteArray>>()
+        var i = 0
+        while (i < raw.size) {
+            if ((raw[i].toInt() and 0xFF) != 0x3E) {
+                i++
+                continue
+            }
+            var j = i + 1
+            val unescaped = ByteArrayOutputStream()
+            var closed = false
+            while (j < raw.size) {
+                val b = raw[j].toInt() and 0xFF
+                if (b == 0x3C) {
+                    closed = true
+                    break
+                }
+                if (b == 0x3D && j + 1 < raw.size) {
+                    val next = raw[j + 1].toInt() and 0xFF
+                    unescaped.write(next or 0x10)
+                    j += 2
+                } else {
+                    unescaped.write(b)
+                    j++
+                }
+            }
+            if (!closed) break
+            val body = unescaped.toByteArray()
+            if (body.size >= 7) {
+                val dataType = body[0].toInt() and 0xFF
+                val seq = body[1].toInt() and 0xFF
+                val len = ((body[2].toInt() and 0xFF) shl 24) or
+                    ((body[3].toInt() and 0xFF) shl 16) or
+                    ((body[4].toInt() and 0xFF) shl 8) or
+                    (body[5].toInt() and 0xFF)
+                if (len >= 0 && 6 + len + 1 <= body.size) {
+                    val payload = body.copyOfRange(6, 6 + len)
+                    result += Triple(dataType, seq, payload)
+                }
+            }
+            i = j + 1
+        }
+        return result
+    }
+
+    private fun mapSonyCodecByte(code: Int): Pair<String, String> {
+        return when (code) {
+            0x00 -> "" to "Очікування аудіо (idle)"
+            0x01 -> "SBC" to ""
+            0x02 -> "AAC" to ""
+            0x10 -> "LDAC" to ""
+            0x20 -> "aptX" to ""
+            0x21 -> "aptX HD" to ""
+            0x30 -> "LC3" to ""
+            else -> "Sony #0x${code.toString(16).uppercase()}" to ""
+        }
     }
 }
