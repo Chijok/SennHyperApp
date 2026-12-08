@@ -95,36 +95,48 @@ class HyperIslandNotifier(private val context: Context) {
             activeAccentHex = activeAccentHex
         )
 
-        val pillLeftBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
-            context = context,
-            model = state.model,
-            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
-                state.batteryLevel
-            } else {
-                null
-            },
-            colorTheme = colorTheme,
-            sizePx = 144
-        )
-        val expandedPhotoBitmap = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
-            context = context,
-            model = state.model,
-            batteryPercentForRing = state.batteryLevel,
-            colorTheme = colorTheme,
-            sizePx = 144
-        )
+        val pillLeftBitmap = if (!state.isConnected) {
+            HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
+        } else {
+            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                context = context,
+                model = state.model,
+                batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
+                    state.batteryLevel
+                } else {
+                    null
+                },
+                colorTheme = colorTheme,
+                sizePx = 144
+            )
+        }
+        val expandedPhotoBitmap = if (!state.isConnected) {
+            pillLeftBitmap
+        } else {
+            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                context = context,
+                model = state.model,
+                batteryPercentForRing = state.batteryLevel,
+                colorTheme = colorTheme,
+                sizePx = 144
+            )
+        }
 
-        val pillRightBitmap = when (displayMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
-            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
-            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+        val pillRightBitmap = if (!state.isConnected) {
+            HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
+        } else {
+            when (displayMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
+                BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                    HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
+                BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            }
         }
 
         val ancOnBmp = HeadphoneIconRenderer.createAncButtonBitmap(AncMode.ANC, state.ancMode == AncMode.ANC, activeAccent)
@@ -159,21 +171,25 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(ACTION_KEY_ANC_OFF, ancOffAction)
         }
 
-        val fullModelTitle = state.model.fullTitle(state.deviceName)
+        val fullModelTitle = if (!state.isConnected) "Відключено" else state.model.fullTitle(state.deviceName)
 
         // One line in the same order as the card: battery · codec · ANC state · runtime
-        val richText = buildString {
-            if (state.batteryLevel in 0..100) append(batteryText)
-            if (state.codecName.isNotBlank()) {
+        val richText = if (!state.isConnected) {
+            "Навушники не підключено"
+        } else {
+            buildString {
+                if (state.batteryLevel in 0..100) append(batteryText)
+                if (state.codecName.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(state.codecName)
+                }
                 if (isNotEmpty()) append(" · ")
-                append(state.codecName)
+                append(state.ancMode.fullLabel)
+                if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
             }
-            if (isNotEmpty()) append(" · ")
-            append(state.ancMode.fullLabel)
-            if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
         }
 
-        val tickerText = "${state.deviceName} $batteryText"
+        val tickerText = if (!state.isConnected) "Відключено" else "${state.deviceName} $batteryText"
 
         val useHyperIsland = prefs.enableNativeHyperIsland
         val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
@@ -202,6 +218,7 @@ class HyperIslandNotifier(private val context: Context) {
             }
 
         val adaptiveBarColor = when {
+            !state.isConnected -> 0xFF6E7582.toInt()
             useNowBar -> 0xFF3E91FF.toInt()
             useLiveUpdates -> HeadphoneIconRenderer.getMaterialYouAccent(context)
             else -> HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme)
@@ -224,7 +241,7 @@ class HyperIslandNotifier(private val context: Context) {
                 buildCompanionAppLaunchIntent(state.model),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            if (state.model.supportsAnc) {
+            if (state.isConnected && state.model.supportsAnc) {
                 builder
                     .addAction(ancOnAction)
                     .addAction(ancTransAction)
@@ -243,6 +260,7 @@ class HyperIslandNotifier(private val context: Context) {
             state = state,
             batteryText = batteryText,
             colorTheme = colorTheme,
+            disconnectedHeroBmp = if (!state.isConnected) pillLeftBitmap else null,
             ancOnBmp = ancOnBmp,
             ancTransBmp = ancTransBmp,
             ancOffBmp = ancOffBmp,
@@ -300,6 +318,7 @@ class HyperIslandNotifier(private val context: Context) {
         state: HeadphoneState,
         batteryText: String,
         colorTheme: BatteryColorTheme,
+        disconnectedHeroBmp: Bitmap?,
         ancOnBmp: Bitmap,
         ancTransBmp: Bitmap,
         ancOffBmp: Bitmap,
@@ -308,34 +327,53 @@ class HyperIslandNotifier(private val context: Context) {
         ancOffPending: PendingIntent
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.hyper_island_expanded)
-        val rvTitle = state.model.fullTitle(state.deviceName)
-        rv.setTextViewText(R.id.tv_island_title, rvTitle)
-        rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
-
-        rv.setTextViewText(R.id.tv_island_battery, batteryText)
-        rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme))
-
-        if (state.codecName.isNotBlank()) {
-            rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
-            rv.setTextViewText(R.id.tv_island_codec, state.codecName)
-        } else {
+        if (!state.isConnected) {
+            rv.setTextViewText(R.id.tv_island_title, "Відключено")
+            if (disconnectedHeroBmp != null) {
+                rv.setImageViewBitmap(R.id.iv_island_hero, disconnectedHeroBmp)
+            } else {
+                rv.setImageViewResource(R.id.iv_island_hero, R.drawable.ic_hyperos_nav_stats)
+            }
+            rv.setViewVisibility(R.id.tv_island_battery, View.GONE)
             rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
-        }
-
-        val ancSubtitle = if (state.batteryLevel in 0..100) {
-            "${state.ancMode.fullLabel} · ≈ ${state.estimatedHoursLeft} год"
+            rv.setTextViewText(R.id.tv_island_anc_label, "Навушники не підключено")
+            rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
+            rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
+            rv.setViewVisibility(R.id.btn_island_anc_off, View.GONE)
         } else {
-            state.ancMode.fullLabel
+            val rvTitle = state.model.fullTitle(state.deviceName)
+            rv.setTextViewText(R.id.tv_island_title, rvTitle)
+            rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
+
+            rv.setViewVisibility(R.id.tv_island_battery, View.VISIBLE)
+            rv.setTextViewText(R.id.tv_island_battery, batteryText)
+            rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme))
+
+            if (state.codecName.isNotBlank()) {
+                rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
+                rv.setTextViewText(R.id.tv_island_codec, state.codecName)
+            } else {
+                rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
+            }
+
+            val ancSubtitle = if (state.batteryLevel in 0..100) {
+                "${state.ancMode.fullLabel} · ≈ ${state.estimatedHoursLeft} год"
+            } else {
+                state.ancMode.fullLabel
+            }
+            rv.setTextViewText(R.id.tv_island_anc_label, ancSubtitle)
+
+            rv.setViewVisibility(R.id.btn_island_anc_on, View.VISIBLE)
+            rv.setViewVisibility(R.id.btn_island_anc_trans, View.VISIBLE)
+            rv.setViewVisibility(R.id.btn_island_anc_off, View.VISIBLE)
+            rv.setImageViewBitmap(R.id.btn_island_anc_on, ancOnBmp)
+            rv.setImageViewBitmap(R.id.btn_island_anc_trans, ancTransBmp)
+            rv.setImageViewBitmap(R.id.btn_island_anc_off, ancOffBmp)
+
+            rv.setOnClickPendingIntent(R.id.btn_island_anc_on, ancOnPending)
+            rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
+            rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
         }
-        rv.setTextViewText(R.id.tv_island_anc_label, ancSubtitle)
-
-        rv.setImageViewBitmap(R.id.btn_island_anc_on, ancOnBmp)
-        rv.setImageViewBitmap(R.id.btn_island_anc_trans, ancTransBmp)
-        rv.setImageViewBitmap(R.id.btn_island_anc_off, ancOffBmp)
-
-        rv.setOnClickPendingIntent(R.id.btn_island_anc_on, ancOnPending)
-        rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
-        rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
 
         val companionIntent = buildCompanionAppLaunchIntent(state.model)
         val companionPending = PendingIntent.getActivity(
@@ -427,7 +465,7 @@ class HyperIslandNotifier(private val context: Context) {
         val imageTextInfoLeft = JSONObject().apply {
             put("type", 1)
             put("picInfo", picLeftInfo)
-            if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+            if (state.isConnected && displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
                 put("textInfo", JSONObject().apply {
                     put("title", batteryText)
                     put("showHighlightColor", state.batteryLevel in 0..20)
@@ -456,14 +494,16 @@ class HyperIslandNotifier(private val context: Context) {
 
         val chatInfo = JSONObject().apply {
             put("picProfile", PIC_HEADPHONE_CARD)
-            put("title", "${state.deviceName} · $batteryText")
-            put("content", subtitleText)
+            put("title", if (!state.isConnected) "Відключено" else "${state.deviceName} · $batteryText")
+            put("content", if (!state.isConnected) "Навушники не підключено" else subtitleText)
         }
 
         val actionsArray = JSONArray().apply {
-            put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
-            put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
-            put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF, activeAccentHex))
+            if (state.isConnected) {
+                put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
+                put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
+                put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF, activeAccentHex))
+            }
         }
 
         val paramV2 = JSONObject().apply {
@@ -475,9 +515,9 @@ class HyperIslandNotifier(private val context: Context) {
             put("reopen", "reopen")
             put("timeout", if (state.isTestMode) 1 else 720)
             put("filterWhenNoPermission", false)
-            put("ticker", "${state.deviceName} $batteryText")
+            put("ticker", if (!state.isConnected) "Відключено" else "${state.deviceName} $batteryText")
             put("tickerPic", PIC_HEADPHONE_PILL)
-            put("aodTitle", "${state.deviceName} · $batteryText")
+            put("aodTitle", if (!state.isConnected) "Відключено" else "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
             put("param_island", paramIsland)
             put("chatInfo", chatInfo)
@@ -506,7 +546,7 @@ class HyperIslandNotifier(private val context: Context) {
         val imageTextInfoLeft = JSONObject().apply {
             put("type", 1)
             put("picInfo", picLeftInfo)
-            if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+            if (state.isConnected && displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
                 put("textInfo", JSONObject().apply {
                     put("title", batteryText)
                     put("showHighlightColor", state.batteryLevel in 0..20)

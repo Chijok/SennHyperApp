@@ -129,6 +129,7 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.BatterySource
 import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
@@ -328,6 +329,7 @@ private fun SennHyperAppRoot(
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
+    var testModeEnabled by remember { mutableStateOf(prefs.enableTestMode) }
     var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
     var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
@@ -457,7 +459,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.8") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.0") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -491,9 +493,34 @@ private fun SennHyperAppRoot(
         ) {
 
             when (tab) {
-                AppTab.STATS -> StatsTabContent(
+                AppTab.STATS -> {
+                    val effectiveStatsState = when {
+                        state.isConnected && !state.isTestMode -> state.copy(model = previewModel)
+                        testModeEnabled -> HeadphoneState(
+                            isConnected = true,
+                            isTestMode = true,
+                            deviceName = previewModel.displayName,
+                            deviceAddress = "00:1B:66:XX:XX:XX",
+                            model = previewModel,
+                            batteryLevel = previewLevel,
+                            codecName = previewModel.defaultPreviewCodec,
+                            ancMode = state.ancMode,
+                            source = BatterySource.SIMULATED,
+                            lastUpdatedMs = System.currentTimeMillis()
+                        )
+                        else -> state.copy(
+                            isConnected = false,
+                            isTestMode = false,
+                            model = previewModel,
+                            batteryLevel = -1,
+                            codecName = "",
+                            codecStatusNote = "",
+                            source = BatterySource.UNKNOWN
+                        )
+                    }
+                    StatsTabContent(
                     context = context,
-                    state = state.copy(model = previewModel),
+                    state = effectiveStatsState,
                     displayMode = batteryDisplayMode,
                     colorTheme = batteryColorTheme,
                     autoHideSeconds = autoHideSeconds.roundToInt(),
@@ -512,6 +539,7 @@ private fun SennHyperAppRoot(
                     },
                     onOpenNotifPermissionGuide = openNotifPermissionGuide
                 )
+                }
 
                 AppTab.APPEARANCE -> AppearanceTabContent(
                     context = context,
@@ -596,6 +624,16 @@ private fun SennHyperAppRoot(
                         }
                         prefs.enableNowBar = enabled
                         HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    testModeEnabled = testModeEnabled,
+                    onTestModeChange = { enabled ->
+                        testModeEnabled = enabled
+                        prefs.enableTestMode = enabled
+                        if (!enabled && state.isTestMode) {
+                            HeadphoneMonitorService.dismissTestIsland(context)
+                        } else {
+                            HeadphoneMonitorService.refreshIsland(context)
+                        }
                     },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
@@ -1190,6 +1228,8 @@ private fun SettingsTabContent(
     onLiveUpdatesChange: (Boolean) -> Unit,
     nowBarEnabled: Boolean,
     onNowBarChange: (Boolean) -> Unit,
+    testModeEnabled: Boolean,
+    onTestModeChange: (Boolean) -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
@@ -1333,6 +1373,14 @@ private fun SettingsTabContent(
                     )
                 },
                 {
+                    ToggleRow(
+                        title = "Тестовий режим",
+                        subtitle = "Заповнювати демо-даними без підключених навушників",
+                        checked = testModeEnabled,
+                        onCheckedChange = onTestModeChange
+                    )
+                },
+                {
                     Column {
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
@@ -1392,6 +1440,15 @@ private fun SettingsTabContent(
                 subtitle = "Додаткова капсула поверх камери",
                 checked = overlayEnabled,
                 onCheckedChange = onOverlayChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Тестовий режим",
+                subtitle = "Заповнювати демо-даними без підключених навушників",
+                checked = testModeEnabled,
+                onCheckedChange = onTestModeChange
             )
 
             Spacer(Modifier.height(14.dp))
@@ -2062,31 +2119,40 @@ private fun HyperIslandPreview(
     displayMode: BatteryDisplayMode,
     colorTheme: BatteryColorTheme
 ) {
-    val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
-    val codecLabel = if (state.isConnected && !state.isTestMode) state.codecName else state.codecName.ifBlank { state.model.defaultPreviewCodec }
+    val isConnected = state.isConnected
+    val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else -1
+    val codecLabel = if (isConnected && !state.isTestMode) state.codecName else state.codecName
 
-    val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme) {
-        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
-            context = context,
-            model = state.model,
-            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
-            colorTheme = colorTheme,
-            sizePx = 144
-        ).asImageBitmap()
+    val leftBmp = remember(isConnected, state.model, displayLevel, displayMode, colorTheme) {
+        if (!isConnected) {
+            HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
+        } else {
+            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                context = context,
+                model = state.model,
+                batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
+                colorTheme = colorTheme,
+                sizePx = 144
+            )
+        }.asImageBitmap()
     }
 
-    val rightBmp = remember(displayLevel, displayMode, colorTheme) {
-        when (displayMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(displayLevel, colorTheme)
-            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
-            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+    val rightBmp = remember(isConnected, displayLevel, displayMode, colorTheme) {
+        if (!isConnected) {
+            HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
+        } else {
+            when (displayMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(displayLevel, colorTheme)
+                BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                    HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
+                BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            }
         }.asImageBitmap()
     }
 
@@ -2106,32 +2172,43 @@ private fun HyperIslandPreview(
         ) {
             Image(
                 bitmap = leftBmp,
-                contentDescription = state.model.displayName,
+                contentDescription = if (isConnected) state.model.displayName else "Відключено",
                 modifier = Modifier.size(46.dp)
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-                        "$displayLevel% · ${state.model.displayName}"
-                    } else {
-                        state.model.displayName
+                    text = when {
+                        !isConnected -> "Відключено"
+                        displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && displayLevel in 0..100 ->
+                            "$displayLevel% · ${state.model.displayName}"
+                        else -> state.model.displayName
                     },
                     color = Color(tokens.onSurface),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = listOfNotNull(state.ancMode.shortLabel, codecLabel.takeIf { it.isNotBlank() }, "≈ ${state.estimatedHoursLeft} год").joinToString(" · "),
+                    text = if (!isConnected) {
+                        "Навушники не підключено"
+                    } else {
+                        listOfNotNull(
+                            state.ancMode.shortLabel,
+                            codecLabel.takeIf { it.isNotBlank() },
+                            if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+                        ).joinToString(" · ")
+                    },
                     color = Color(tokens.onSurfaceVariant),
                     fontSize = 12.sp
                 )
             }
             Image(
                 bitmap = rightBmp,
-                contentDescription = "Заряд $displayLevel%",
-                modifier = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-                    displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                contentDescription = if (isConnected && displayLevel in 0..100) "Заряд $displayLevel%" else "Відключено",
+                modifier = if (isConnected && (
+                        displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                            displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                        )
                 ) {
                     Modifier.width(56.dp).height(34.dp)
                 } else {

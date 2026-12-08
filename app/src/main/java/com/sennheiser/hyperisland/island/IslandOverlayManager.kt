@@ -113,13 +113,17 @@ class IslandOverlayManager(private val context: Context) {
             setOnClickListener { dismiss() }
         }
 
-        val leftBmp = HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
-            context = context,
-            model = state.model,
-            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) state.batteryLevel else null,
-            colorTheme = colorTheme,
-            sizePx = 144
-        )
+        val leftBmp = if (!state.isConnected) {
+            HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
+        } else {
+            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                context = context,
+                model = state.model,
+                batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) state.batteryLevel else null,
+                colorTheme = colorTheme,
+                sizePx = 144
+            )
+        }
         val headphoneIcon = ImageView(context).apply {
             setImageBitmap(leftBmp)
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
@@ -134,7 +138,9 @@ class IslandOverlayManager(private val context: Context) {
         }
 
         val titleView = TextView(context).apply {
-            text = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && batteryLabel.isNotEmpty()) {
+            text = if (!state.isConnected) {
+                "Відключено"
+            } else if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && batteryLabel.isNotEmpty()) {
                 "${state.deviceName} · $batteryLabel"
             } else {
                 state.deviceName
@@ -147,7 +153,9 @@ class IslandOverlayManager(private val context: Context) {
 
         val codecPart = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
         val subtitleView = TextView(context).apply {
-            text = if (state.batteryLevel in 0..100) {
+            text = if (!state.isConnected) {
+                "Навушники не підключено"
+            } else if (state.batteryLevel in 0..100) {
                 "${state.ancMode.shortLabel}$codecPart · ≈ ${state.estimatedHoursLeft} год"
             } else {
                 "Підключено по Bluetooth"
@@ -161,21 +169,27 @@ class IslandOverlayManager(private val context: Context) {
         textColumn.addView(subtitleView)
         pill.addView(textColumn)
 
-        val rightBmp = when (displayMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
-            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
-            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+        val rightBmp = if (!state.isConnected) {
+            HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
+        } else {
+            when (displayMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
+                BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                    HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
+                BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            }
         }
 
-        val isWideBattery = displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-            displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+        val isWideBattery = state.isConnected && (
+            displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+            )
         val rightWidth = if (isWideBattery) dp(52) else dp(44)
         val rightHeight = if (isWideBattery) dp(32) else dp(44)
         val rightView = ImageView(context).apply {

@@ -10,6 +10,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import com.sennheiser.hyperisland.R
 import com.sennheiser.hyperisland.design.DesignSystem
 import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.design.SystemVendor
@@ -133,6 +135,77 @@ object HeadphoneIconRenderer {
             canvas.drawArc(oval, -90f, sweep, false, progressPaint)
         }
 
+        return out
+    }
+
+    fun createDisconnectedHeadphoneBadgeBitmap(
+        context: Context,
+        sizePx: Int = 144
+    ): Bitmap {
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val ringStroke = sizePx * 0.085f
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#181B22")
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, sizePx * 0.48f, bgPaint)
+
+        // Full gray ring around the circle
+        val inset = ringStroke / 2f + sizePx * 0.02f
+        val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#6E7582")
+            style = Paint.Style.STROKE
+            strokeWidth = ringStroke
+        }
+        canvas.drawArc(oval, 0f, 360f, false, ringPaint)
+
+        // Centered generic headphones icon tinted neutral gray
+        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
+        if (drawable != null) {
+            DrawableCompat.setTint(drawable, Color.parseColor("#A0A7B4"))
+            val iconPad = (sizePx * 0.27f).toInt()
+            drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+            drawable.draw(canvas)
+        }
+        return out
+    }
+
+    fun createDisconnectedCrossBadgeBitmap(
+        sizePx: Int = 128
+    ): Bitmap {
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val stroke = sizePx * 0.085f
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1E222B")
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, sizePx * 0.44f, fillPaint)
+
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#7A8291")
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+        }
+        canvas.drawCircle(cx, cy, sizePx * 0.44f - stroke / 2f, ringPaint)
+
+        val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B0B7C4")
+            style = Paint.Style.STROKE
+            strokeWidth = stroke * 1.05f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val d = sizePx * 0.165f
+        canvas.drawLine(cx - d, cy - d, cx + d, cy + d, crossPaint)
+        canvas.drawLine(cx + d, cy - d, cx - d, cy + d, crossPaint)
         return out
     }
 

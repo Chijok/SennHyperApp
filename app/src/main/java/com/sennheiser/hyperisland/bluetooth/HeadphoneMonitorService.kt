@@ -129,12 +129,13 @@ class HeadphoneMonitorService : Service() {
             ACTION_TEST_ISLAND -> {
                 val current = HeadphoneStateStore.state.value
                 if (current.isConnected && !current.isTestMode) {
-                    // Headphones are connected: show island with real battery, real codec, and real ANC
+                    // Real headphones are connected: show island with real battery, codec, and ANC
                     val resolved = prefs.resolveModel(current.deviceName)
                     val realState = current.copy(model = resolved)
                     dispatchIsland(realState, expandIsland = true)
                     scheduleAutoDismiss()
-                } else {
+                } else if (prefs.enableTestMode) {
+                    // Test Mode ON: show full simulated connected headphone state
                     val battery = intent.getIntExtra(EXTRA_BATTERY_LEVEL, 84)
                     val selectedModel = prefs.resolveModel("ACCENTUM Plus")
                     val testState = HeadphoneState(
@@ -151,6 +152,23 @@ class HeadphoneMonitorService : Service() {
                     )
                     HeadphoneStateStore.update(testState)
                     dispatchIsland(testState, expandIsland = true)
+                    scheduleAutoDismiss()
+                } else {
+                    // Test Mode OFF & no headphones connected: show real disconnected state on island
+                    val selectedModel = prefs.resolveModel("ACCENTUM Plus")
+                    val disconnectedPreview = HeadphoneState(
+                        isConnected = false,
+                        isTestMode = true,
+                        deviceName = "Відключено",
+                        deviceAddress = "",
+                        model = selectedModel,
+                        batteryLevel = -1,
+                        codecName = "",
+                        ancMode = current.ancMode,
+                        source = BatterySource.UNKNOWN,
+                        lastUpdatedMs = System.currentTimeMillis()
+                    )
+                    dispatchIsland(disconnectedPreview, expandIsland = true)
                     scheduleAutoDismiss()
                 }
             }
