@@ -61,8 +61,8 @@ Tested on real hardware across multiple vendors and OS versions:
 
 **Smartphones:**
 - **Xiaomi 17T** — HyperOS 4.0.8
-- **Redmi Note 14 Pro+ 5G** — HyperOS 3
-- **Xiaomi 15** — ColorOS port
+- **Redmi Note 14 Pro+ 5G** — HyperOS 3.0.307
+- **Xiaomi 15** — ColorOS 16 port
 - **Samsung Galaxy A26** — One UI 9 (Android 17)
 
 **Headphones:**

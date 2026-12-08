@@ -20,12 +20,8 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalView
@@ -49,7 +45,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -457,7 +452,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.5") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.6") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -695,106 +690,78 @@ private fun StatsTabContent(
 
     val mediaState by MediaPlaybackController.state.collectAsState()
 
-    // Reorderable blocks below preview & test buttons (Drag & Drop when editing)
+    // Reorderable blocks below preview & test buttons (launcher-widget-style long-press Drag & Drop)
     var draggedBlockId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val blockHeightsPx = remember { mutableStateMapOf<String, Int>() }
     val latestOrder by rememberUpdatedState(blockOrder)
     val latestOnMove by rememberUpdatedState(onMoveBlock)
+    val accentCol = MaterialTheme.colorScheme.primary
 
     blockOrder.forEachIndexed { idx, blockId ->
-        val blockLabel = when (blockId) {
-            "STATUS" -> "Стан підключення"
-            "SMART_CONTROL" -> "Кнопка ${state.model.brand.companionAppName}"
-            "ANC" -> "Керування ANC"
-            "MEDIA" -> "Медіаплеєр"
-            else -> blockId
-        }
         val isDragging = draggedBlockId == blockId
+        val slotShape = when {
+            blockId == "SMART_CONTROL" -> RoundedCornerShape(16.dp)
+            LocalAppUiTheme.current == AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+            else -> RoundedCornerShape(24.dp)
+        }
+        val liftScale by animateFloatAsState(
+            targetValue = if (isDragging) 0.94f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+            label = "widgetDragScale"
+        )
+        val idleAlpha by animateFloatAsState(
+            targetValue = when {
+                isDragging -> 0.96f
+                draggedBlockId != null -> 0.72f
+                else -> 1f
+            },
+            animationSpec = tween(durationMillis = 180),
+            label = "widgetDragAlpha"
+        )
 
-        Column(
+        Box(
             modifier = Modifier
-                .zIndex(if (isDragging) 10f else 0f)
-                .graphicsLayer {
-                    translationY = if (isDragging) dragOffsetY else 0f
-                    scaleX = if (isDragging) 1.015f else 1f
-                    scaleY = if (isDragging) 1.015f else 1f
-                }
+                .fillMaxWidth()
+                .zIndex(if (isDragging) 20f else 0f)
                 .onSizeChanged { sz ->
                     blockHeightsPx[blockId] = sz.height
-                },
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (isEditingOrder) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (isDragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .pointerInput(blockId) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    draggedBlockId = blockId
-                                    dragOffsetY = 0f
-                                    performSystemHaptic(context, view, stronger = false)
-                                },
-                                onDragEnd = {
-                                    draggedBlockId = null
-                                    dragOffsetY = 0f
-                                },
-                                onDragCancel = {
-                                    draggedBlockId = null
-                                    dragOffsetY = 0f
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragOffsetY += dragAmount.y
-                                    val order = latestOrder
-                                    val curIdx = order.indexOf(blockId)
-                                    if (curIdx < 0) return@detectDragGestures
-                                    if (dragOffsetY > 0f && curIdx < order.lastIndex) {
-                                        val nextId = order[curIdx + 1]
-                                        val nextH = (blockHeightsPx[nextId] ?: 160).toFloat()
-                                        if (dragOffsetY > nextH * 0.52f) {
-                                            latestOnMove(curIdx, 1)
-                                            dragOffsetY -= nextH
-                                            performSystemHaptic(context, view, stronger = false)
-                                        }
-                                    } else if (dragOffsetY < 0f && curIdx > 0) {
-                                        val prevId = order[curIdx - 1]
-                                        val prevH = (blockHeightsPx[prevId] ?: 160).toFloat()
-                                        if (dragOffsetY < -prevH * 0.52f) {
-                                            latestOnMove(curIdx, -1)
-                                            dragOffsetY += prevH
-                                            performSystemHaptic(context, view, stronger = false)
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${idx + 1}. $blockLabel",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.DragHandle,
-                        contentDescription = "Перетягніть",
-                        tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
+        ) {
+            // Highlighted target drop-zone outline matching the widget's exact shape
+            if (isDragging) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(slotShape)
+                        .background(accentCol.copy(alpha = 0.11f))
+                        .border(1.8.dp, accentCol.copy(alpha = 0.75f), slotShape)
+                )
             }
 
-            when (blockId) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = if (isDragging) dragOffsetY else 0f
+                        scaleX = liftScale
+                        scaleY = liftScale
+                        alpha = idleAlpha
+                    }
+                    .then(
+                        if (isEditingOrder) {
+                            Modifier.border(
+                                width = if (isDragging) 1.5.dp else 1.dp,
+                                color = if (isDragging) accentCol.copy(alpha = 0.85f) else Color(0x28FFFFFF),
+                                shape = slotShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (blockId) {
                 "STATUS" -> {
                     val statusVal = if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено"
                     val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
@@ -871,6 +838,58 @@ private fun StatsTabContent(
                         media = mediaState,
                         deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій",
                         onOpenNotifPermissionGuide = onOpenNotifPermissionGuide
+                    )
+                }
+            }
+                }
+                if (isEditingOrder) {
+                    // Intercepts all child interactions and enables long-press drag anywhere on the block
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(slotShape)
+                            .pointerInput(blockId) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggedBlockId = blockId
+                                        dragOffsetY = 0f
+                                        performSystemHaptic(context, view, stronger = true)
+                                    },
+                                    onDragEnd = {
+                                        draggedBlockId = null
+                                        dragOffsetY = 0f
+                                        performSystemHaptic(context, view, stronger = false)
+                                    },
+                                    onDragCancel = {
+                                        draggedBlockId = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val order = latestOrder
+                                        val curIdx = order.indexOf(blockId)
+                                        if (curIdx < 0) return@detectDragGesturesAfterLongPress
+                                        if (dragOffsetY > 0f && curIdx < order.lastIndex) {
+                                            val nextId = order[curIdx + 1]
+                                            val nextH = (blockHeightsPx[nextId] ?: 160).toFloat()
+                                            if (dragOffsetY > nextH * 0.50f) {
+                                                latestOnMove(curIdx, 1)
+                                                dragOffsetY -= nextH
+                                                performSystemHaptic(context, view, stronger = false)
+                                            }
+                                        } else if (dragOffsetY < 0f && curIdx > 0) {
+                                            val prevId = order[curIdx - 1]
+                                            val prevH = (blockHeightsPx[prevId] ?: 160).toFloat()
+                                            if (dragOffsetY < -prevH * 0.50f) {
+                                                latestOnMove(curIdx, -1)
+                                                dragOffsetY += prevH
+                                                performSystemHaptic(context, view, stronger = false)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
                     )
                 }
             }
@@ -1437,165 +1456,83 @@ private fun SettingsTabContent(
         }
     }
 
-    // 4. Compact Model Selection Dropdown
-    SectionCard(title = "Модель навушників") {
-        val selectedModelObj = HeadphoneModel.fromPref(selectedModelPref)
-        val modelLabel = selectedModelObj?.fullTitle() ?: "Авто (визначення за Bluetooth)"
-        val modelSub = selectedModelObj?.let { "${it.brand.groupTitle} · ≈ ${it.ratedHours.roundToInt()} год" }
-            ?: "Sennheiser, soundcore, Sony, JBL"
-        var modelMenuExpanded by remember { mutableStateOf(false) }
+    // 4. Expandable Model Selection Card (collapses into single bar, expands in-place)
+    val selectedModelObj = HeadphoneModel.fromPref(selectedModelPref)
+    val modelSummary = selectedModelObj?.fullTitle() ?: "Авто (визначення за Bluetooth)"
+    var modelExpanded by remember { mutableStateOf(false) }
 
-        ThemedDropdownField(
-            label = modelLabel,
-            subtitle = modelSub,
-            expanded = modelMenuExpanded,
-            leadingImageRes = selectedModelObj?.imageRes,
-            onClick = {
-                performSystemHaptic(context, settingsView, stronger = false)
-                modelMenuExpanded = true
-            },
-            menuContent = {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Авто (визначення за Bluetooth)",
-                            fontWeight = if (selectedModelPref == "auto") FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    trailingIcon = {
-                        if (selectedModelPref == "auto") {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    onClick = {
-                        performSystemHaptic(context, settingsView, stronger = false)
-                        onModelPrefChange("auto")
-                        modelMenuExpanded = false
-                    }
-                )
-                HeadphoneBrand.entries.forEach { brand ->
-                    HorizontalDivider(color = Color(0x1EFFFFFF), thickness = 0.6.dp)
-                    Text(
-                        text = brand.groupTitle,
-                        color = accentColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                    HeadphoneModel.entries.filter { it.brand == brand }.forEach { model ->
-                        val isSel = selectedModelPref == model.prefValue
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Image(
-                                    painter = painterResource(id = model.imageRes),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            },
-                            text = {
-                                Text(
-                                    text = model.displayName,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            trailingIcon = {
-                                if (isSel) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            onClick = {
-                                performSystemHaptic(context, settingsView, stronger = false)
-                                onModelPrefChange(model.prefValue)
-                                modelMenuExpanded = false
-                            }
-                        )
-                    }
-                }
-            },
-            onDismiss = { modelMenuExpanded = false }
+    ExpandableSectionCard(
+        title = "Модель навушників",
+        summary = modelSummary,
+        expanded = modelExpanded,
+        onToggle = {
+            performSystemHaptic(context, settingsView, stronger = false)
+            modelExpanded = !modelExpanded
+        }
+    ) {
+        ThemedChip(
+            selected = selectedModelPref == "auto",
+            onClick = { onModelPrefChange("auto") },
+            label = "Авто (визначення за Bluetooth)"
         )
+        HeadphoneBrand.entries.forEach { brand ->
+            val brandModels = HeadphoneModel.entries.filter { it.brand == brand }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = brand.groupTitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                brandModels.forEach { model ->
+                    ThemedChip(
+                        selected = selectedModelPref == model.prefValue,
+                        onClick = { onModelPrefChange(model.prefValue) },
+                        label = model.displayName
+                    )
+                }
+            }
+        }
     }
 
-    // 5. Compact Bluetooth Device Dropdown
-    SectionCard(title = "Bluetooth і пристрій") {
-        val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
-        val deviceLabel = if (pinnedMac.isEmpty()) {
-            "Авто (усі підтримувані)"
-        } else {
-            activeDevice?.first ?: pinnedMac
-        }
-        val deviceSub = if (pinnedMac.isEmpty()) {
-            "Підключення будь-якої моделі зі списку"
-        } else {
-            activeDevice?.second ?: "Закріплена MAC-адреса"
-        }
-        var deviceMenuExpanded by remember { mutableStateOf(false) }
+    // 5. Expandable Bluetooth Device Card (collapses into single bar, expands in-place)
+    val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
+    val deviceSummary = if (pinnedMac.isEmpty()) "Авто (усі підтримувані)" else (activeDevice?.first ?: pinnedMac)
+    var deviceExpanded by remember { mutableStateOf(false) }
 
-        ThemedDropdownField(
-            label = deviceLabel,
-            subtitle = deviceSub,
-            expanded = deviceMenuExpanded,
-            onClick = {
-                performSystemHaptic(context, settingsView, stronger = false)
-                deviceMenuExpanded = true
-            },
-            menuContent = {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Авто (усі підтримувані)",
-                            fontWeight = if (pinnedMac.isEmpty()) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    trailingIcon = {
-                        if (pinnedMac.isEmpty()) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    onClick = {
-                        performSystemHaptic(context, settingsView, stronger = false)
-                        onPinnedMacChange("")
-                        deviceMenuExpanded = false
-                    }
-                )
-                if (pairedDevices.isNotEmpty()) {
-                    HorizontalDivider(color = Color(0x1EFFFFFF), thickness = 0.6.dp)
-                }
-                pairedDevices.forEach { (name, mac) ->
-                    val isSel = pinnedMac.equals(mac, ignoreCase = true)
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = name,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = mac,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        trailingIcon = {
-                            if (isSel) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-                            }
-                        },
-                        onClick = {
-                            performSystemHaptic(context, settingsView, stronger = false)
-                            onPinnedMacChange(mac)
-                            deviceMenuExpanded = false
-                        }
-                    )
-                }
-            },
-            onDismiss = { deviceMenuExpanded = false }
+    ExpandableSectionCard(
+        title = "Bluetooth і пристрій",
+        summary = deviceSummary,
+        expanded = deviceExpanded,
+        onToggle = {
+            performSystemHaptic(context, settingsView, stronger = false)
+            deviceExpanded = !deviceExpanded
+        }
+    ) {
+        Text(
+            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання (Sennheiser, soundcore, Sony, JBL):",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp
         )
+        Spacer(Modifier.height(8.dp))
+        ThemedChip(
+            selected = pinnedMac.isEmpty(),
+            onClick = { onPinnedMacChange("") },
+            label = "Авто (усі підтримувані)"
+        )
+        pairedDevices.forEach { (name, mac) ->
+            Spacer(Modifier.height(6.dp))
+            ThemedChip(
+                selected = pinnedMac.equals(mac, ignoreCase = true),
+                onClick = { onPinnedMacChange(mac) },
+                label = "$name ($mac)"
+            )
+        }
     }
 
     // 6. About & GitHub Repository (no in-app changelog)
@@ -2215,96 +2152,93 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun ThemedDropdownField(
-    label: String,
-    subtitle: String,
+private fun ExpandableSectionCard(
+    title: String,
+    summary: String,
     expanded: Boolean,
-    onClick: () -> Unit,
-    onDismiss: () -> Unit,
-    leadingImageRes: Int? = null,
-    menuContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+    onToggle: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val uiTheme = LocalAppUiTheme.current
     val accent = MaterialTheme.colorScheme.primary
-    val fieldShape = when (uiTheme) {
-        AppUiTheme.ONE_UI -> RoundedCornerShape(18.dp)
-        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(20.dp)
-        else -> RoundedCornerShape(14.dp)
+    val arrowRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "expandChevron"
+    )
+    val cardShape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(24.dp)
+        else -> RoundedCornerShape(22.dp)
     }
-    val fieldBg = when (uiTheme) {
-        AppUiTheme.ONE_UI -> Color(0xFF232326)
-        AppUiTheme.SMART_CONTROL -> Color(0xFF14161A)
-        AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.surfaceVariant
-        else -> Color(0xFF28292E)
+    val borderCol = when {
+        expanded -> accent.copy(alpha = 0.45f)
+        uiTheme == AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        else -> Color(0x16FFFFFF)
     }
-    val menuBg = when (uiTheme) {
-        AppUiTheme.ONE_UI -> Color(0xFF1F1F22)
-        AppUiTheme.SMART_CONTROL -> Color(0xFF121418)
-        AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.surfaceVariant
-        else -> Color(0xFF1E2025)
-    }
-    val borderCol = if (expanded) accent.copy(alpha = 0.75f) else Color(0x20FFFFFF)
+    val cardBg = MaterialTheme.colorScheme.surface
 
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .border(0.8.dp, borderCol, cardShape)
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(fieldShape)
-                .background(fieldBg)
-                .border(1.dp, borderCol, fieldShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 18.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (leadingImageRes != null) {
-                Image(
-                    painter = painterResource(id = leadingImageRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = label,
+                    text = title,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!expanded) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = summary,
+                        color = accent,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = arrowRot }
             )
         }
-
-        MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(
-                surface = menuBg,
-                surfaceContainer = menuBg
-            )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(180)) + expandVertically(
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
         ) {
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = onDismiss,
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.84f)
-                    .heightIn(max = 360.dp)
-                    .background(menuBg)
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 16.dp)
             ) {
-                menuContent()
+                content()
             }
         }
     }
