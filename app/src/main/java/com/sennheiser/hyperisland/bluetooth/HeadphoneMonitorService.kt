@@ -465,6 +465,9 @@ class HeadphoneMonitorService : Service() {
         showIsland: Boolean,
         resetTimer: Boolean
     ) {
+        if (prefs.enableTestMode) {
+            prefs.enableTestMode = false
+        }
         val name = device.name?.takeIf { it.isNotBlank() } ?: "ACCENTUM Plus"
         val resolvedModel = prefs.resolveModel(name)
         val prev = HeadphoneStateStore.state.value

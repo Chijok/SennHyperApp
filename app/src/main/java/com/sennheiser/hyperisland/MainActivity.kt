@@ -330,6 +330,13 @@ private fun SennHyperAppRoot(
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
     var testModeEnabled by remember { mutableStateOf(prefs.enableTestMode) }
+    val realHeadphonesConnected = state.isConnected && !state.isTestMode
+    LaunchedEffect(realHeadphonesConnected) {
+        if (realHeadphonesConnected && (testModeEnabled || prefs.enableTestMode)) {
+            testModeEnabled = false
+            prefs.enableTestMode = false
+        }
+    }
     var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
     var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
@@ -459,7 +466,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.1") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.2") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -625,14 +632,17 @@ private fun SennHyperAppRoot(
                         prefs.enableNowBar = enabled
                         HeadphoneMonitorService.refreshIsland(context)
                     },
-                    testModeEnabled = testModeEnabled,
+                    testModeEnabled = testModeEnabled && !realHeadphonesConnected,
+                    testModeToggleEnabled = !realHeadphonesConnected,
                     onTestModeChange = { enabled ->
-                        testModeEnabled = enabled
-                        prefs.enableTestMode = enabled
-                        if (!enabled && state.isTestMode) {
-                            HeadphoneMonitorService.dismissTestIsland(context)
-                        } else {
-                            HeadphoneMonitorService.refreshIsland(context)
+                        if (!realHeadphonesConnected) {
+                            testModeEnabled = enabled
+                            prefs.enableTestMode = enabled
+                            if (!enabled && state.isTestMode) {
+                                HeadphoneMonitorService.dismissTestIsland(context)
+                            } else {
+                                HeadphoneMonitorService.refreshIsland(context)
+                            }
                         }
                     },
                     autoHideSeconds = autoHideSeconds,
@@ -1230,6 +1240,7 @@ private fun SettingsTabContent(
     nowBarEnabled: Boolean,
     onNowBarChange: (Boolean) -> Unit,
     testModeEnabled: Boolean,
+    testModeToggleEnabled: Boolean,
     onTestModeChange: (Boolean) -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
@@ -1376,8 +1387,13 @@ private fun SettingsTabContent(
                 {
                     ToggleRow(
                         title = "Тестовий режим",
-                        subtitle = "Заповнювати демо-даними без підключених навушників",
-                        checked = testModeEnabled,
+                        subtitle = if (testModeToggleEnabled) {
+                            "Заповнювати демо-даними без підключених навушників"
+                        } else {
+                            "Недоступно, поки підключені реальні навушники"
+                        },
+                        checked = testModeEnabled && testModeToggleEnabled,
+                        enabled = testModeToggleEnabled,
                         onCheckedChange = onTestModeChange
                     )
                 },
@@ -1447,8 +1463,13 @@ private fun SettingsTabContent(
 
             ToggleRow(
                 title = "Тестовий режим",
-                subtitle = "Заповнювати демо-даними без підключених навушників",
-                checked = testModeEnabled,
+                subtitle = if (testModeToggleEnabled) {
+                    "Заповнювати демо-даними без підключених навушників"
+                } else {
+                    "Недоступно, поки підключені реальні навушники"
+                },
+                checked = testModeEnabled && testModeToggleEnabled,
+                enabled = testModeToggleEnabled,
                 onCheckedChange = onTestModeChange
             )
 
