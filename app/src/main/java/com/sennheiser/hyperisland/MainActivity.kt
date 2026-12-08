@@ -88,6 +88,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -454,7 +456,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.6") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.7") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -699,8 +701,10 @@ private fun StatsTabContent(
     val latestOrder by rememberUpdatedState(blockOrder)
     val latestOnMove by rememberUpdatedState(onMoveBlock)
     val accentCol = MaterialTheme.colorScheme.primary
+    val blockSpacingPx = with(LocalDensity.current) { 16.dp.toPx() }
 
-    blockOrder.forEachIndexed { idx, blockId ->
+    blockOrder.forEach { blockId ->
+        key(blockId) {
         val isDragging = draggedBlockId == blockId
         val slotShape = when {
             blockId == "SMART_CONTROL" -> RoundedCornerShape(16.dp)
@@ -874,18 +878,18 @@ private fun StatsTabContent(
                                         if (curIdx < 0) return@detectDragGesturesAfterLongPress
                                         if (dragOffsetY > 0f && curIdx < order.lastIndex) {
                                             val nextId = order[curIdx + 1]
-                                            val nextH = (blockHeightsPx[nextId] ?: 160).toFloat()
-                                            if (dragOffsetY > nextH * 0.50f) {
+                                            val nextStep = (blockHeightsPx[nextId] ?: 160).toFloat() + blockSpacingPx
+                                            if (dragOffsetY > nextStep * 0.50f) {
                                                 latestOnMove(curIdx, 1)
-                                                dragOffsetY -= nextH
+                                                dragOffsetY -= nextStep
                                                 performSystemHaptic(context, view, stronger = false)
                                             }
                                         } else if (dragOffsetY < 0f && curIdx > 0) {
                                             val prevId = order[curIdx - 1]
-                                            val prevH = (blockHeightsPx[prevId] ?: 160).toFloat()
-                                            if (dragOffsetY < -prevH * 0.50f) {
+                                            val prevStep = (blockHeightsPx[prevId] ?: 160).toFloat() + blockSpacingPx
+                                            if (dragOffsetY < -prevStep * 0.50f) {
                                                 latestOnMove(curIdx, -1)
-                                                dragOffsetY += prevH
+                                                dragOffsetY += prevStep
                                                 performSystemHaptic(context, view, stronger = false)
                                             }
                                         }
@@ -895,6 +899,7 @@ private fun StatsTabContent(
                     )
                 }
             }
+        }
         }
     }
 
