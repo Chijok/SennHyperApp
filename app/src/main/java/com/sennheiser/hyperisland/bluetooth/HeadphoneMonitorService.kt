@@ -293,7 +293,7 @@ class HeadphoneMonitorService : Service() {
         val notification = Notification.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_accentum_plus)
             .setContentTitle("SennHyperApp активний")
-            .setContentText("Очікування підключення навушників Sennheiser")
+            .setContentText("Очікування підключення навушників")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()

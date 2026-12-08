@@ -449,7 +449,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.3") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.4") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -791,26 +791,34 @@ private fun StatsTabContent(
 
                 "ANC" -> {
                     SectionCard(title = "Керування ANC") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AncMode.entries.forEach { mode ->
-                                ThemedChip(
-                                    selected = state.ancMode == mode,
-                                    onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                                    label = mode.shortLabel,
-                                    modifier = Modifier.weight(1f)
+                        if (!state.model.supportsAnc) {
+                            Text(
+                                text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.5.sp
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AncMode.entries.forEach { mode ->
+                                    ThemedChip(
+                                        selected = state.ancMode == mode,
+                                        onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                                        label = mode.shortLabel,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            if (state.lastAncStatus.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = state.lastAncStatus,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp
                                 )
                             }
-                        }
-                        if (state.lastAncStatus.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = state.lastAncStatus,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
-                            )
                         }
                     }
                 }

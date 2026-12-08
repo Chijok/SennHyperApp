@@ -55,12 +55,25 @@ Automatic model detection by Bluetooth device name is built in (with manual over
   - Controls active playback (`Play/Pause`, `Previous`, `Next`, horizontal drag scrubbing, and Android 14+ system audio output switcher via `MediaRouter2`) with live album artwork palette extraction.
   - System-synced linear-motor haptics (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`) and reorderable home blocks.
 
-## Verified Devices
+## Verified Devices & Headphones
 
 Tested on real hardware across multiple vendors and OS versions:
+
+**Smartphones:**
 - **Xiaomi 17T** — HyperOS 4.0.8
 - **Redmi Note 14 Pro+ 5G** — HyperOS 3
+- **Xiaomi 15** — ColorOS port
 - **Samsung Galaxy A26** — One UI 9 (Android 17)
+
+**Headphones:**
+- **Sennheiser ACCENTUM Plus**
+- **soundcore Space One Pro**
+
+## Bug Reports & Community Testing
+
+Other supported models (**soundcore Space**, **Sony XM / CH**, **JBL**) and **Live Updates / Live Alerts / Now Bar** behaviors across different Android 16/17 ROMs are implemented based on protocol specifications, as we do not have physical access to every device and headphone model.
+
+If you encounter any issues (battery reading, codec detection, ANC switching, or Live Updates / island rendering), please open an issue on [GitHub Issues](https://github.com/Chijok/SennHyperApp/issues) with your **phone model + OS version**, **headphone model**, and a screenshot or short description.
 
 ## Requirements
 
