@@ -20,7 +20,10 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -85,6 +88,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -96,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -124,6 +129,8 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.BatterySource
+import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
@@ -139,11 +146,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -319,6 +329,14 @@ private fun SennHyperAppRoot(
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
+    var testModeEnabled by remember { mutableStateOf(prefs.enableTestMode) }
+    val realHeadphonesConnected = state.isConnected && !state.isTestMode
+    LaunchedEffect(realHeadphonesConnected) {
+        if (realHeadphonesConnected && (testModeEnabled || prefs.enableTestMode)) {
+            testModeEnabled = false
+            prefs.enableTestMode = false
+        }
+    }
     var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
     var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
@@ -448,7 +466,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.12.2") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -482,21 +500,45 @@ private fun SennHyperAppRoot(
         ) {
 
             when (tab) {
-                AppTab.STATS -> StatsTabContent(
+                AppTab.STATS -> {
+                    val effectiveStatsState = when {
+                        state.isConnected && !state.isTestMode -> state.copy(model = previewModel)
+                        testModeEnabled -> HeadphoneState(
+                            isConnected = true,
+                            isTestMode = true,
+                            deviceName = previewModel.displayName,
+                            deviceAddress = "00:1B:66:XX:XX:XX",
+                            model = previewModel,
+                            batteryLevel = previewLevel,
+                            codecName = previewModel.defaultPreviewCodec,
+                            ancMode = state.ancMode,
+                            source = BatterySource.SIMULATED,
+                            lastUpdatedMs = System.currentTimeMillis()
+                        )
+                        else -> state.copy(
+                            isConnected = false,
+                            isTestMode = false,
+                            model = previewModel,
+                            batteryLevel = -1,
+                            codecName = "",
+                            codecStatusNote = "",
+                            source = BatterySource.UNKNOWN
+                        )
+                    }
+                    StatsTabContent(
                     context = context,
-                    state = state.copy(model = previewModel),
+                    state = effectiveStatsState,
                     displayMode = batteryDisplayMode,
                     colorTheme = batteryColorTheme,
                     autoHideSeconds = autoHideSeconds.roundToInt(),
                     blockOrder = statsBlockOrder,
                     isEditingOrder = isEditingStatsOrder,
                     onToggleEditOrder = { isEditingStatsOrder = !isEditingStatsOrder },
-                    onMoveBlock = { index, delta ->
-                        val target = index + delta
-                        if (target in statsBlockOrder.indices) {
+                    onMoveBlock = { fromIndex, toIndex ->
+                        if (fromIndex != toIndex && fromIndex in statsBlockOrder.indices && toIndex in statsBlockOrder.indices) {
                             val updated = statsBlockOrder.toMutableList().apply {
-                                val item = removeAt(index)
-                                add(target, item)
+                                val item = removeAt(fromIndex)
+                                add(toIndex, item)
                             }
                             statsBlockOrder = updated
                             prefs.statsBlockOrder = updated
@@ -504,6 +546,7 @@ private fun SennHyperAppRoot(
                     },
                     onOpenNotifPermissionGuide = openNotifPermissionGuide
                 )
+                }
 
                 AppTab.APPEARANCE -> AppearanceTabContent(
                     context = context,
@@ -589,6 +632,19 @@ private fun SennHyperAppRoot(
                         prefs.enableNowBar = enabled
                         HeadphoneMonitorService.refreshIsland(context)
                     },
+                    testModeEnabled = testModeEnabled && !realHeadphonesConnected,
+                    testModeToggleEnabled = !realHeadphonesConnected,
+                    onTestModeChange = { enabled ->
+                        if (!realHeadphonesConnected) {
+                            testModeEnabled = enabled
+                            prefs.enableTestMode = enabled
+                            if (!enabled && state.isTestMode) {
+                                HeadphoneMonitorService.dismissTestIsland(context)
+                            } else {
+                                HeadphoneMonitorService.refreshIsland(context)
+                            }
+                        }
+                    },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
                         autoHideSeconds = it
@@ -634,7 +690,7 @@ private fun StatsTabContent(
     blockOrder: List<String>,
     isEditingOrder: Boolean,
     onToggleEditOrder: () -> Unit,
-    onMoveBlock: (index: Int, delta: Int) -> Unit,
+    onMoveBlock: (fromIndex: Int, toIndex: Int) -> Unit,
     onOpenNotifPermissionGuide: () -> Unit = {}
 ) {
     val view = LocalView.current
@@ -686,67 +742,167 @@ private fun StatsTabContent(
 
     val mediaState by MediaPlaybackController.state.collectAsState()
 
-    // Reorderable blocks below preview & test buttons
-    blockOrder.forEachIndexed { idx, blockId ->
-        val blockLabel = when (blockId) {
-            "STATUS" -> "Стан підключення"
-            "SMART_CONTROL" -> "Кнопка Smart Control"
-            "ANC" -> "Керування ANC"
-            "MEDIA" -> "Медіаплеєр"
-            else -> blockId
+    // Reorderable blocks below preview & test buttons (launcher-widget-style continuous Drag & Drop)
+    var draggedBlockId by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var targetIndex by remember { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val blockHeightsPx = remember { mutableStateMapOf<String, Int>() }
+    val latestOrder by rememberUpdatedState(blockOrder)
+    val latestOnMove by rememberUpdatedState(onMoveBlock)
+    val accentCol = MaterialTheme.colorScheme.primary
+    val blockSpacingPx = with(LocalDensity.current) { 16.dp.toPx() }
+
+    LaunchedEffect(isEditingOrder) {
+        if (!isEditingOrder) {
+            draggedBlockId = null
+            dragStartIndex = -1
+            targetIndex = -1
+            dragOffsetY = 0f
+        }
+    }
+
+    blockOrder.forEachIndexed { itemIdx, blockId ->
+        key(blockId) {
+        val isDragging = draggedBlockId == blockId
+        val slotShape = when {
+            blockId == "SMART_CONTROL" -> RoundedCornerShape(16.dp)
+            LocalAppUiTheme.current == AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+            else -> RoundedCornerShape(24.dp)
+        }
+        val liftScale by animateFloatAsState(
+            targetValue = if (isDragging) 0.94f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+            label = "widgetDragScale"
+        )
+        val idleAlpha by animateFloatAsState(
+            targetValue = when {
+                isDragging -> 0.96f
+                draggedBlockId != null -> 0.72f
+                else -> 1f
+            },
+            animationSpec = tween(durationMillis = 180),
+            label = "widgetDragAlpha"
+        )
+
+        // Smooth displacement of non-dragged cards to open a gap at targetIndex
+        val draggedStepPx = (draggedBlockId?.let { blockHeightsPx[it] } ?: 160).toFloat() + blockSpacingPx
+        val targetOtherShiftY = if (
+            !isDragging &&
+            draggedBlockId != null &&
+            dragStartIndex in blockOrder.indices &&
+            targetIndex in blockOrder.indices
+        ) {
+            when {
+                targetIndex > dragStartIndex && itemIdx in (dragStartIndex + 1)..targetIndex -> -draggedStepPx
+                targetIndex < dragStartIndex && itemIdx in targetIndex until dragStartIndex -> draggedStepPx
+                else -> 0f
+            }
+        } else {
+            0f
+        }
+        val otherShiftAnim = remember { Animatable(0f) }
+        LaunchedEffect(targetOtherShiftY, draggedBlockId) {
+            if (draggedBlockId == null) {
+                otherShiftAnim.snapTo(0f)
+            } else {
+                otherShiftAnim.animateTo(
+                    targetValue = targetOtherShiftY,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (isEditingOrder) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${idx + 1}. $blockLabel",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = {
-                            performSystemHaptic(context, view, stronger = false)
-                            onMoveBlock(idx, -1)
-                        },
-                        enabled = idx > 0,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = "Вгору",
-                            tint = if (idx > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        )
+        // Exact drop-zone outline Y offset relative to the dragged item's starting slot
+        val targetSlotOffsetY = if (
+            isDragging &&
+            dragStartIndex in blockOrder.indices &&
+            targetIndex in blockOrder.indices
+        ) {
+            when {
+                targetIndex > dragStartIndex -> {
+                    var sum = 0f
+                    for (k in (dragStartIndex + 1)..targetIndex) {
+                        sum += (blockHeightsPx[blockOrder[k]] ?: 160).toFloat() + blockSpacingPx
                     }
-                    IconButton(
-                        onClick = {
-                            performSystemHaptic(context, view, stronger = false)
-                            onMoveBlock(idx, 1)
-                        },
-                        enabled = idx < blockOrder.lastIndex,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Вниз",
-                            tint = if (idx < blockOrder.lastIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        )
-                    }
+                    sum
                 }
+                targetIndex < dragStartIndex -> {
+                    var sum = 0f
+                    for (k in targetIndex until dragStartIndex) {
+                        sum += (blockHeightsPx[blockOrder[k]] ?: 160).toFloat() + blockSpacingPx
+                    }
+                    -sum
+                }
+                else -> 0f
+            }
+        } else {
+            0f
+        }
+        val slotOffsetAnim = remember { Animatable(0f) }
+        LaunchedEffect(targetSlotOffsetY, isDragging) {
+            if (!isDragging) {
+                slotOffsetAnim.snapTo(0f)
+            } else {
+                slotOffsetAnim.animateTo(
+                    targetValue = targetSlotOffsetY,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(if (isDragging) 20f else 0f)
+                .onSizeChanged { sz ->
+                    blockHeightsPx[blockId] = sz.height
+                }
+        ) {
+            // Highlighted target drop-zone outline gliding smoothly to the drop slot
+            if (isDragging) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            translationY = slotOffsetAnim.value
+                        }
+                        .clip(slotShape)
+                        .background(accentCol.copy(alpha = 0.11f))
+                        .border(1.8.dp, accentCol.copy(alpha = 0.75f), slotShape)
+                )
             }
 
-            when (blockId) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = when {
+                            isDragging -> dragOffsetY
+                            draggedBlockId != null -> otherShiftAnim.value
+                            else -> 0f
+                        }
+                        scaleX = liftScale
+                        scaleY = liftScale
+                        alpha = idleAlpha
+                    }
+                    .then(
+                        if (isEditingOrder) {
+                            Modifier.border(
+                                width = if (isDragging) 1.5.dp else 1.dp,
+                                color = if (isDragging) accentCol.copy(alpha = 0.85f) else Color(0x28FFFFFF),
+                                shape = slotShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (blockId) {
                 "STATUS" -> {
                     val statusVal = if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено"
+                    val modelVal = if (state.isConnected) state.model.displayName else "—"
                     val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
                     val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
                     if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
@@ -754,7 +910,7 @@ private fun StatsTabContent(
                             title = "Стан підключення",
                             items = listOf(
                                 { StatRow("Статус", statusVal) },
-                                { StatRow("Модель", state.model.displayName) },
+                                { StatRow("Модель", modelVal) },
                                 { StatRow("Заряд", battVal) },
                                 { StatRow("Кодек", codecVal) },
                                 { StatRow("Джерело заряду", state.source.label) }
@@ -763,7 +919,7 @@ private fun StatsTabContent(
                     } else {
                         SectionCard(title = "Стан підключення") {
                             StatRow("Статус", statusVal)
-                            StatRow("Модель", state.model.displayName)
+                            StatRow("Модель", modelVal)
                             StatRow("Заряд", battVal)
                             StatRow("Кодек", codecVal)
                             StatRow("Джерело заряду", state.source.label)
@@ -775,14 +931,14 @@ private fun StatsTabContent(
                     OutlinedButton(
                         onClick = {
                             performSystemHaptic(context, view, stronger = true)
-                            HyperIslandNotifier.openSmartControl(context)
+                            HyperIslandNotifier.openCompanionApp(context, state.model)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Відкрити Smart Control", fontWeight = FontWeight.SemiBold)
+                        Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp))
                         Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -790,26 +946,28 @@ private fun StatsTabContent(
 
                 "ANC" -> {
                     SectionCard(title = "Керування ANC") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AncMode.entries.forEach { mode ->
-                                ThemedChip(
-                                    selected = state.ancMode == mode,
-                                    onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                                    label = mode.shortLabel,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        if (state.lastAncStatus.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
+                        if (!state.model.supportsAnc) {
                             Text(
-                                text = state.lastAncStatus,
+                                text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp
                             )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AncMode.entries.forEach { mode ->
+                                    ThemedChip(
+                                        selected = state.ancMode == mode,
+                                        onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                                        label = mode.shortLabel,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
                         }
                     }
                 }
@@ -823,6 +981,97 @@ private fun StatsTabContent(
                     )
                 }
             }
+                }
+            }
+
+            if (isEditingOrder) {
+                // Lives on the untransformed outer Box so dragAmount.y stays 1:1 in screen pixels
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(slotShape)
+                        .pointerInput(blockId) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val startIdx = latestOrder.indexOf(blockId)
+                                    if (startIdx >= 0) {
+                                        draggedBlockId = blockId
+                                        dragStartIndex = startIdx
+                                        targetIndex = startIdx
+                                        dragOffsetY = 0f
+                                        performSystemHaptic(context, view, stronger = true)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val fromIdx = dragStartIndex
+                                    val toIdx = targetIndex
+                                    draggedBlockId = null
+                                    dragStartIndex = -1
+                                    targetIndex = -1
+                                    dragOffsetY = 0f
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                        latestOnMove(fromIdx, toIdx)
+                                    }
+                                    performSystemHaptic(context, view, stronger = false)
+                                },
+                                onDragCancel = {
+                                    draggedBlockId = null
+                                    dragStartIndex = -1
+                                    targetIndex = -1
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val order = latestOrder
+                                    val startIdx = dragStartIndex
+                                    if (startIdx !in order.indices) return@detectDragGesturesAfterLongPress
+
+                                    val heights = FloatArray(order.size) { i ->
+                                        (blockHeightsPx[order[i]] ?: 160).toFloat()
+                                    }
+                                    val tops = FloatArray(order.size)
+                                    var curY = 0f
+                                    for (i in order.indices) {
+                                        tops[i] = curY
+                                        curY += heights[i] + blockSpacingPx
+                                    }
+                                    val totalHeight = (curY - blockSpacingPx).coerceAtLeast(0f)
+                                    val draggedH = heights[startIdx]
+
+                                    val minOffset = -tops[startIdx] - 32f
+                                    val maxOffset = (totalHeight - tops[startIdx] - draggedH) + 32f
+                                    dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minOffset, maxOffset)
+
+                                    val draggedCenterY = tops[startIdx] + dragOffsetY + draggedH / 2f
+
+                                    val otherHeights = ArrayList<Float>(order.size - 1)
+                                    for (i in order.indices) {
+                                        if (i != startIdx) otherHeights.add(heights[i])
+                                    }
+                                    var bestSlot = startIdx
+                                    var bestDist = Float.MAX_VALUE
+                                    var slotTop = 0f
+                                    for (slot in 0..otherHeights.size) {
+                                        val slotCenter = slotTop + draggedH / 2f
+                                        val dist = kotlin.math.abs(draggedCenterY - slotCenter)
+                                        if (dist < bestDist) {
+                                            bestDist = dist
+                                            bestSlot = slot
+                                        }
+                                        if (slot < otherHeights.size) {
+                                            slotTop += otherHeights[slot] + blockSpacingPx
+                                        }
+                                    }
+                                    if (bestSlot != targetIndex) {
+                                        targetIndex = bestSlot
+                                        performSystemHaptic(context, view, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                )
+            }
+        }
         }
     }
 
@@ -898,8 +1147,8 @@ private fun AppearanceTabContent(
     SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Новий стиль (RemoteViews)",
-                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Фото, кодек, ANC та Smart Control",
+                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Новий стиль (RemoteViews)",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та ${previewModel.brand.companionAppName}",
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -912,8 +1161,8 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
-                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Компактна системна картка + кнопки ANC",
+                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
+                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна системна картка + кнопки ANC",
                 isNewStyle = false,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -991,6 +1240,9 @@ private fun SettingsTabContent(
     onLiveUpdatesChange: (Boolean) -> Unit,
     nowBarEnabled: Boolean,
     onNowBarChange: (Boolean) -> Unit,
+    testModeEnabled: Boolean,
+    testModeToggleEnabled: Boolean,
+    onTestModeChange: (Boolean) -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
@@ -1053,8 +1305,9 @@ private fun SettingsTabContent(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     if (selected) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
@@ -1092,37 +1345,7 @@ private fun SettingsTabContent(
         }
     }
 
-    // 2. Model Selection (moved from Appearance)
-    SectionCard(title = "Модель навушників") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ThemedChip(
-                selected = selectedModelPref == "auto",
-                onClick = { onModelPrefChange("auto") },
-                label = "Авто"
-            )
-            HeadphoneModel.entries.forEach { model ->
-                ThemedChip(
-                    selected = selectedModelPref == model.prefValue,
-                    onClick = { onModelPrefChange(model.prefValue) },
-                    label = model.displayName,
-                    leadingContent = {
-                        Image(
-                            painter = painterResource(id = model.imageRes),
-                            contentDescription = model.displayName,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                        )
-                    }
-                )
-            }
-        }
-    }
-
-    // 3. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
+    // 2. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
     val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
     if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
         ExpressiveSegmentedGroup(
@@ -1164,11 +1387,25 @@ private fun SettingsTabContent(
                     )
                 },
                 {
+                    ToggleRow(
+                        title = "Тестовий режим",
+                        subtitle = if (testModeToggleEnabled) {
+                            "Заповнювати демо-даними без підключених навушників"
+                        } else {
+                            "Недоступно, поки підключені реальні навушники"
+                        },
+                        checked = testModeEnabled && testModeToggleEnabled,
+                        enabled = testModeToggleEnabled,
+                        onCheckedChange = onTestModeChange
+                    )
+                },
+                {
                     Column {
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
                         )
                         Spacer(Modifier.height(8.dp))
                         ThemedSlider(
@@ -1224,12 +1461,27 @@ private fun SettingsTabContent(
                 checked = overlayEnabled,
                 onCheckedChange = onOverlayChange
             )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Тестовий режим",
+                subtitle = if (testModeToggleEnabled) {
+                    "Заповнювати демо-даними без підключених навушників"
+                } else {
+                    "Недоступно, поки підключені реальні навушники"
+                },
+                checked = testModeEnabled && testModeToggleEnabled,
+                enabled = testModeToggleEnabled,
+                onCheckedChange = onTestModeChange
+            )
 
             Spacer(Modifier.height(14.dp))
             Text(
                 text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 18.sp
             )
             Spacer(Modifier.height(8.dp))
             ThemedSlider(
@@ -1243,7 +1495,7 @@ private fun SettingsTabContent(
     val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
     val settingsView = LocalView.current
 
-    // 4. Unified Permissions & System Diagnostics (segmented Expressive tiles in Material Expressive)
+    // 3. Unified Permissions & System Diagnostics
     val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
     val hyperOsApiSupported = systemInfo.isHyperOs
     val nowBarApiSupported = systemInfo.isOneUi && luSupported
@@ -1416,18 +1668,75 @@ private fun SettingsTabContent(
         }
     }
 
-    // 5. Bluetooth & Target Device
-    SectionCard(title = "Bluetooth і пристрій") {
+    // 4. Expandable Model Selection Card (collapses into single bar, expands in-place)
+    val selectedModelObj = HeadphoneModel.fromPref(selectedModelPref)
+    val modelSummary = selectedModelObj?.fullTitle() ?: "Авто (визначення за Bluetooth)"
+    var modelExpanded by remember { mutableStateOf(false) }
+
+    ExpandableSectionCard(
+        title = "Модель навушників",
+        summary = modelSummary,
+        expanded = modelExpanded,
+        onToggle = {
+            performSystemHaptic(context, settingsView, stronger = false)
+            modelExpanded = !modelExpanded
+        }
+    ) {
+        ThemedChip(
+            selected = selectedModelPref == "auto",
+            onClick = { onModelPrefChange("auto") },
+            label = "Авто (визначення за Bluetooth)"
+        )
+        HeadphoneBrand.entries.forEach { brand ->
+            val brandModels = HeadphoneModel.entries.filter { it.brand == brand }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = brand.groupTitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                brandModels.forEach { model ->
+                    ThemedChip(
+                        selected = selectedModelPref == model.prefValue,
+                        onClick = { onModelPrefChange(model.prefValue) },
+                        label = model.displayName
+                    )
+                }
+            }
+        }
+    }
+
+    // 5. Expandable Bluetooth Device Card (collapses into single bar, expands in-place)
+    val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
+    val deviceSummary = if (pinnedMac.isEmpty()) "Авто (усі підтримувані)" else (activeDevice?.first ?: pinnedMac)
+    var deviceExpanded by remember { mutableStateOf(false) }
+
+    ExpandableSectionCard(
+        title = "Bluetooth і пристрій",
+        summary = deviceSummary,
+        expanded = deviceExpanded,
+        onToggle = {
+            performSystemHaptic(context, settingsView, stronger = false)
+            deviceExpanded = !deviceExpanded
+        }
+    ) {
         Text(
-            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання Sennheiser:",
+            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання (Sennheiser, soundcore, Sony, JBL):",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
+            fontSize = 12.sp,
+            lineHeight = 16.sp
         )
         Spacer(Modifier.height(8.dp))
         ThemedChip(
             selected = pinnedMac.isEmpty(),
             onClick = { onPinnedMacChange("") },
-            label = "Авто (усі Sennheiser)"
+            label = "Авто (усі підтримувані)"
         )
         pairedDevices.forEach { (name, mac) ->
             Spacer(Modifier.height(6.dp))
@@ -1497,8 +1806,9 @@ private fun ExpandedCardStyleVisual(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
             }
             if (selected) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
@@ -1529,7 +1839,7 @@ private fun ExpandedCardStyleVisual(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = if (isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
+                                text = if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1537,7 +1847,7 @@ private fun ExpandedCardStyleVisual(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isNewStyle) {
+                                text = if (!isNewStyle) {
                                     "${model.displayName} · $codecName"
                                 } else {
                                     "$codecName\n≈ ${(batteryLevel / 100f * model.ratedHours).roundToInt()} год роботи"
@@ -1545,7 +1855,7 @@ private fun ExpandedCardStyleVisual(
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 10.sp,
                                 lineHeight = 13.sp,
-                                maxLines = if (isNewStyle) 1 else 2,
+                                maxLines = if (!isNewStyle) 1 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -1630,7 +1940,7 @@ private fun ExpandedCardStyleVisual(
                                 .background(Color(0xFF1E2430)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Smart Control ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Text("${model.brand.companionAppName} ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -1837,31 +2147,40 @@ private fun HyperIslandPreview(
     displayMode: BatteryDisplayMode,
     colorTheme: BatteryColorTheme
 ) {
-    val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
-    val codecLabel = if (state.isConnected && !state.isTestMode) state.codecName else state.codecName.ifBlank { state.model.defaultPreviewCodec }
+    val isConnected = state.isConnected
+    val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else -1
+    val codecLabel = if (isConnected && !state.isTestMode) state.codecName else state.codecName
 
-    val leftBmp = remember(state.model, displayLevel, displayMode, colorTheme) {
-        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
-            context = context,
-            model = state.model,
-            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
-            colorTheme = colorTheme,
-            sizePx = 144
-        ).asImageBitmap()
+    val leftBmp = remember(isConnected, state.model, displayLevel, displayMode, colorTheme) {
+        if (!isConnected) {
+            HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
+        } else {
+            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                context = context,
+                model = state.model,
+                batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
+                colorTheme = colorTheme,
+                sizePx = 144
+            )
+        }.asImageBitmap()
     }
 
-    val rightBmp = remember(displayLevel, displayMode, colorTheme) {
-        when (displayMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(displayLevel, colorTheme)
-            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
-            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+    val rightBmp = remember(isConnected, displayLevel, displayMode, colorTheme) {
+        if (!isConnected) {
+            HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
+        } else {
+            when (displayMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(displayLevel, colorTheme)
+                BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                    HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
+                BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            }
         }.asImageBitmap()
     }
 
@@ -1881,32 +2200,45 @@ private fun HyperIslandPreview(
         ) {
             Image(
                 bitmap = leftBmp,
-                contentDescription = state.model.displayName,
+                contentDescription = if (isConnected) state.model.displayName else "Відключено",
                 modifier = Modifier.size(46.dp)
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-                        "$displayLevel% · ${state.model.displayName}"
-                    } else {
-                        state.model.displayName
+                    text = when {
+                        !isConnected -> "Відключено"
+                        displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && displayLevel in 0..100 ->
+                            "$displayLevel% · ${state.model.displayName}"
+                        else -> state.model.displayName
                     },
                     color = Color(tokens.onSurface),
                     fontSize = 15.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = listOfNotNull(state.ancMode.shortLabel, codecLabel.takeIf { it.isNotBlank() }, "≈ ${state.estimatedHoursLeft} год").joinToString(" · "),
+                    text = if (!isConnected) {
+                        "Навушники не підключено"
+                    } else {
+                        listOfNotNull(
+                            state.ancMode.shortLabel,
+                            codecLabel.takeIf { it.isNotBlank() },
+                            if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+                        ).joinToString(" · ")
+                    },
                     color = Color(tokens.onSurfaceVariant),
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
                 )
             }
             Image(
                 bitmap = rightBmp,
-                contentDescription = "Заряд $displayLevel%",
-                modifier = if (displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-                    displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                contentDescription = if (isConnected && displayLevel in 0..100) "Заряд $displayLevel%" else "Відключено",
+                modifier = if (isConnected && (
+                        displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                            displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                        )
                 ) {
                     Modifier.width(56.dp).height(34.dp)
                 } else {
@@ -2019,8 +2351,8 @@ private fun StatRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -2042,16 +2374,112 @@ private fun ToggleRow(
                 title,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
                 fontSize = 14.sp,
+                lineHeight = 19.sp,
                 fontWeight = FontWeight.Medium
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                lineHeight = 16.sp
             )
         }
         Spacer(Modifier.width(12.dp))
         ThemedSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ExpandableSectionCard(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val uiTheme = LocalAppUiTheme.current
+    val accent = MaterialTheme.colorScheme.primary
+    val arrowRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "expandChevron"
+    )
+    val cardShape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(24.dp)
+        else -> RoundedCornerShape(22.dp)
+    }
+    val borderCol = when {
+        expanded -> accent.copy(alpha = 0.45f)
+        uiTheme == AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        else -> Color(0x16FFFFFF)
+    }
+    val cardBg = MaterialTheme.colorScheme.surface
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .border(0.8.dp, borderCol, cardShape)
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!expanded) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = summary,
+                        color = accent,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = arrowRot }
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(180)) + expandVertically(
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 16.dp)
+            ) {
+                content()
+            }
+        }
     }
 }
 
@@ -2115,6 +2543,7 @@ private fun DiagnosticRow(
                 text = label,
                 color = if (onClick != null || highlighted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
             )
             if (!subtitle.isNullOrBlank()) {
@@ -2131,6 +2560,7 @@ private fun DiagnosticRow(
             text = value,
             color = if (isActionLink) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontWeight = if (isActionLink) FontWeight.SemiBold else FontWeight.Medium
         )
     }
@@ -3391,6 +3821,7 @@ private fun OneUiMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = Color(0xFF3E91FF),
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
@@ -3721,6 +4152,7 @@ private fun HyperOsMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = Color(0xFF4788FE),
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
@@ -4031,6 +4463,7 @@ private fun MaterialYouMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = accent,
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
@@ -4383,6 +4816,7 @@ private fun SmartControlMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = accent,
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)

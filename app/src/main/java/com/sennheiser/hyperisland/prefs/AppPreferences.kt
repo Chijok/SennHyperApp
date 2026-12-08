@@ -18,7 +18,14 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit().putString(KEY_TARGET_MAC, value).apply()
 
     var targetNameFilter: String
-        get() = prefs.getString(KEY_NAME_FILTER, DEFAULT_NAME_FILTER) ?: DEFAULT_NAME_FILTER
+        get() {
+            val saved = prefs.getString(KEY_NAME_FILTER, null)
+            return if (saved.isNullOrBlank() || saved in LEGACY_DEFAULT_FILTERS) {
+                DEFAULT_NAME_FILTER
+            } else {
+                saved
+            }
+        }
         set(value) = prefs.edit().putString(KEY_NAME_FILTER, value).apply()
 
     private val defaultSystemInfo by lazy { SystemUiDetector.detect() }
@@ -82,6 +89,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
         set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
 
+    var enableTestMode: Boolean
+        get() = prefs.getBoolean(KEY_TEST_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_TEST_MODE, value).apply()
+
     var enableLiveUpdates: Boolean
         get() = prefs.getBoolean(KEY_LIVE_UPDATES, !defaultSystemInfo.isHyperOs && !defaultSystemInfo.isOneUi)
         set(value) {
@@ -129,12 +140,14 @@ class AppPreferences(context: Context) {
 
     var statsBlockOrder: List<String>
         get() {
-            val saved = prefs.getString(KEY_STATS_BLOCK_ORDER, null)
-                ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it in DEFAULT_STATS_BLOCKS }
-                ?.distinct()
-                .orEmpty()
+            val raw = prefs.getString(KEY_STATS_BLOCK_ORDER, null)
+            if (raw.isNullOrBlank() || raw == LEGACY_STATS_BLOCK_ORDER) {
+                return DEFAULT_STATS_BLOCKS
+            }
+            val saved = raw.split(",")
+                .map { it.trim() }
+                .filter { it in DEFAULT_STATS_BLOCKS }
+                .distinct()
             val missing = DEFAULT_STATS_BLOCKS.filter { it !in saved }
             return saved + missing
         }
@@ -170,6 +183,7 @@ class AppPreferences(context: Context) {
         private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
+        private const val KEY_TEST_MODE = "enable_test_mode"
         private const val KEY_HYPEROS_FLOATING_BAR = "enable_hyperos_floating_bar"
         private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
@@ -180,7 +194,13 @@ class AppPreferences(context: Context) {
         private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         private const val KEY_STATS_BLOCK_ORDER = "stats_block_order"
-        val DEFAULT_STATS_BLOCKS = listOf("STATUS", "SMART_CONTROL", "ANC", "MEDIA")
-        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"
+        private const val LEGACY_STATS_BLOCK_ORDER = "STATUS,SMART_CONTROL,ANC,MEDIA"
+        val DEFAULT_STATS_BLOCKS = listOf("MEDIA", "ANC", "STATUS", "SMART_CONTROL")
+        private val LEGACY_DEFAULT_FILTERS = setOf(
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser",
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space Q45,Space A40,soundcore,WH-1000XM,WF-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH"
+        )
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720"
     }
 }

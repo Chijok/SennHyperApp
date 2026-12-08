@@ -63,17 +63,93 @@ enum class BatteryDisplayMode(val prefValue: String, val shortTitle: String) {
     }
 }
 
+enum class HeadphoneBrand(
+    val displayName: String,
+    val groupTitle: String,
+    val companionAppName: String,
+    val companionPackages: List<String>
+) {
+    SENNHEISER(
+        displayName = "Sennheiser",
+        groupTitle = "Sennheiser",
+        companionAppName = "Smart Control",
+        companionPackages = listOf("com.sonova.chb.control", "com.sennheiser.control")
+    ),
+    SOUNDCORE(
+        displayName = "soundcore",
+        groupTitle = "soundcore Space",
+        companionAppName = "soundcore",
+        companionPackages = listOf("com.oceanwing.soundcore")
+    ),
+    SONY(
+        displayName = "Sony",
+        groupTitle = "Sony XM / CH",
+        companionAppName = "Sound Connect",
+        companionPackages = listOf("com.sony.songpal.mdr")
+    ),
+    JBL(
+        displayName = "JBL",
+        groupTitle = "JBL Tour / Live / Tune",
+        companionAppName = "JBL Headphones",
+        companionPackages = listOf("jbl.stc.com")
+    )
+}
+
 enum class HeadphoneModel(
     val prefValue: String,
+    val brand: HeadphoneBrand,
     val displayName: String,
     val ratedHours: Float,
     val defaultPreviewCodec: String,
-    @DrawableRes val imageRes: Int
+    @DrawableRes val imageRes: Int,
+    val supportsAnc: Boolean = true,
+    val usesSonyMdrV1: Boolean = false
 ) {
-    ACCENTUM("accentum", "ACCENTUM", 50f, "aptX HD", R.drawable.img_model_accentum),
-    ACCENTUM_PLUS("accentum_plus", "ACCENTUM Plus", 50f, "aptX Adaptive", R.drawable.img_model_accentum_plus),
-    MOMENTUM_4("momentum_4", "MOMENTUM 4", 60f, "aptX Adaptive", R.drawable.img_model_momentum4),
-    MOMENTUM_5("momentum_5", "MOMENTUM 5", 65f, "aptX Lossless", R.drawable.img_model_momentum5);
+    // Sennheiser
+    ACCENTUM("accentum", HeadphoneBrand.SENNHEISER, "ACCENTUM", 50f, "aptX HD", R.drawable.img_model_accentum),
+    ACCENTUM_PLUS("accentum_plus", HeadphoneBrand.SENNHEISER, "ACCENTUM Plus", 50f, "aptX Adaptive", R.drawable.img_model_accentum_plus),
+    MOMENTUM_4("momentum_4", HeadphoneBrand.SENNHEISER, "MOMENTUM 4", 60f, "aptX Adaptive", R.drawable.img_model_momentum4),
+    MOMENTUM_5("momentum_5", HeadphoneBrand.SENNHEISER, "MOMENTUM 5", 65f, "aptX Lossless", R.drawable.img_model_momentum5),
+
+    // Anker soundcore Space series (over-ear)
+    SOUNDCORE_SPACE_ONE("space_one", HeadphoneBrand.SOUNDCORE, "Space One", 40f, "LDAC", R.drawable.img_model_space_one),
+    SOUNDCORE_SPACE_ONE_PRO("space_one_pro", HeadphoneBrand.SOUNDCORE, "Space One Pro", 40f, "LDAC", R.drawable.img_model_space_one_pro),
+    SOUNDCORE_SPACE_2("space_2", HeadphoneBrand.SOUNDCORE, "Space 2", 50f, "LDAC", R.drawable.img_model_space_2),
+    SOUNDCORE_SPACE_2_PRO("space_2_pro", HeadphoneBrand.SOUNDCORE, "Space 2 Pro", 50f, "LDAC", R.drawable.img_model_space_2_pro),
+    SOUNDCORE_SPACE_Q45("space_q45", HeadphoneBrand.SOUNDCORE, "Space Q45", 50f, "LDAC", R.drawable.img_model_space_q45),
+
+    // Sony 1000XM series (over-ear)
+    SONY_WH_1000XM3("wh_1000xm3", HeadphoneBrand.SONY, "WH-1000XM3", 30f, "LDAC", R.drawable.img_model_wh_1000xm3, usesSonyMdrV1 = true),
+    SONY_WH_1000XM4("wh_1000xm4", HeadphoneBrand.SONY, "WH-1000XM4", 30f, "LDAC", R.drawable.img_model_wh_1000xm4),
+    SONY_WH_1000XM5("wh_1000xm5", HeadphoneBrand.SONY, "WH-1000XM5", 30f, "LDAC", R.drawable.img_model_wh_1000xm5),
+    SONY_WH_1000XM6("wh_1000xm6", HeadphoneBrand.SONY, "WH-1000XM6", 30f, "LDAC", R.drawable.img_model_wh_1000xm6),
+
+    // Sony CH series (over-ear / on-ear)
+    SONY_WH_CH730N("wh_ch730n", HeadphoneBrand.SONY, "WH-CH730N", 50f, "AAC", R.drawable.img_model_wh_ch730n),
+    SONY_WH_CH720N("wh_ch720n", HeadphoneBrand.SONY, "WH-CH720N", 35f, "AAC", R.drawable.img_model_wh_ch720n),
+    SONY_WH_CH710N("wh_ch710n", HeadphoneBrand.SONY, "WH-CH710N", 35f, "AAC", R.drawable.img_model_wh_ch710n, usesSonyMdrV1 = true),
+    SONY_WH_CH700N("wh_ch700n", HeadphoneBrand.SONY, "WH-CH700N", 35f, "aptX HD", R.drawable.img_model_wh_ch700n, usesSonyMdrV1 = true),
+    SONY_WH_CH530("wh_ch530", HeadphoneBrand.SONY, "WH-CH530", 55f, "AAC", R.drawable.img_model_wh_ch530, supportsAnc = false),
+    SONY_WH_CH520("wh_ch520", HeadphoneBrand.SONY, "WH-CH520", 50f, "AAC", R.drawable.img_model_wh_ch520, supportsAnc = false),
+
+    // JBL popular over-ear / on-ear models
+    JBL_TOUR_ONE_M3("jbl_tour_one_m3", HeadphoneBrand.JBL, "Tour One M3", 40f, "LDAC", R.drawable.img_model_jbl_tour_one_m3),
+    JBL_TOUR_ONE_M2("jbl_tour_one_m2", HeadphoneBrand.JBL, "Tour One M2", 30f, "AAC", R.drawable.img_model_jbl_tour_one_m2),
+    JBL_LIVE_770NC("jbl_live_770nc", HeadphoneBrand.JBL, "Live 770NC", 50f, "AAC", R.drawable.img_model_jbl_live_770nc),
+    JBL_LIVE_670NC("jbl_live_670nc", HeadphoneBrand.JBL, "Live 670NC", 50f, "AAC", R.drawable.img_model_jbl_live_670nc),
+    JBL_TUNE_780NC("jbl_tune_780nc", HeadphoneBrand.JBL, "Tune 780NC", 50f, "AAC", R.drawable.img_model_jbl_tune_770nc),
+    JBL_TUNE_770NC("jbl_tune_770nc", HeadphoneBrand.JBL, "Tune 770NC", 44f, "AAC", R.drawable.img_model_jbl_tune_770nc),
+    JBL_TUNE_730BT("jbl_tune_730bt", HeadphoneBrand.JBL, "Tune 730BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false),
+    JBL_TUNE_720BT("jbl_tune_720bt", HeadphoneBrand.JBL, "Tune 720BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false);
+
+    fun fullTitle(rawDeviceName: String? = null): String {
+        val base = rawDeviceName?.takeIf { it.isNotBlank() } ?: displayName
+        return if (base.contains(brand.displayName, ignoreCase = true)) {
+            base
+        } else {
+            "${brand.displayName} $base"
+        }
+    }
 
     companion object {
         fun fromPref(value: String?): HeadphoneModel? {
@@ -82,10 +158,43 @@ enum class HeadphoneModel(
         }
 
         fun detectFromName(name: String?): HeadphoneModel {
-            val lower = name?.lowercase() ?: return ACCENTUM_PLUS
+            val lower = name?.lowercase()?.trim() ?: return ACCENTUM_PLUS
+            val compact = lower.replace(Regex("[\\s_-]+"), "")
             return when {
-                lower.contains("momentum 5") || lower.contains("momentum5") || lower.contains("m5") -> MOMENTUM_5
-                lower.contains("momentum 4") || lower.contains("momentum4") || lower.contains("momentum") -> MOMENTUM_4
+                // Soundcore Space series (over-ear)
+                compact.contains("space2pro") || compact.contains("spacetwopro") -> SOUNDCORE_SPACE_2_PRO
+                compact.contains("spaceonepro") || compact.contains("a3062") -> SOUNDCORE_SPACE_ONE_PRO
+                compact.contains("spaceone") || compact.contains("a3035") -> SOUNDCORE_SPACE_ONE
+                compact.contains("space2") || compact.contains("spacetwo") || compact.contains("d1402") -> SOUNDCORE_SPACE_2
+                compact.contains("spaceq45") || compact.contains("q45") || compact.contains("a3040") -> SOUNDCORE_SPACE_Q45
+
+                // Sony XM series (over-ear)
+                compact.contains("wh1000xm6") || compact.contains("1000xm6") -> SONY_WH_1000XM6
+                compact.contains("wh1000xm5") || compact.contains("1000xm5") -> SONY_WH_1000XM5
+                compact.contains("wh1000xm4") || compact.contains("1000xm4") -> SONY_WH_1000XM4
+                compact.contains("wh1000xm3") || compact.contains("1000xm3") -> SONY_WH_1000XM3
+
+                // Sony CH series
+                compact.contains("ch730n") || compact.contains("ch730") -> SONY_WH_CH730N
+                compact.contains("ch720n") || compact.contains("ch720") -> SONY_WH_CH720N
+                compact.contains("ch710n") || compact.contains("ch710") -> SONY_WH_CH710N
+                compact.contains("ch700n") || compact.contains("ch700") -> SONY_WH_CH700N
+                compact.contains("ch530") -> SONY_WH_CH530
+                compact.contains("ch520") -> SONY_WH_CH520
+
+                // JBL Tour / Live / Tune
+                compact.contains("touronem3") -> JBL_TOUR_ONE_M3
+                compact.contains("touronem2") || compact.contains("tourone") -> JBL_TOUR_ONE_M2
+                compact.contains("live770nc") || compact.contains("live770") -> JBL_LIVE_770NC
+                compact.contains("live670nc") || compact.contains("live670") -> JBL_LIVE_670NC
+                compact.contains("tune780nc") || compact.contains("tune780") -> JBL_TUNE_780NC
+                compact.contains("tune770nc") || compact.contains("tune770") -> JBL_TUNE_770NC
+                compact.contains("tune730bt") || compact.contains("tune730") -> JBL_TUNE_730BT
+                compact.contains("tune720bt") || compact.contains("tune720") -> JBL_TUNE_720BT
+
+                // Sennheiser
+                lower.contains("momentum 5") || compact.contains("momentum5") -> MOMENTUM_5
+                lower.contains("momentum 4") || compact.contains("momentum4") || lower.contains("momentum") -> MOMENTUM_4
                 lower.contains("accentum plus") || lower.contains("accentum+") -> ACCENTUM_PLUS
                 lower.contains("accentum") -> ACCENTUM
                 else -> ACCENTUM_PLUS

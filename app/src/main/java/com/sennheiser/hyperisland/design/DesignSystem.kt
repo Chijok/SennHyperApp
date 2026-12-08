@@ -18,7 +18,8 @@ data class SystemUiInfo(
     val osVersion: String,
     val manufacturer: String,
     val isXiaomi: Boolean,
-    val isSamsung: Boolean
+    val isSamsung: Boolean,
+    val isColorOsOrOxygenOs: Boolean = false
 ) {
     val isHyperOs: Boolean get() = vendor == SystemVendor.HYPER_OS
     val isHyperOs4OrNewer: Boolean
@@ -49,6 +50,16 @@ object SystemUiDetector {
         val isSamsung = manufacturer.equals("samsung", ignoreCase = true) ||
             brand.equals("samsung", ignoreCase = true) ||
             oneUiVersion.isNotBlank()
+        val oplusVersion = property("ro.build.version.oplusrom")
+            .ifBlank { property("ro.build.version.opporom") }
+            .ifBlank { property("ro.oxygen.version") }
+        val isColorOsOrOxygenOs = manufacturer.equals("OPPO", ignoreCase = true) ||
+            manufacturer.equals("OnePlus", ignoreCase = true) ||
+            manufacturer.equals("realme", ignoreCase = true) ||
+            brand.equals("OPPO", ignoreCase = true) ||
+            brand.equals("OnePlus", ignoreCase = true) ||
+            brand.equals("realme", ignoreCase = true) ||
+            oplusVersion.isNotBlank()
 
         val romSig = listOf(
             Build.DISPLAY.orEmpty(),
@@ -87,7 +98,7 @@ object SystemUiDetector {
             SystemVendor.AOSP_EXPRESSIVE -> "$customRomName · Android ${Build.VERSION.RELEASE.orEmpty()}"
             SystemVendor.STOCK_ANDROID -> Build.VERSION.RELEASE.orEmpty()
         }
-        return SystemUiInfo(vendor, version, manufacturer, isXiaomi && customRomName.isEmpty(), isSamsung && customRomName.isEmpty())
+        return SystemUiInfo(vendor, version, manufacturer, isXiaomi && customRomName.isEmpty(), isSamsung && customRomName.isEmpty(), isColorOsOrOxygenOs && customRomName.isEmpty())
     }
 
     private fun property(key: String): String {

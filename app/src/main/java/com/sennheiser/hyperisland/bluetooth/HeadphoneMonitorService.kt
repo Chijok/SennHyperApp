@@ -25,6 +25,7 @@ import com.sennheiser.hyperisland.island.HyperIslandNotifier
 import com.sennheiser.hyperisland.island.IslandOverlayManager
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatterySource
+import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
@@ -42,6 +43,7 @@ class HeadphoneMonitorService : Service() {
     private var lastConnectedMac: String = ""
     private var lastGaiaCodecQueryMs: Long = 0L
     private var pendingCodecQueryRunnable: Runnable? = null
+    private var pendingBatteryFallbackRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -114,7 +116,8 @@ class HeadphoneMonitorService : Service() {
                     val resolved = prefs.resolveModel(current.deviceName)
                     val updated = current.copy(
                         model = resolved,
-                        deviceName = if (current.isTestMode) resolved.displayName else current.deviceName
+                        deviceName = if (current.isTestMode) resolved.displayName else current.deviceName,
+                        codecName = if (current.isTestMode) resolved.defaultPreviewCodec else current.codecName
                     )
                     HeadphoneStateStore.update(updated)
                     if (autoDismissRunnable != null || current.isTestMode) {
@@ -126,12 +129,13 @@ class HeadphoneMonitorService : Service() {
             ACTION_TEST_ISLAND -> {
                 val current = HeadphoneStateStore.state.value
                 if (current.isConnected && !current.isTestMode) {
-                    // Headphones are connected: show island with real battery, real codec, and real ANC
+                    // Real headphones are connected: show island with real battery, codec, and ANC
                     val resolved = prefs.resolveModel(current.deviceName)
                     val realState = current.copy(model = resolved)
                     dispatchIsland(realState, expandIsland = true)
                     scheduleAutoDismiss()
-                } else {
+                } else if (prefs.enableTestMode) {
+                    // Test Mode ON: show full simulated connected headphone state
                     val battery = intent.getIntExtra(EXTRA_BATTERY_LEVEL, 84)
                     val selectedModel = prefs.resolveModel("ACCENTUM Plus")
                     val testState = HeadphoneState(
@@ -148,6 +152,23 @@ class HeadphoneMonitorService : Service() {
                     )
                     HeadphoneStateStore.update(testState)
                     dispatchIsland(testState, expandIsland = true)
+                    scheduleAutoDismiss()
+                } else {
+                    // Test Mode OFF & no headphones connected: show real disconnected state on island
+                    val selectedModel = prefs.resolveModel("ACCENTUM Plus")
+                    val disconnectedPreview = HeadphoneState(
+                        isConnected = false,
+                        isTestMode = true,
+                        deviceName = "Відключено",
+                        deviceAddress = "",
+                        model = selectedModel,
+                        batteryLevel = -1,
+                        codecName = "",
+                        ancMode = current.ancMode,
+                        source = BatterySource.UNKNOWN,
+                        lastUpdatedMs = System.currentTimeMillis()
+                    )
+                    dispatchIsland(disconnectedPreview, expandIsland = true)
                     scheduleAutoDismiss()
                 }
             }
@@ -166,6 +187,7 @@ class HeadphoneMonitorService : Service() {
     override fun onDestroy() {
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
+        cancelPendingBatteryFallback()
         dynamicReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -204,6 +226,11 @@ class HeadphoneMonitorService : Service() {
         pendingCodecQueryRunnable = null
     }
 
+    private fun cancelPendingBatteryFallback() {
+        pendingBatteryFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingBatteryFallbackRunnable = null
+    }
+
     @SuppressLint("MissingPermission")
     private fun scheduleSafeCodecRead(device: BluetoothDevice, gaiaDelayMs: Long) {
         // 1. Always try passive Android A2DP codec read immediately (never touches RFCOMM socket)
@@ -215,28 +242,45 @@ class HeadphoneMonitorService : Service() {
                     dispatchIsland(cur, expandIsland = false)
                 }
             } else {
-                // 2. Schedule a single throttled GAIA v3 RFCOMM query AFTER Bluetooth handshake settles
+                // 2. Schedule a single throttled RFCOMM codec query AFTER Bluetooth handshake settles
                 val addr = device.address ?: return@readActiveCodec
                 val now = System.currentTimeMillis()
-                if (now - lastGaiaCodecQueryMs < 10_000L) {
+                if (now - lastGaiaCodecQueryMs < 15_000L) {
                     if (HeadphoneStateStore.state.value.codecName.isBlank()) {
                         HeadphoneStateStore.updateCodec("", note)
                     }
                     return@readActiveCodec
                 }
+                // Stamp immediately on schedule so rapid connect/resume broadcasts cannot queue duplicate RFCOMM sockets
+                lastGaiaCodecQueryMs = now
                 cancelPendingCodecQuery()
                 val task = Runnable {
                     pendingCodecQueryRunnable = null
                     val curBefore = HeadphoneStateStore.state.value
                     if (!curBefore.isConnected || curBefore.isTestMode || curBefore.codecName.isNotBlank()) return@Runnable
-                    lastGaiaCodecQueryMs = System.currentTimeMillis()
-                    SennheiserAncController.queryActiveCodec(this, addr) { gaiaCodec, gaiaNote ->
-                        val finalNote = gaiaNote.ifBlank { note }
-                        HeadphoneStateStore.updateCodec(gaiaCodec, finalNote)
+                    val onProtocolCodec: (String, String) -> Unit = { protoCodec, protoNote ->
+                        val finalNote = protoNote.ifBlank { note }
+                        HeadphoneStateStore.updateCodec(protoCodec, finalNote)
                         val cur = HeadphoneStateStore.state.value
-                        if (gaiaCodec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
+                        if (protoCodec.isNotBlank() && cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
                             dispatchIsland(cur, expandIsland = false)
                         }
+                    }
+                    when (curBefore.model.brand) {
+                        HeadphoneBrand.SENNHEISER -> {
+                            lastGaiaCodecQueryMs = System.currentTimeMillis()
+                            SennheiserAncController.queryActiveCodec(this, addr, onProtocolCodec)
+                        }
+                        HeadphoneBrand.SONY -> {
+                            lastGaiaCodecQueryMs = System.currentTimeMillis()
+                            SennheiserAncController.querySonyActiveCodec(
+                                context = this,
+                                deviceAddress = addr,
+                                preferV1 = curBefore.model.usesSonyMdrV1,
+                                onResult = onProtocolCodec
+                            )
+                        }
+                        else -> Unit
                     }
                 }
                 pendingCodecQueryRunnable = task
@@ -267,7 +311,7 @@ class HeadphoneMonitorService : Service() {
         val notification = Notification.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_accentum_plus)
             .setContentTitle("SennHyperApp активний")
-            .setContentText("Очікування підключення навушників Sennheiser")
+            .setContentText("Очікування підключення навушників")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -392,7 +436,9 @@ class HeadphoneMonitorService : Service() {
                 resetTimer = true
             )
         } else {
-            mainHandler.postDelayed({
+            cancelPendingBatteryFallback()
+            val batTask = Runnable {
+                pendingBatteryFallbackRunnable = null
                 BluetoothBatteryReader.readBatteryWithFallback(this, device) { level, source ->
                     handleBatteryUpdate(
                         device = device,
@@ -402,11 +448,13 @@ class HeadphoneMonitorService : Service() {
                         resetTimer = true
                     )
                 }
-            }, 1500L)
+            }
+            pendingBatteryFallbackRunnable = batTask
+            mainHandler.postDelayed(batTask, 1800L)
         }
 
-        // Wait 3.5s after initial Bluetooth connect before any RFCOMM GAIA query so A2DP/HFP handshake finishes cleanly
-        scheduleSafeCodecRead(device, gaiaDelayMs = 3500L)
+        // Wait 4.0s after initial Bluetooth connect before any RFCOMM codec query so A2DP/HFP & BLE settle cleanly
+        scheduleSafeCodecRead(device, gaiaDelayMs = 4000L)
     }
 
     @SuppressLint("MissingPermission")
@@ -417,9 +465,15 @@ class HeadphoneMonitorService : Service() {
         showIsland: Boolean,
         resetTimer: Boolean
     ) {
+        if (prefs.enableTestMode) {
+            prefs.enableTestMode = false
+        }
         val name = device.name?.takeIf { it.isNotBlank() } ?: "ACCENTUM Plus"
         val resolvedModel = prefs.resolveModel(name)
         val prev = HeadphoneStateStore.state.value
+        val sameRealDevice = !prev.isTestMode &&
+            prev.deviceAddress.isNotBlank() &&
+            prev.deviceAddress.equals(device.address, ignoreCase = true)
         val newState = HeadphoneState(
             isConnected = true,
             isTestMode = false,
@@ -427,8 +481,8 @@ class HeadphoneMonitorService : Service() {
             deviceAddress = device.address ?: "",
             model = resolvedModel,
             batteryLevel = batteryLevel,
-            codecName = prev.codecName,
-            codecStatusNote = prev.codecStatusNote,
+            codecName = if (sameRealDevice) prev.codecName else "",
+            codecStatusNote = if (sameRealDevice) prev.codecStatusNote else "",
             ancMode = prev.ancMode,
             lastAncStatus = prev.lastAncStatus,
             source = source,
@@ -447,7 +501,7 @@ class HeadphoneMonitorService : Service() {
         HeadphoneStateStore.updateAncMode(mode, "Перемикання...")
         val current = HeadphoneStateStore.state.value
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
-            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode) { _, message ->
+            SennheiserAncController.applyAncMode(this, current.deviceAddress, mode, current.model) { _, message ->
                 HeadphoneStateStore.updateAncStatus(message)
             }
         } else {
@@ -463,6 +517,7 @@ class HeadphoneMonitorService : Service() {
     private fun handleDeviceDisconnected() {
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
+        cancelPendingBatteryFallback()
         lastConnectedMac = "" 
         HeadphoneStateStore.markDisconnected()
         hyperIslandNotifier.dismiss()
