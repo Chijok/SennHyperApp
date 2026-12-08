@@ -136,12 +136,14 @@ class AppPreferences(context: Context) {
 
     var statsBlockOrder: List<String>
         get() {
-            val saved = prefs.getString(KEY_STATS_BLOCK_ORDER, null)
-                ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it in DEFAULT_STATS_BLOCKS }
-                ?.distinct()
-                .orEmpty()
+            val raw = prefs.getString(KEY_STATS_BLOCK_ORDER, null)
+            if (raw.isNullOrBlank() || raw == LEGACY_STATS_BLOCK_ORDER) {
+                return DEFAULT_STATS_BLOCKS
+            }
+            val saved = raw.split(",")
+                .map { it.trim() }
+                .filter { it in DEFAULT_STATS_BLOCKS }
+                .distinct()
             val missing = DEFAULT_STATS_BLOCKS.filter { it !in saved }
             return saved + missing
         }
@@ -187,7 +189,8 @@ class AppPreferences(context: Context) {
         private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         private const val KEY_STATS_BLOCK_ORDER = "stats_block_order"
-        val DEFAULT_STATS_BLOCKS = listOf("STATUS", "SMART_CONTROL", "ANC", "MEDIA")
+        private const val LEGACY_STATS_BLOCK_ORDER = "STATUS,SMART_CONTROL,ANC,MEDIA"
+        val DEFAULT_STATS_BLOCKS = listOf("MEDIA", "ANC", "STATUS", "SMART_CONTROL")
         private val LEGACY_DEFAULT_FILTERS = setOf(
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser",
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space Q45,Space A40,soundcore,WH-1000XM,WF-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
