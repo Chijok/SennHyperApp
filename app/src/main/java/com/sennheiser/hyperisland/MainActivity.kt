@@ -466,7 +466,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.2") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -950,7 +950,8 @@ private fun StatsTabContent(
                             Text(
                                 text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.5.sp
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp
                             )
                         } else {
                             Row(
@@ -1304,8 +1305,9 @@ private fun SettingsTabContent(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     if (selected) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
@@ -1402,7 +1404,8 @@ private fun SettingsTabContent(
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
                         )
                         Spacer(Modifier.height(8.dp))
                         ThemedSlider(
@@ -1477,7 +1480,8 @@ private fun SettingsTabContent(
             Text(
                 text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 18.sp
             )
             Spacer(Modifier.height(8.dp))
             ThemedSlider(
@@ -1725,7 +1729,8 @@ private fun SettingsTabContent(
         Text(
             text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання (Sennheiser, soundcore, Sony, JBL):",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
+            fontSize = 12.sp,
+            lineHeight = 16.sp
         )
         Spacer(Modifier.height(8.dp))
         ThemedChip(
@@ -1801,8 +1806,9 @@ private fun ExpandedCardStyleVisual(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
             }
             if (selected) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
@@ -2208,6 +2214,7 @@ private fun HyperIslandPreview(
                     },
                     color = Color(tokens.onSurface),
                     fontSize = 15.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
@@ -2221,7 +2228,8 @@ private fun HyperIslandPreview(
                         ).joinToString(" · ")
                     },
                     color = Color(tokens.onSurfaceVariant),
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
                 )
             }
             Image(
@@ -2343,8 +2351,8 @@ private fun StatRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -2366,12 +2374,15 @@ private fun ToggleRow(
                 title,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
                 fontSize = 14.sp,
+                lineHeight = 19.sp,
                 fontWeight = FontWeight.Medium
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                lineHeight = 16.sp
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -2532,6 +2543,7 @@ private fun DiagnosticRow(
                 text = label,
                 color = if (onClick != null || highlighted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
             )
             if (!subtitle.isNullOrBlank()) {
@@ -2548,6 +2560,7 @@ private fun DiagnosticRow(
             text = value,
             color = if (isActionLink) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontWeight = if (isActionLink) FontWeight.SemiBold else FontWeight.Medium
         )
     }
@@ -3808,6 +3821,7 @@ private fun OneUiMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = Color(0xFF3E91FF),
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
@@ -4138,6 +4152,7 @@ private fun HyperOsMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = Color(0xFF4788FE),
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
@@ -4446,6 +4461,7 @@ private fun MaterialYouMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = accent,
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
@@ -4798,6 +4814,7 @@ private fun SmartControlMediaPlayerCard(
                     text = "Надати доступ до сповіщень для назви треку й обкладинки →",
                     color = accent,
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         performSystemHaptic(context, mediaView, stronger = false)
