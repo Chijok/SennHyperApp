@@ -459,7 +459,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.0") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -892,6 +892,7 @@ private fun StatsTabContent(
                     when (blockId) {
                 "STATUS" -> {
                     val statusVal = if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено"
+                    val modelVal = if (state.isConnected) state.model.displayName else "—"
                     val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
                     val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
                     if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
@@ -899,7 +900,7 @@ private fun StatsTabContent(
                             title = "Стан підключення",
                             items = listOf(
                                 { StatRow("Статус", statusVal) },
-                                { StatRow("Модель", state.model.displayName) },
+                                { StatRow("Модель", modelVal) },
                                 { StatRow("Заряд", battVal) },
                                 { StatRow("Кодек", codecVal) },
                                 { StatRow("Джерело заряду", state.source.label) }
@@ -908,7 +909,7 @@ private fun StatsTabContent(
                     } else {
                         SectionCard(title = "Стан підключення") {
                             StatRow("Статус", statusVal)
-                            StatRow("Модель", state.model.displayName)
+                            StatRow("Модель", modelVal)
                             StatRow("Заряд", battVal)
                             StatRow("Кодек", codecVal)
                             StatRow("Джерело заряду", state.source.label)
