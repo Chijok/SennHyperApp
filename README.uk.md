@@ -8,7 +8,7 @@
 [![One UI](https://img.shields.io/badge/Samsung-One%20UI%208%20%2F%209-3E91FF.svg)](#вимоги)
 [![Live Updates](https://img.shields.io/badge/Android%2016%2B-Live%20Updates-6750A4.svg)](#вимоги)
 
-**SennHyperApp** — нативний Android-додаток на Kotlin та Jetpack Compose, який автоматично відображає рівень заряду, активний Bluetooth-кодек, керування шумозаглушенням (ANC) та адаптивний системний медіаплеєр для навушників **Sennheiser** безпосередньо в **Xiaomi Hyper Island**, **Android 16/17 Live Updates** та **Samsung One UI Now Bar**.
+**SennHyperApp** — нативний Android-додаток на Kotlin та Jetpack Compose, який автоматично відображає рівень заряду, активний Bluetooth-кодек, керування шумозаглушенням (ANC) та адаптивний системний медіаплеєр для повнорозмірних навушників **Sennheiser**, **soundcore Space**, **Sony XM / CH** і **JBL** безпосередньо в **Xiaomi Hyper Island**, **Android 16/17 Live Updates**, **ColorOS / OxygenOS Live Alerts** та **Samsung One UI Now Bar**.
 
 ---
 
@@ -16,28 +16,28 @@
 
 | Xiaomi HyperOS | Samsung One UI | Material Expressive |
 | :---: | :---: | :---: |
-| ![HyperOS](docs/screenshots/hyperos-main.png) | ![One UI](docs/screenshots/oneui-main.png) | ![Material Expressive](docs/screenshots/expressive-main.png) |
+| ![HyperOS](docs/screenshots/hyperos-main.jpg) | ![One UI](docs/screenshots/oneui-main.jpg) | ![Material Expressive](docs/screenshots/expressive-main.jpg) |
 
 | Hyper Island | Live Updates / Now Bar |
 | :---: | :---: |
-| ![Hyper Island](docs/screenshots/hyper-island.png) | ![Live Updates](docs/screenshots/live-updates.png) |
+| ![Hyper Island](docs/screenshots/hyper-island.jpg) | ![Live Updates](docs/screenshots/live-updates.jpg) |
 
 ---
 
 ## Підтримувані навушники
 
-- **Sennheiser ACCENTUM**
-- **Sennheiser ACCENTUM Plus**
-- **Sennheiser MOMENTUM 4**
-- **Sennheiser MOMENTUM 5**
+- **Sennheiser:** ACCENTUM, ACCENTUM Plus, MOMENTUM 4, MOMENTUM 5
+- **soundcore Space:** Space One, Space One Pro, Space 2, Space 2 Pro, Space Q45
+- **Sony XM / CH:** WH-1000XM3, WH-1000XM4, WH-1000XM5, WH-1000XM6, WH-CH730N, WH-CH720N, WH-CH710N, WH-CH700N, WH-CH530, WH-CH520
+- **JBL Tour / Live / Tune:** Tour One M3, Tour One M2, Live 770NC, Live 670NC, Tune 780NC, Tune 770NC, Tune 730BT, Tune 720BT
 
-Додаток автоматично визначає модель за назвою Bluetooth-пристрою, а також дозволяє обрати модель вручну в розділі **Налаштування**.
+Додаток автоматично визначає модель за назвою Bluetooth-пристрою, підтримує ручний вибір із групуванням за брендами в розділі **Налаштування** та містить легкі прозорі `256×256` WebP-зображення для кожної моделі.
 
 ## Можливості
 
 - **Нативна інтеграція під кожну систему (автовибір API)**
   - **Xiaomi Hyper Island (HyperOS 2 / 3 / 4)**: системне API Focus Notifications / Super Island (`miui.focus.param`, `miui.focus.param.custom`, `miui.focus.pics`, `miui.focus.rv`) із 5 стилями міні-капсули, 2 варіантами розгорнутої картки та 4 колірними темами.
-  - **Android 16 / 17 Live Updates**: нативні промоутовані сповіщення (`POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`, `setShortCriticalText`) на окремому тихому каналі `IMPORTANCE_DEFAULT` із **Компактним** (1 рядок) та **Розширеним** (`BigTextStyle`) стилями і кнопками ANC — працює на Pixel, OxygenOS 16 / ColorOS 16 Live Alerts та AOSP-прошивках.
+  - **Android 16 / 17 Live Updates та Live Alerts**: нативні промоутовані сповіщення (`POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`, `setShortCriticalText`) на окремому тихому каналі `IMPORTANCE_DEFAULT` із **Компактним** (1 рядок) та **Розширеним** (`BigTextStyle`) стилями і кнопками ANC — працює на Pixel, **ColorOS 16 / OxygenOS 16 Live Alerts** та AOSP-прошивках.
   - **Samsung One UI 8 / 9 Now Bar**: працює поверх Android 16/17 Live Updates і містить швидкий перехід у *Параметри розробника* прямо з блоку діагностики додатку.
   - **Резервний Overlay-острівець**: опціональна капсула поверх екрана (`WindowManager`) для пристроїв без нативного острівця.
 - **4 адаптивні дизайн-системи (+ Автовизначення)**
@@ -47,10 +47,10 @@
   - **Material Expressive**: акцентне тонування фону та плиток (`primaryContainer`), сегментовані групи плиток, монохромні акцентні іконки, хвилястий M3-плеєр та опціональний плавний плаваючий бар.
   - **Smart Control Plus**: чистий OLED-інтерфейс із контурними елементами та 6-шаровою анімованою акустичною хвилею плеєра.
 - **Батарея, активний кодек і керування ANC**
-  - Зчитує заряд через Bluetooth HFP (`ACTION_BATTERY_LEVEL_CHANGED` / `getBatteryLevel()`) із резервним читанням BLE GATT Battery Service (`0x180F` / `0x2A19`).
-  - Визначає активний Bluetooth-кодек (`SBC`, `AAC`, `aptX`, `aptX LL`, `aptX HD`, `aptX Adaptive`, `aptX Lossless`, `LDAC`, `LHDC / LHDC V5`, `LC3`, `Opus`) через Android A2DP та прямий запит **Sennheiser GAIA v3 (`0x0800`)** поверх RFCOMM (без root і Shizuku).
-  - Перемикає **ANC / Прозорість / Вимк.** через протокол **Sennheiser GAIA v3** RFCOMM (`a2129ff3-081b-4c45-8afe-469d9c4842ec`, vendor `0x0495`).
-    > **Примітка:** Одночасно тримати RFCOMM-з'єднання GAIA може лише один додаток. Для стабільної роботи кнопок ANC закрийте офіційний Sennheiser Smart Control у фоні.
+  - Зчитує заряд через Bluetooth HFP (`ACTION_BATTERY_LEVEL_CHANGED` / `getBatteryLevel()`) із рознесеним у часі резервним читанням BLE GATT Battery Service (`0x180F` / `0x2A19`).
+  - Визначає активний Bluetooth-кодек (`SBC`, `AAC`, `aptX`, `aptX LL`, `aptX HD`, `aptX Adaptive`, `aptX Lossless`, `LDAC`, `LHDC / LHDC V5`, `LC3`, `Opus`) через Android A2DP (`BluetoothCodecReader`) + прямий RFCOMM-запит для **Sennheiser (GAIA v3 `0x0800`)** та **Sony (MDR V1/V2 `COMMON_GET_STATUS 0x12 0x02`)** без root і Shizuku.
+  - Перемикає **ANC / Прозорість / Вимк.** через нативні RFCOMM-протоколи для **Sennheiser** (GAIA v3), **soundcore** (`0x06 0x81`) та **Sony** (MDR V1/V2 `0x68 NCASM_SET_PARAM`), а також динамічно відкриває фірмовий додаток бренду (**Smart Control**, **soundcore**, **Sound Connect**, **JBL Headphones**).
+    > **Примітка:** Одночасно тримати RFCOMM-з'єднання може лише один додаток. Для стабільної роботи кнопок ANC та читання кодеку закрийте офіційний фірмовий додаток навушників у фоні.
 - **Адаптивний медіаплеєр і системна вібровіддача**
   - Керування відтворенням (`Play/Pause`, `Попередній`, `Наступний`, перемотування перетягуванням по таймлайну, перемикач аудіовиходу Android 14+ через `MediaRouter2`) із динамічним аналізом палітри обкладинки.
   - Вібровідгук лінійного мотора (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`), синхронізований із системними налаштуваннями, та зміна порядку блоків на головному екрані.
@@ -98,10 +98,12 @@ gradle assembleDebug
 - [D4vidDf/HyperIsland-ToolKit](https://github.com/D4vidDf/HyperIsland-ToolKit) — довідник схем `ParamCustom` та `RemoteViews` для Hyper Island
 - [Picazsoo/android-momentum-4-widget](https://github.com/Picazsoo/android-momentum-4-widget) — документація команд ANC для Sennheiser GAIA v3 RFCOMM
 - [agrmohit/momentum-menu](https://agrmohit.com/projects/momentum-menu/) — довідник команди `0x0800` для читання активного кодека Sennheiser GAIA v3
+- [Oppzippy/OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) та [QuickBuds](https://github.com/spizganed/QuickBuds/blob/main/docs/SOUNDCORE-PROTOCOL.md) — довідник RFCOMM-протоколу soundcore
+- [marconvcm/sony-device-center](https://github.com/marconvcm/sony-device-center) та [PairFree](https://github.com/Omega-Destroyer/PairFree) — довідник протоколу Sony MDR V1/V2
 
 ## Відмова від відповідальності
 
-SennHyperApp є незалежним неофіційним open-source проєктом і не пов'язаний із компаніями Sonova Consumer Hearing GmbH (Sennheiser), Xiaomi Inc. або Samsung Electronics. Усі торговельні марки та назви продуктів належать їхнім правовласникам.
+SennHyperApp є незалежним неофіційним open-source проєктом і не пов'язаний із компаніями Sonova Consumer Hearing GmbH (Sennheiser), Anker Innovations (soundcore), Sony Corporation, Harman International (JBL), Xiaomi Inc. або Samsung Electronics. Усі торговельні марки та назви продуктів належать їхнім правовласникам.
 
 ## Автори та контриб'ютори
 
