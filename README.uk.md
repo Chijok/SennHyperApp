@@ -14,9 +14,9 @@
 
 ## Скріншоти
 
-| Xiaomi HyperOS | Samsung One UI | Material Expressive |
-| :---: | :---: | :---: |
-| ![HyperOS](docs/screenshots/hyperos-main.jpg) | ![One UI](docs/screenshots/oneui-main.jpg) | ![Material Expressive](docs/screenshots/expressive-main.jpg) |
+| Xiaomi HyperOS | Samsung One UI | Material Expressive | Smart Control Plus |
+| :---: | :---: | :---: | :---: |
+| ![HyperOS](docs/screenshots/hyperos-main.jpg) | ![One UI](docs/screenshots/oneui-main.jpg) | ![Material Expressive](docs/screenshots/expressive-main.jpg) | ![Smart Control Plus](docs/screenshots/smartcontrol-main.jpg) |
 
 | Hyper Island | Live Updates / Now Bar |
 | :---: | :---: |
@@ -53,7 +53,7 @@
     > **Примітка:** Одночасно тримати RFCOMM-з'єднання може лише один додаток. Для стабільної роботи кнопок ANC та читання кодеку закрийте офіційний фірмовий додаток навушників у фоні.
 - **Адаптивний медіаплеєр і системна вібровіддача**
   - Керування відтворенням (`Play/Pause`, `Попередній`, `Наступний`, перемотування перетягуванням по таймлайну, перемикач аудіовиходу Android 14+ через `MediaRouter2`) із динамічним аналізом палітри обкладинки.
-  - Вібровідгук лінійного мотора (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`), синхронізований із системними налаштуваннями, та зміна порядку блоків на головному екрані.
+  - Вібровідгук лінійного мотора (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`), синхронізований із системними налаштуваннями, перетягування блоків на головному екрані в стилі віджетів (Drag & Drop), згортувані списки в налаштуваннях та окремий перемикач **Тестового режиму** (автоматично вимикається при підключенні реальних навушників).
 
 ## Перевірені пристрої та навушники
 

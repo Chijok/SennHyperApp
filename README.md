@@ -14,9 +14,9 @@
 
 ## Screenshots
 
-| Xiaomi HyperOS | Samsung One UI | Material Expressive |
-| :---: | :---: | :---: |
-| ![HyperOS](docs/screenshots/hyperos-main.jpg) | ![One UI](docs/screenshots/oneui-main.jpg) | ![Material Expressive](docs/screenshots/expressive-main.jpg) |
+| Xiaomi HyperOS | Samsung One UI | Material Expressive | Smart Control Plus |
+| :---: | :---: | :---: | :---: |
+| ![HyperOS](docs/screenshots/hyperos-main.jpg) | ![One UI](docs/screenshots/oneui-main.jpg) | ![Material Expressive](docs/screenshots/expressive-main.jpg) | ![Smart Control Plus](docs/screenshots/smartcontrol-main.jpg) |
 
 | Hyper Island | Live Updates / Now Bar |
 | :---: | :---: |
@@ -53,7 +53,7 @@ Automatic model detection by Bluetooth device name is built in (with manual over
     > **Note:** Only one app can hold a Bluetooth RFCOMM channel at a time. Close the official brand companion app in the background for reliable ANC toggling and protocol codec readout.
 - **Adaptive System Media Player & System Haptics**
   - Controls active playback (`Play/Pause`, `Previous`, `Next`, horizontal drag scrubbing, and Android 14+ system audio output switcher via `MediaRouter2`) with live album artwork palette extraction.
-  - System-synced linear-motor haptics (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`) and reorderable home blocks.
+  - System-synced linear-motor haptics (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`), launcher-widget-style long-press Drag & Drop for home blocks, collapsible accordion Settings, and a dedicated **Test Mode** toggle (auto-disabled when real headphones are connected).
 
 ## Verified Devices & Headphones
 
