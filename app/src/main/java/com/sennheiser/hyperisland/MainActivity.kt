@@ -145,6 +145,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -456,7 +457,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.7") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.14.8") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -499,12 +500,11 @@ private fun SennHyperAppRoot(
                     blockOrder = statsBlockOrder,
                     isEditingOrder = isEditingStatsOrder,
                     onToggleEditOrder = { isEditingStatsOrder = !isEditingStatsOrder },
-                    onMoveBlock = { index, delta ->
-                        val target = index + delta
-                        if (target in statsBlockOrder.indices) {
+                    onMoveBlock = { fromIndex, toIndex ->
+                        if (fromIndex != toIndex && fromIndex in statsBlockOrder.indices && toIndex in statsBlockOrder.indices) {
                             val updated = statsBlockOrder.toMutableList().apply {
-                                val item = removeAt(index)
-                                add(target, item)
+                                val item = removeAt(fromIndex)
+                                add(toIndex, item)
                             }
                             statsBlockOrder = updated
                             prefs.statsBlockOrder = updated
@@ -642,7 +642,7 @@ private fun StatsTabContent(
     blockOrder: List<String>,
     isEditingOrder: Boolean,
     onToggleEditOrder: () -> Unit,
-    onMoveBlock: (index: Int, delta: Int) -> Unit,
+    onMoveBlock: (fromIndex: Int, toIndex: Int) -> Unit,
     onOpenNotifPermissionGuide: () -> Unit = {}
 ) {
     val view = LocalView.current
@@ -694,8 +694,10 @@ private fun StatsTabContent(
 
     val mediaState by MediaPlaybackController.state.collectAsState()
 
-    // Reorderable blocks below preview & test buttons (launcher-widget-style long-press Drag & Drop)
+    // Reorderable blocks below preview & test buttons (launcher-widget-style continuous Drag & Drop)
     var draggedBlockId by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var targetIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val blockHeightsPx = remember { mutableStateMapOf<String, Int>() }
     val latestOrder by rememberUpdatedState(blockOrder)
@@ -703,7 +705,16 @@ private fun StatsTabContent(
     val accentCol = MaterialTheme.colorScheme.primary
     val blockSpacingPx = with(LocalDensity.current) { 16.dp.toPx() }
 
-    blockOrder.forEach { blockId ->
+    LaunchedEffect(isEditingOrder) {
+        if (!isEditingOrder) {
+            draggedBlockId = null
+            dragStartIndex = -1
+            targetIndex = -1
+            dragOffsetY = 0f
+        }
+    }
+
+    blockOrder.forEachIndexed { itemIdx, blockId ->
         key(blockId) {
         val isDragging = draggedBlockId == blockId
         val slotShape = when {
@@ -726,6 +737,72 @@ private fun StatsTabContent(
             label = "widgetDragAlpha"
         )
 
+        // Smooth displacement of non-dragged cards to open a gap at targetIndex
+        val draggedStepPx = (draggedBlockId?.let { blockHeightsPx[it] } ?: 160).toFloat() + blockSpacingPx
+        val targetOtherShiftY = if (
+            !isDragging &&
+            draggedBlockId != null &&
+            dragStartIndex in blockOrder.indices &&
+            targetIndex in blockOrder.indices
+        ) {
+            when {
+                targetIndex > dragStartIndex && itemIdx in (dragStartIndex + 1)..targetIndex -> -draggedStepPx
+                targetIndex < dragStartIndex && itemIdx in targetIndex until dragStartIndex -> draggedStepPx
+                else -> 0f
+            }
+        } else {
+            0f
+        }
+        val otherShiftAnim = remember { Animatable(0f) }
+        LaunchedEffect(targetOtherShiftY, draggedBlockId) {
+            if (draggedBlockId == null) {
+                otherShiftAnim.snapTo(0f)
+            } else {
+                otherShiftAnim.animateTo(
+                    targetValue = targetOtherShiftY,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
+        }
+
+        // Exact drop-zone outline Y offset relative to the dragged item's starting slot
+        val targetSlotOffsetY = if (
+            isDragging &&
+            dragStartIndex in blockOrder.indices &&
+            targetIndex in blockOrder.indices
+        ) {
+            when {
+                targetIndex > dragStartIndex -> {
+                    var sum = 0f
+                    for (k in (dragStartIndex + 1)..targetIndex) {
+                        sum += (blockHeightsPx[blockOrder[k]] ?: 160).toFloat() + blockSpacingPx
+                    }
+                    sum
+                }
+                targetIndex < dragStartIndex -> {
+                    var sum = 0f
+                    for (k in targetIndex until dragStartIndex) {
+                        sum += (blockHeightsPx[blockOrder[k]] ?: 160).toFloat() + blockSpacingPx
+                    }
+                    -sum
+                }
+                else -> 0f
+            }
+        } else {
+            0f
+        }
+        val slotOffsetAnim = remember { Animatable(0f) }
+        LaunchedEffect(targetSlotOffsetY, isDragging) {
+            if (!isDragging) {
+                slotOffsetAnim.snapTo(0f)
+            } else {
+                slotOffsetAnim.animateTo(
+                    targetValue = targetSlotOffsetY,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -734,11 +811,14 @@ private fun StatsTabContent(
                     blockHeightsPx[blockId] = sz.height
                 }
         ) {
-            // Highlighted target drop-zone outline matching the widget's exact shape
+            // Highlighted target drop-zone outline gliding smoothly to the drop slot
             if (isDragging) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
+                        .graphicsLayer {
+                            translationY = slotOffsetAnim.value
+                        }
                         .clip(slotShape)
                         .background(accentCol.copy(alpha = 0.11f))
                         .border(1.8.dp, accentCol.copy(alpha = 0.75f), slotShape)
@@ -749,7 +829,11 @@ private fun StatsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        translationY = if (isDragging) dragOffsetY else 0f
+                        translationY = when {
+                            isDragging -> dragOffsetY
+                            draggedBlockId != null -> otherShiftAnim.value
+                            else -> 0f
+                        }
                         scaleX = liftScale
                         scaleY = liftScale
                         alpha = idleAlpha
@@ -848,56 +932,94 @@ private fun StatsTabContent(
                 }
             }
                 }
-                if (isEditingOrder) {
-                    // Intercepts all child interactions and enables long-press drag anywhere on the block
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clip(slotShape)
-                            .pointerInput(blockId) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
+            }
+
+            if (isEditingOrder) {
+                // Lives on the untransformed outer Box so dragAmount.y stays 1:1 in screen pixels
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(slotShape)
+                        .pointerInput(blockId) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val startIdx = latestOrder.indexOf(blockId)
+                                    if (startIdx >= 0) {
                                         draggedBlockId = blockId
+                                        dragStartIndex = startIdx
+                                        targetIndex = startIdx
                                         dragOffsetY = 0f
                                         performSystemHaptic(context, view, stronger = true)
-                                    },
-                                    onDragEnd = {
-                                        draggedBlockId = null
-                                        dragOffsetY = 0f
-                                        performSystemHaptic(context, view, stronger = false)
-                                    },
-                                    onDragCancel = {
-                                        draggedBlockId = null
-                                        dragOffsetY = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetY += dragAmount.y
-                                        val order = latestOrder
-                                        val curIdx = order.indexOf(blockId)
-                                        if (curIdx < 0) return@detectDragGesturesAfterLongPress
-                                        if (dragOffsetY > 0f && curIdx < order.lastIndex) {
-                                            val nextId = order[curIdx + 1]
-                                            val nextStep = (blockHeightsPx[nextId] ?: 160).toFloat() + blockSpacingPx
-                                            if (dragOffsetY > nextStep * 0.50f) {
-                                                latestOnMove(curIdx, 1)
-                                                dragOffsetY -= nextStep
-                                                performSystemHaptic(context, view, stronger = false)
-                                            }
-                                        } else if (dragOffsetY < 0f && curIdx > 0) {
-                                            val prevId = order[curIdx - 1]
-                                            val prevStep = (blockHeightsPx[prevId] ?: 160).toFloat() + blockSpacingPx
-                                            if (dragOffsetY < -prevStep * 0.50f) {
-                                                latestOnMove(curIdx, -1)
-                                                dragOffsetY += prevStep
-                                                performSystemHaptic(context, view, stronger = false)
-                                            }
+                                    }
+                                },
+                                onDragEnd = {
+                                    val fromIdx = dragStartIndex
+                                    val toIdx = targetIndex
+                                    draggedBlockId = null
+                                    dragStartIndex = -1
+                                    targetIndex = -1
+                                    dragOffsetY = 0f
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                        latestOnMove(fromIdx, toIdx)
+                                    }
+                                    performSystemHaptic(context, view, stronger = false)
+                                },
+                                onDragCancel = {
+                                    draggedBlockId = null
+                                    dragStartIndex = -1
+                                    targetIndex = -1
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val order = latestOrder
+                                    val startIdx = dragStartIndex
+                                    if (startIdx !in order.indices) return@detectDragGesturesAfterLongPress
+
+                                    val heights = FloatArray(order.size) { i ->
+                                        (blockHeightsPx[order[i]] ?: 160).toFloat()
+                                    }
+                                    val tops = FloatArray(order.size)
+                                    var curY = 0f
+                                    for (i in order.indices) {
+                                        tops[i] = curY
+                                        curY += heights[i] + blockSpacingPx
+                                    }
+                                    val totalHeight = (curY - blockSpacingPx).coerceAtLeast(0f)
+                                    val draggedH = heights[startIdx]
+
+                                    val minOffset = -tops[startIdx] - 32f
+                                    val maxOffset = (totalHeight - tops[startIdx] - draggedH) + 32f
+                                    dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minOffset, maxOffset)
+
+                                    val draggedCenterY = tops[startIdx] + dragOffsetY + draggedH / 2f
+
+                                    val otherHeights = ArrayList<Float>(order.size - 1)
+                                    for (i in order.indices) {
+                                        if (i != startIdx) otherHeights.add(heights[i])
+                                    }
+                                    var bestSlot = startIdx
+                                    var bestDist = Float.MAX_VALUE
+                                    var slotTop = 0f
+                                    for (slot in 0..otherHeights.size) {
+                                        val slotCenter = slotTop + draggedH / 2f
+                                        val dist = kotlin.math.abs(draggedCenterY - slotCenter)
+                                        if (dist < bestDist) {
+                                            bestDist = dist
+                                            bestSlot = slot
+                                        }
+                                        if (slot < otherHeights.size) {
+                                            slotTop += otherHeights[slot] + blockSpacingPx
                                         }
                                     }
-                                )
-                            }
-                    )
-                }
+                                    if (bestSlot != targetIndex) {
+                                        targetIndex = bestSlot
+                                        performSystemHaptic(context, view, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                )
             }
         }
         }
