@@ -62,6 +62,10 @@ object SennheiserAncController {
                 applySonyAncMode(context, deviceAddress, mode, model.usesSonyMdrV1, onResult)
                 return
             }
+            HeadphoneBrand.JBL -> {
+                onResult(false, "Перемикайте ANC через JBL Headphones")
+                return
+            }
             HeadphoneBrand.SENNHEISER -> Unit
         }
 
@@ -73,7 +77,7 @@ object SennheiserAncController {
                 } catch (_: Throwable) {
                 }
             }
-            mainHandler.postDelayed(watchdog, 4500L)
+            mainHandler.postDelayed(watchdog, 6000L)
 
             try {
                 val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -273,7 +277,7 @@ object SennheiserAncController {
         executor.execute {
             var socket: BluetoothSocket? = null
             val watchdog = Runnable { try { socket?.close() } catch (_: Throwable) {} }
-            mainHandler.postDelayed(watchdog, 4500L)
+            mainHandler.postDelayed(watchdog, 6000L)
             try {
                 val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
                 val device = btManager.adapter?.getRemoteDevice(deviceAddress)
@@ -370,7 +374,7 @@ object SennheiserAncController {
         executor.execute {
             var socket: BluetoothSocket? = null
             val watchdog = Runnable { try { socket?.close() } catch (_: Throwable) {} }
-            mainHandler.postDelayed(watchdog, 4500L)
+            mainHandler.postDelayed(watchdog, 6000L)
             try {
                 val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
                 val device = btManager.adapter?.getRemoteDevice(deviceAddress)
@@ -473,10 +477,12 @@ object SennheiserAncController {
         val advV1 = advertised.filter { it.toString().lowercase().startsWith(SONY_MDR_V1_PREFIX) }
         val defaultsV2 = listOf(SONY_MDR_V2_UUID, SONY_MDR_V2_ALT_UUID)
         val defaultsV1 = listOf(SONY_MDR_V1_UUID, SONY_MDR_V1_ALT_UUID)
+        val adv = if (preferV1) (advV1 + advV2) else (advV2 + advV1)
+        if (adv.isNotEmpty()) return adv.distinct()
         return if (preferV1) {
-            (advV1 + defaultsV1 + advV2 + defaultsV2).distinct()
+            listOf(SONY_MDR_V1_UUID, SONY_MDR_V1_ALT_UUID)
         } else {
-            (advV2 + defaultsV2 + advV1 + defaultsV1).distinct()
+            listOf(SONY_MDR_V2_UUID, SONY_MDR_V2_ALT_UUID)
         }
     }
 
@@ -499,7 +505,7 @@ object SennheiserAncController {
         executor.execute {
             var socket: BluetoothSocket? = null
             val watchdog = Runnable { try { socket?.close() } catch (_: Throwable) {} }
-            mainHandler.postDelayed(watchdog, 4500L)
+            mainHandler.postDelayed(watchdog, 6000L)
 
             try {
                 val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager

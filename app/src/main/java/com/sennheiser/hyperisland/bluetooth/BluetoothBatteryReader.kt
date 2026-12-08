@@ -17,6 +17,9 @@ import java.util.UUID
 object BluetoothBatteryReader {
 
     private const val TAG = "BtBatteryReader"
+    private const val GATT_COOLDOWN_MS = 10_000L
+    private var lastGattAttemptMs = 0L
+    private var lastGattMac = ""
     private val BATTERY_SERVICE_UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
     private val BATTERY_LEVEL_CHAR_UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
 
@@ -42,6 +45,14 @@ object BluetoothBatteryReader {
             onResult(hfpLevel, BatterySource.HFP)
             return
         }
+        val mac = device.address.orEmpty()
+        val now = System.currentTimeMillis()
+        if (mac.isNotBlank() && mac == lastGattMac && (now - lastGattAttemptMs) < GATT_COOLDOWN_MS) {
+            onResult(-1, BatterySource.UNKNOWN)
+            return
+        }
+        lastGattMac = mac
+        lastGattAttemptMs = now
 
         var completed = false
         val mainHandler = Handler(Looper.getMainLooper())
@@ -50,7 +61,8 @@ object BluetoothBatteryReader {
         val timeoutRunnable = Runnable {
             if (!completed) {
                 completed = true
-                gattRef?.close()
+                runCatching { gattRef?.disconnect() }
+                runCatching { gattRef?.close() }
                 onResult(-1, BatterySource.UNKNOWN)
             }
         }

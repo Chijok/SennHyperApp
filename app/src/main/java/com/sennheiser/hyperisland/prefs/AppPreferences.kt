@@ -20,7 +20,7 @@ class AppPreferences(context: Context) {
     var targetNameFilter: String
         get() {
             val saved = prefs.getString(KEY_NAME_FILTER, null)
-            return if (saved.isNullOrBlank() || saved == LEGACY_DEFAULT_NAME_FILTER) {
+            return if (saved.isNullOrBlank() || saved in LEGACY_DEFAULT_FILTERS) {
                 DEFAULT_NAME_FILTER
             } else {
                 saved
@@ -188,7 +188,11 @@ class AppPreferences(context: Context) {
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         private const val KEY_STATS_BLOCK_ORDER = "stats_block_order"
         val DEFAULT_STATS_BLOCKS = listOf("STATUS", "SMART_CONTROL", "ANC", "MEDIA")
-        private const val LEGACY_DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser"
-        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH"
+        private val LEGACY_DEFAULT_FILTERS = setOf(
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser",
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space Q45,Space A40,soundcore,WH-1000XM,WF-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH"
+        )
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720"
     }
 }

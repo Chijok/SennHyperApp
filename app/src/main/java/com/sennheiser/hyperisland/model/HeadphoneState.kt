@@ -86,6 +86,12 @@ enum class HeadphoneBrand(
         groupTitle = "Sony XM / CH",
         companionAppName = "Sound Connect",
         companionPackages = listOf("com.sony.songpal.mdr")
+    ),
+    JBL(
+        displayName = "JBL",
+        groupTitle = "JBL Tour / Live / Tune",
+        companionAppName = "JBL Headphones",
+        companionPackages = listOf("jbl.stc.com")
     )
 }
 
@@ -124,7 +130,17 @@ enum class HeadphoneModel(
     SONY_WH_CH710N("wh_ch710n", HeadphoneBrand.SONY, "WH-CH710N", 35f, "AAC", R.drawable.img_model_wh_ch710n, usesSonyMdrV1 = true),
     SONY_WH_CH700N("wh_ch700n", HeadphoneBrand.SONY, "WH-CH700N", 35f, "aptX HD", R.drawable.img_model_wh_ch700n, usesSonyMdrV1 = true),
     SONY_WH_CH530("wh_ch530", HeadphoneBrand.SONY, "WH-CH530", 55f, "AAC", R.drawable.img_model_wh_ch530, supportsAnc = false),
-    SONY_WH_CH520("wh_ch520", HeadphoneBrand.SONY, "WH-CH520", 50f, "AAC", R.drawable.img_model_wh_ch520, supportsAnc = false);
+    SONY_WH_CH520("wh_ch520", HeadphoneBrand.SONY, "WH-CH520", 50f, "AAC", R.drawable.img_model_wh_ch520, supportsAnc = false),
+
+    // JBL popular over-ear / on-ear models
+    JBL_TOUR_ONE_M3("jbl_tour_one_m3", HeadphoneBrand.JBL, "Tour One M3", 40f, "LDAC", R.drawable.img_model_jbl_tour_one_m3),
+    JBL_TOUR_ONE_M2("jbl_tour_one_m2", HeadphoneBrand.JBL, "Tour One M2", 30f, "AAC", R.drawable.img_model_jbl_tour_one_m2),
+    JBL_LIVE_770NC("jbl_live_770nc", HeadphoneBrand.JBL, "Live 770NC", 50f, "AAC", R.drawable.img_model_jbl_live_770nc),
+    JBL_LIVE_670NC("jbl_live_670nc", HeadphoneBrand.JBL, "Live 670NC", 50f, "AAC", R.drawable.img_model_jbl_live_670nc),
+    JBL_TUNE_780NC("jbl_tune_780nc", HeadphoneBrand.JBL, "Tune 780NC", 50f, "AAC", R.drawable.img_model_jbl_tune_770nc),
+    JBL_TUNE_770NC("jbl_tune_770nc", HeadphoneBrand.JBL, "Tune 770NC", 44f, "AAC", R.drawable.img_model_jbl_tune_770nc),
+    JBL_TUNE_730BT("jbl_tune_730bt", HeadphoneBrand.JBL, "Tune 730BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false),
+    JBL_TUNE_720BT("jbl_tune_720bt", HeadphoneBrand.JBL, "Tune 720BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false);
 
     fun fullTitle(rawDeviceName: String? = null): String {
         val base = rawDeviceName?.takeIf { it.isNotBlank() } ?: displayName
@@ -165,6 +181,16 @@ enum class HeadphoneModel(
                 compact.contains("ch700n") || compact.contains("ch700") -> SONY_WH_CH700N
                 compact.contains("ch530") -> SONY_WH_CH530
                 compact.contains("ch520") -> SONY_WH_CH520
+
+                // JBL Tour / Live / Tune
+                compact.contains("touronem3") -> JBL_TOUR_ONE_M3
+                compact.contains("touronem2") || compact.contains("tourone") -> JBL_TOUR_ONE_M2
+                compact.contains("live770nc") || compact.contains("live770") -> JBL_LIVE_770NC
+                compact.contains("live670nc") || compact.contains("live670") -> JBL_LIVE_670NC
+                compact.contains("tune780nc") || compact.contains("tune780") -> JBL_TUNE_780NC
+                compact.contains("tune770nc") || compact.contains("tune770") -> JBL_TUNE_770NC
+                compact.contains("tune730bt") || compact.contains("tune730") -> JBL_TUNE_730BT
+                compact.contains("tune720bt") || compact.contains("tune720") -> JBL_TUNE_720BT
 
                 // Sennheiser
                 lower.contains("momentum 5") || compact.contains("momentum5") -> MOMENTUM_5

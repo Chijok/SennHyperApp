@@ -43,6 +43,7 @@ class HeadphoneMonitorService : Service() {
     private var lastConnectedMac: String = ""
     private var lastGaiaCodecQueryMs: Long = 0L
     private var pendingCodecQueryRunnable: Runnable? = null
+    private var pendingBatteryFallbackRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -168,6 +169,7 @@ class HeadphoneMonitorService : Service() {
     override fun onDestroy() {
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
+        cancelPendingBatteryFallback()
         dynamicReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -206,6 +208,11 @@ class HeadphoneMonitorService : Service() {
         pendingCodecQueryRunnable = null
     }
 
+    private fun cancelPendingBatteryFallback() {
+        pendingBatteryFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingBatteryFallbackRunnable = null
+    }
+
     @SuppressLint("MissingPermission")
     private fun scheduleSafeCodecRead(device: BluetoothDevice, gaiaDelayMs: Long) {
         // 1. Always try passive Android A2DP codec read immediately (never touches RFCOMM socket)
@@ -217,15 +224,17 @@ class HeadphoneMonitorService : Service() {
                     dispatchIsland(cur, expandIsland = false)
                 }
             } else {
-                // 2. Schedule a single throttled GAIA v3 RFCOMM query AFTER Bluetooth handshake settles
+                // 2. Schedule a single throttled RFCOMM codec query AFTER Bluetooth handshake settles
                 val addr = device.address ?: return@readActiveCodec
                 val now = System.currentTimeMillis()
-                if (now - lastGaiaCodecQueryMs < 10_000L) {
+                if (now - lastGaiaCodecQueryMs < 15_000L) {
                     if (HeadphoneStateStore.state.value.codecName.isBlank()) {
                         HeadphoneStateStore.updateCodec("", note)
                     }
                     return@readActiveCodec
                 }
+                // Stamp immediately on schedule so rapid connect/resume broadcasts cannot queue duplicate RFCOMM sockets
+                lastGaiaCodecQueryMs = now
                 cancelPendingCodecQuery()
                 val task = Runnable {
                     pendingCodecQueryRunnable = null
@@ -409,7 +418,9 @@ class HeadphoneMonitorService : Service() {
                 resetTimer = true
             )
         } else {
-            mainHandler.postDelayed({
+            cancelPendingBatteryFallback()
+            val batTask = Runnable {
+                pendingBatteryFallbackRunnable = null
                 BluetoothBatteryReader.readBatteryWithFallback(this, device) { level, source ->
                     handleBatteryUpdate(
                         device = device,
@@ -419,11 +430,13 @@ class HeadphoneMonitorService : Service() {
                         resetTimer = true
                     )
                 }
-            }, 1500L)
+            }
+            pendingBatteryFallbackRunnable = batTask
+            mainHandler.postDelayed(batTask, 1800L)
         }
 
-        // Wait 3.5s after initial Bluetooth connect before any RFCOMM GAIA query so A2DP/HFP handshake finishes cleanly
-        scheduleSafeCodecRead(device, gaiaDelayMs = 3500L)
+        // Wait 4.0s after initial Bluetooth connect before any RFCOMM codec query so A2DP/HFP & BLE settle cleanly
+        scheduleSafeCodecRead(device, gaiaDelayMs = 4000L)
     }
 
     @SuppressLint("MissingPermission")
@@ -483,6 +496,7 @@ class HeadphoneMonitorService : Service() {
     private fun handleDeviceDisconnected() {
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
+        cancelPendingBatteryFallback()
         lastConnectedMac = "" 
         HeadphoneStateStore.markDisconnected()
         hyperIslandNotifier.dismiss()
