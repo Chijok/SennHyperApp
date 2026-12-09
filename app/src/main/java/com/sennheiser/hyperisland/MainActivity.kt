@@ -476,7 +476,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.5") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.6") },
                     fontSize = 12.sp,
                     color = subtleText
                 )

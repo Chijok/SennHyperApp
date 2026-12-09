@@ -1,11 +1,13 @@
 package com.sennheiser.hyperisland.media
 
 import android.app.AppOpsManager
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -24,6 +26,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -90,6 +93,7 @@ object MediaPlaybackController {
 
     private val appIconCache = ConcurrentHashMap<String, Bitmap>()
     private val customIconCache = ConcurrentHashMap<String, Bitmap>()
+    private val notificationArtCache = ConcurrentHashMap<String, Bitmap>()
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -387,6 +391,8 @@ object MediaPlaybackController {
         val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: resolveArtworkFromUri(ctx, meta)
+            ?: resolveArtworkFromNotification(pkg)
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val pb = ctrl.playbackState
         val playing = pb?.state == PlaybackState.STATE_PLAYING
@@ -463,7 +469,46 @@ object MediaPlaybackController {
         }.take(2)
     }
 
-    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+    private fun resolveArtworkFromUri(context: Context?, meta: MediaMetadata?): Bitmap? {
+        if (context == null || meta == null) return null
+        val uriStr = meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+            ?: return null
+        if (uriStr.isBlank()) return null
+        val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "content" && scheme != "file" && scheme != "android.resource") return null
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        }.getOrNull()
+    }
+
+    private fun resolveArtworkFromNotification(packageName: String): Bitmap? {
+        if (packageName.isBlank()) return null
+        val live = MediaSessionListenerService.extractActiveNotificationArtwork(packageName)
+        if (live != null) {
+            notificationArtCache[packageName] = live
+            return live
+        }
+        return notificationArtCache[packageName]
+    }
+
+    internal fun onMediaNotificationArtworkUpdated(packageName: String, artwork: Bitmap) {
+        notificationArtCache[packageName] = artwork
+        val cur = _state.value
+        if (cur.sourcePackage == packageName) {
+            val colors = extractVibrantColors(artwork)
+            _state.value = cur.copy(
+                artwork = artwork,
+                artworkColors = if (colors.isNotEmpty()) colors else cur.artworkColors
+            )
+        }
+    }
+
+    internal fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         drawable.setBounds(0, 0, sizePx, sizePx)
@@ -586,6 +631,21 @@ object MediaPlaybackController {
 
 class MediaSessionListenerService : NotificationListenerService() {
 
+    companion object {
+        @Volatile
+        private var activeInstance: MediaSessionListenerService? = null
+
+        fun extractActiveNotificationArtwork(packageName: String): Bitmap? {
+            val svc = activeInstance ?: return null
+            val list = runCatching { svc.activeNotifications }.getOrNull() ?: return null
+            val matching = list.filter { it.packageName == packageName }
+            val mediaFirst = matching.firstOrNull { sbn ->
+                sbn.notification.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+            } ?: matching.firstOrNull { it.notification.getLargeIcon() != null }
+            return mediaFirst?.let { svc.loadLargeIconBitmap(it) }
+        }
+    }
+
     private var sessionManager: MediaSessionManager? = null
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         MediaPlaybackController.bindBestController(this, controllers)
@@ -593,6 +653,7 @@ class MediaSessionListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        activeInstance = this
         try {
             val mgr = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
             sessionManager = mgr
@@ -603,7 +664,31 @@ class MediaSessionListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val notif = sbn?.notification ?: return
+        val pkg = sbn.packageName ?: return
+        val isMediaNotif = notif.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+        val curPkg = MediaPlaybackController.state.value.sourcePackage
+        if (isMediaNotif || (curPkg.isNotBlank() && pkg == curPkg)) {
+            val bmp = loadLargeIconBitmap(sbn)
+            if (bmp != null) {
+                MediaPlaybackController.onMediaNotificationArtworkUpdated(pkg, bmp)
+            }
+        }
+    }
+
+    private fun loadLargeIconBitmap(sbn: StatusBarNotification): Bitmap? {
+        val icon = sbn.notification.getLargeIcon() ?: return null
+        return runCatching {
+            val drawable = icon.loadDrawable(this) ?: return null
+            val w = drawable.intrinsicWidth.takeIf { it in 48..512 } ?: 256
+            val h = drawable.intrinsicHeight.takeIf { it in 48..512 } ?: 256
+            MediaPlaybackController.drawableToBitmap(drawable, maxOf(w, h))
+        }.getOrNull()
+    }
+
     override fun onListenerDisconnected() {
+        if (activeInstance === this) activeInstance = null
         try {
             sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)
         } catch (_: Throwable) {
