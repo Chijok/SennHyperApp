@@ -263,6 +263,7 @@ private fun InteractiveVolumePill(
     fillColor: Color,
     modifier: Modifier = Modifier,
     minFillFraction: Float = 0.08f,
+    straightRightEdge: Boolean = false,
     content: @Composable () -> Unit = {}
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
@@ -288,13 +289,19 @@ private fun InteractiveVolumePill(
                 }
             }
     ) {
-        Box(
-            modifier = Modifier
+        val fillMod = if (straightRightEdge) {
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(visualFrac)
+                .background(fillColor)
+        } else {
+            Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(visualFrac)
                 .clip(shape)
                 .background(fillColor)
-        )
+        }
+        Box(modifier = fillMod)
         content()
     }
 }
@@ -497,7 +504,7 @@ private fun HyperOsOutputSheet(
     onOpenSystemSwitcher: () -> Unit,
     onHaptic: (stronger: Boolean) -> Unit
 ) {
-    val cardShape = RoundedCornerShape(30.dp)
+    val cardShape = RoundedCornerShape(32.dp)
     val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Не відтворюється" }
     val subtitleText = remember(media.artist, media.album) {
         when {
@@ -520,19 +527,18 @@ private fun HyperOsOutputSheet(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(Color(0xEB212226))
-            .border(0.7.dp, Color(0x1CFFFFFF), cardShape)
-            .padding(horizontal = 18.dp, vertical = 18.dp)
+            .background(Color(0xE81E1F23))
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
-        // Top mini-player: Artwork (with circular app badge) + Left-aligned Title/Artist + Prev/Pause/Next
+        // Top mini-player: 92dp Artwork (with circular app badge) + Left-aligned Title/Artist + Large Prev/Pause/Next
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(78.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(92.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF3A3B40)),
                 contentAlignment = Alignment.Center
             ) {
@@ -548,7 +554,7 @@ private fun HyperOsOutputSheet(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
                         tint = Color(0xFF757882),
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(38.dp)
                     )
                 }
 
@@ -559,7 +565,7 @@ private fun HyperOsOutputSheet(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(5.dp)
+                            .padding(6.dp)
                             .size(20.dp)
                             .clip(CircleShape)
                     )
@@ -575,9 +581,9 @@ private fun HyperOsOutputSheet(
                 Text(
                     text = titleText,
                     color = Color.White,
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -585,63 +591,65 @@ private fun HyperOsOutputSheet(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = subtitleText,
-                        color = Color(0xFF9EA2AC),
+                        color = Color(0xFF8F939D),
                         fontSize = 13.sp,
                         lineHeight = 17.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = { onHaptic(false); MediaPlaybackController.skipPrevious(context) },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "Попередній трек",
                             tint = Color.White,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(31.dp)
                         )
                     }
                     IconButton(
                         onClick = { onHaptic(false); MediaPlaybackController.togglePlayPause(context) },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
                             tint = Color.White,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(37.dp)
                         )
                     }
                     IconButton(
                         onClick = { onHaptic(false); MediaPlaybackController.skipNext(context) },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Наступний трек",
                             tint = Color.White,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(31.dp)
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // Crisp HyperOS interactive progress bar + timestamps
+        // Crisp HyperOS interactive progress bar (6dp) + timestamps
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(16.dp)
+                .height(14.dp)
                 .onSizeChanged { if (it.width > 0) seekWidthPx = it.width.toFloat() }
                 .pointerInput(durationMs) {
                     detectTapGestures { offset ->
@@ -679,7 +687,7 @@ private fun HyperOsOutputSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(6.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF47494F))
             ) {
@@ -692,6 +700,7 @@ private fun HyperOsOutputSheet(
                 )
             }
         }
+        Spacer(Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -710,15 +719,16 @@ private fun HyperOsOutputSheet(
 
         Spacer(Modifier.height(12.dp))
 
-        // Thick white HyperOS pill volume slider
+        // HyperOS volume slider: rounded left capsule, crisp straight vertical cut on the right
         InteractiveVolumePill(
             fraction = volumeFraction,
             onFractionChange = onVolumeFractionChange,
-            height = 38.dp,
-            cornerRadius = 19.dp,
+            height = 36.dp,
+            cornerRadius = 18.dp,
             trackColor = Color(0xFF393A40),
             fillColor = Color(0xFFF3F4F7),
-            minFillFraction = 0.14f
+            minFillFraction = 0.14f,
+            straightRightEdge = true
         ) {
             Box(
                 modifier = Modifier
@@ -729,7 +739,7 @@ private fun HyperOsOutputSheet(
                 Icon(
                     imageVector = Icons.Rounded.VolumeUp,
                     contentDescription = "Гучність",
-                    tint = Color(0xFF565963),
+                    tint = Color(0xFF666973),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -746,8 +756,8 @@ private fun HyperOsOutputSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .height(62.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(bg)
                     .clickable { onSelectRoute(route) }
                     .padding(horizontal = 18.dp),
@@ -757,13 +767,13 @@ private fun HyperOsOutputSheet(
                     imageVector = routeIcon(route, preferBluetoothAudio = true),
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(23.dp)
                 )
                 Spacer(Modifier.width(14.dp))
                 Text(
                     text = route.name,
                     color = fg,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = if (route.isSelected) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
