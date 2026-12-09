@@ -180,6 +180,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.CompositionLocalProvider
@@ -474,7 +475,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.0") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -3555,7 +3556,7 @@ private fun SystemMediaPlayerCard(
     when (LocalAppUiTheme.current) {
         AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
         AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
-        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
         AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
     }
 }
@@ -3869,27 +3870,29 @@ private fun OneUiMediaPlayerCard(
 
             Spacer(Modifier.height(8.dp))
 
-            // Centered translucent circular transport buttons (+ optional app custom actions)
+            // One UI transport row: only Prev / Play / Next have translucent circles; custom actions are plain white icons on outer sides
             val oneUiLeftAction = media.customActions.getOrNull(0)
             val oneUiRightAction = media.customActions.getOrNull(1)
+            val oneUiHasCustom = oneUiLeftAction != null || oneUiRightAction != null
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (oneUiHasCustom) 4.dp else 0.dp),
+                horizontalArrangement = if (oneUiHasCustom) Arrangement.SpaceEvenly else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (oneUiLeftAction != null) {
                     MediaCustomActionButton(
                         action = oneUiLeftAction,
                         tint = Color.White,
-                        containerColor = Color(0x28FFFFFF),
-                        buttonSize = 40.dp,
-                        iconSize = 20.dp,
+                        containerColor = Color.Transparent,
+                        buttonSize = 42.dp,
+                        iconSize = 25.dp,
                         onClick = {
                             performSystemHaptic(context, mediaView, stronger = false)
                             MediaPlaybackController.sendCustomAction(oneUiLeftAction)
                         }
                     )
-                    Spacer(Modifier.width(12.dp))
                 }
                 Box(
                     modifier = Modifier
@@ -3910,7 +3913,7 @@ private fun OneUiMediaPlayerCard(
                     )
                 }
 
-                Spacer(Modifier.width(18.dp))
+                if (!oneUiHasCustom) Spacer(Modifier.width(18.dp))
 
                 Box(
                     modifier = Modifier
@@ -3931,7 +3934,7 @@ private fun OneUiMediaPlayerCard(
                     )
                 }
 
-                Spacer(Modifier.width(18.dp))
+                if (!oneUiHasCustom) Spacer(Modifier.width(18.dp))
 
                 Box(
                     modifier = Modifier
@@ -3952,13 +3955,12 @@ private fun OneUiMediaPlayerCard(
                     )
                 }
                 if (oneUiRightAction != null) {
-                    Spacer(Modifier.width(12.dp))
                     MediaCustomActionButton(
                         action = oneUiRightAction,
                         tint = Color.White,
-                        containerColor = Color(0x28FFFFFF),
-                        buttonSize = 40.dp,
-                        iconSize = 20.dp,
+                        containerColor = Color.Transparent,
+                        buttonSize = 42.dp,
+                        iconSize = 25.dp,
                         onClick = {
                             performSystemHaptic(context, mediaView, stronger = false)
                             MediaPlaybackController.sendCustomAction(oneUiRightAction)
@@ -4151,27 +4153,29 @@ private fun HyperOsMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Centered large HyperOS transport controls (+ optional app custom actions)
+            // HyperOS transport controls: evenly spaced across full width when custom actions are present
             val hyperLeftAction = media.customActions.getOrNull(0)
             val hyperRightAction = media.customActions.getOrNull(1)
-            val hyperGap = if (hyperLeftAction != null || hyperRightAction != null) 18.dp else 28.dp
+            val hyperHasCustom = hyperLeftAction != null || hyperRightAction != null
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (hyperHasCustom) 6.dp else 0.dp),
+                horizontalArrangement = if (hyperHasCustom) Arrangement.SpaceBetween else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (hyperLeftAction != null) {
                     MediaCustomActionButton(
                         action = hyperLeftAction,
-                        tint = Color(0xFFD5DAE5),
-                        buttonSize = 40.dp,
-                        iconSize = 21.dp,
+                        tint = Color.White,
+                        containerColor = Color.Transparent,
+                        buttonSize = 44.dp,
+                        iconSize = 25.dp,
                         onClick = {
                             performSystemHaptic(context, mediaView, stronger = false)
                             MediaPlaybackController.sendCustomAction(hyperLeftAction)
                         }
                     )
-                    Spacer(Modifier.width(12.dp))
                 }
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
@@ -4184,7 +4188,7 @@ private fun HyperOsMediaPlayerCard(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                Spacer(Modifier.width(hyperGap))
+                if (!hyperHasCustom) Spacer(Modifier.width(28.dp))
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
                     modifier = Modifier.size(48.dp)
@@ -4196,7 +4200,7 @@ private fun HyperOsMediaPlayerCard(
                         modifier = Modifier.size(36.dp)
                     )
                 }
-                Spacer(Modifier.width(hyperGap))
+                if (!hyperHasCustom) Spacer(Modifier.width(28.dp))
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
                     modifier = Modifier.size(44.dp)
@@ -4209,12 +4213,12 @@ private fun HyperOsMediaPlayerCard(
                     )
                 }
                 if (hyperRightAction != null) {
-                    Spacer(Modifier.width(12.dp))
                     MediaCustomActionButton(
                         action = hyperRightAction,
-                        tint = Color(0xFFD5DAE5),
-                        buttonSize = 40.dp,
-                        iconSize = 21.dp,
+                        tint = Color.White,
+                        containerColor = Color.Transparent,
+                        buttonSize = 44.dp,
+                        iconSize = 25.dp,
                         onClick = {
                             performSystemHaptic(context, mediaView, stronger = false)
                             MediaPlaybackController.sendCustomAction(hyperRightAction)
@@ -4366,6 +4370,7 @@ private fun MaterialYouMediaPlayerCard(
     currentPosMs: Long,
     durationMs: Long,
     progress: Float,
+    deviceLabel: String,
     onOpenNotifPermissionGuide: () -> Unit,
     onOpenOutputSwitcher: () -> Unit
 ) {
@@ -4438,7 +4443,7 @@ private fun MaterialYouMediaPlayerCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Top row: source app badge + optional custom actions + output pill
+            // Top row: source app icon (left) + M3 tonal output device pill (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -4450,13 +4455,13 @@ private fun MaterialYouMediaPlayerCard(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                             .background(accent.copy(alpha = 0.9f)),
                         contentAlignment = Alignment.Center
@@ -4470,38 +4475,32 @@ private fun MaterialYouMediaPlayerCard(
                     }
                 }
 
+                val isPhoneOutput = deviceLabel.equals("Цей пристрій", ignoreCase = true) ||
+                    deviceLabel.equals("Цей телефон", ignoreCase = true)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(accent)
+                        .clickable { performSystemHaptic(context, mediaView); onOpenOutputSwitcher() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    media.customActions.take(2).forEach { action ->
-                        MediaCustomActionButton(
-                            action = action,
-                            tint = Color.White,
-                            containerColor = Color(0x44000000),
-                            buttonSize = 28.dp,
-                            iconSize = 16.dp,
-                            onClick = {
-                                performSystemHaptic(context, mediaView, stronger = false)
-                                MediaPlaybackController.sendCustomAction(action)
-                            }
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0x55000000))
-                            .clickable { performSystemHaptic(context, mediaView); onOpenOutputSwitcher() }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Cast,
-                            contentDescription = "Аудіопристрій",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isPhoneOutput) Icons.Rounded.Smartphone else Icons.Rounded.Headphones,
+                        contentDescription = "Аудіопристрій",
+                        tint = onAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = deviceLabel,
+                        color = onAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 136.dp)
+                    )
                 }
             }
 
@@ -4676,6 +4675,21 @@ private fun MaterialYouMediaPlayerCard(
                         contentDescription = "Наступний трек",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                media.customActions.take(2).forEach { action ->
+                    Spacer(Modifier.width(6.dp))
+                    MediaCustomActionButton(
+                        action = action,
+                        tint = Color.White,
+                        containerColor = Color.Transparent,
+                        buttonSize = 34.dp,
+                        iconSize = 22.dp,
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.sendCustomAction(action)
+                        }
                     )
                 }
             }
