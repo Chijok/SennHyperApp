@@ -1,6 +1,8 @@
 package com.sennheiser.hyperisland.media
 
 import android.content.Context
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,10 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.MusicNote
@@ -39,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.sennheiser.hyperisland.model.AppUiTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -76,7 +83,7 @@ fun AudioOutputSwitcherDialog(
     var routes by remember { mutableStateOf(MediaPlaybackController.loadAudioOutputRoutes(context)) }
     val initialVol = remember { MediaPlaybackController.getMediaVolume(context) }
     var volumeLevel by remember { mutableIntStateOf(initialVol.first) }
-    var maxVolume by remember { mutableIntStateOf(initialVol.second.coerceAtLeast(1)) }
+    val maxVolume = remember { initialVol.second.coerceAtLeast(1) }
     val hasRoutingPerm = remember { MediaPlaybackController.hasMediaRoutingControlPermission(context) }
 
     var tick by remember { mutableStateOf(0L) }
@@ -115,11 +122,35 @@ fun AudioOutputSwitcherDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        // Real hardware-accelerated Android 12+ background blur behind the dialog
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = 72
+                        dimAmount = 0.34f
+                    }
+                }
+            }
+        }
+
+        val isHyperSheet = uiTheme == AppUiTheme.HYPER_OS || uiTheme == AppUiTheme.AUTO
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = if (isHyperSheet) 36.dp else 20.dp),
+            contentAlignment = Alignment.Center
         ) {
+            Box(
+                modifier = if (isHyperSheet) {
+                    Modifier.fillMaxWidth().widthIn(max = 324.dp)
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+            ) {
             when (uiTheme) {
                 AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsOutputSheet(
                     context = context,
@@ -132,11 +163,6 @@ fun AudioOutputSwitcherDialog(
                     hasRoutingPerm = hasRoutingPerm,
                     onVolumeFractionChange = updateVolume,
                     onSelectRoute = selectRoute,
-                    onPairNew = {
-                        onHaptic(false)
-                        MediaPlaybackController.openBluetoothPairing(context)
-                        onDismiss()
-                    },
                     onOpenSystemSwitcher = {
                         onHaptic(false)
                         MediaPlaybackController.openAudioOutputSwitcher(context)
@@ -209,12 +235,13 @@ fun AudioOutputSwitcherDialog(
                     onDismiss = onDismiss
                 )
             }
+            }
         }
     }
 }
 
-private fun routeIcon(route: AudioOutputRoute): ImageVector = when {
-    route.isBluetooth -> Icons.Rounded.Headphones
+private fun routeIcon(route: AudioOutputRoute, preferBluetoothAudio: Boolean = false): ImageVector = when {
+    route.isBluetooth -> if (preferBluetoothAudio) Icons.Rounded.BluetoothAudio else Icons.Rounded.Headphones
     route.isWired -> Icons.Rounded.Headset
     else -> Icons.Rounded.Smartphone
 }
@@ -467,29 +494,44 @@ private fun HyperOsOutputSheet(
     hasRoutingPerm: Boolean,
     onVolumeFractionChange: (Float) -> Unit,
     onSelectRoute: (AudioOutputRoute) -> Unit,
-    onPairNew: () -> Unit,
     onOpenSystemSwitcher: () -> Unit,
     onHaptic: (stronger: Boolean) -> Unit
 ) {
-    val cardShape = RoundedCornerShape(28.dp)
+    val cardShape = RoundedCornerShape(30.dp)
     val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Не відтворюється" }
+    val subtitleText = remember(media.artist, media.album) {
+        when {
+            media.artist.isNotBlank() && media.album.isNotBlank() -> "${media.artist} - ${media.album}"
+            media.artist.isNotBlank() -> media.artist
+            else -> ""
+        }
+    }
+    // HyperOS lists "Цей пристрій" first, followed by external Bluetooth/wired devices
+    val orderedRoutes = remember(routes) {
+        routes.sortedBy { if (!it.isBluetooth && !it.isWired) 0 else 1 }
+    }
+
+    var seekWidthPx by remember { mutableFloatStateOf(1f) }
+    var dragFrac by remember { mutableStateOf<Float?>(null) }
+    val shownProgress = dragFrac ?: progress
+    val shownPosMs = if (dragFrac != null && durationMs > 0L) (durationMs * dragFrac!!).toLong() else currentPosMs
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(Color(0xF0222327))
-            .border(0.8.dp, Color(0x1EFFFFFF), cardShape)
+            .background(Color(0xEB212226))
+            .border(0.7.dp, Color(0x1CFFFFFF), cardShape)
             .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {
-        // Top mini-player: Artwork with circular app badge + Title & Transport controls
+        // Top mini-player: Artwork (with circular app badge) + Left-aligned Title/Artist + Prev/Pause/Next
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(78.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0xFF3A3B40)),
                 contentAlignment = Alignment.Center
@@ -528,19 +570,32 @@ private fun HyperOsOutputSheet(
 
             Column(
                 modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = titleText,
-                    color = Color(0xFFD2D5DC),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(10.dp))
+                if (subtitleText.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitleText,
+                        color = Color(0xFF9EA2AC),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -550,7 +605,7 @@ private fun HyperOsOutputSheet(
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "Попередній трек",
-                            tint = Color(0xFFB5B9C4),
+                            tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
                     }
@@ -572,7 +627,7 @@ private fun HyperOsOutputSheet(
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Наступний трек",
-                            tint = Color(0xFFB5B9C4),
+                            tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
                     }
@@ -582,29 +637,67 @@ private fun HyperOsOutputSheet(
 
         Spacer(Modifier.height(14.dp))
 
-        // Thin progress line + timestamps
+        // Crisp HyperOS interactive progress bar + timestamps
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
-                .clip(CircleShape)
-                .background(Color(0x33FFFFFF))
+                .height(16.dp)
+                .onSizeChanged { if (it.width > 0) seekWidthPx = it.width.toFloat() }
+                .pointerInput(durationMs) {
+                    detectTapGestures { offset ->
+                        if (durationMs > 0L) {
+                            val f = (offset.x / seekWidthPx).coerceIn(0f, 1f)
+                            onHaptic(false)
+                            MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                        }
+                    }
+                }
+                .pointerInput(durationMs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            if (durationMs > 0L) dragFrac = (offset.x / seekWidthPx).coerceIn(0f, 1f)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            if (durationMs > 0L) {
+                                change.consume()
+                                dragFrac = (change.position.x / seekWidthPx).coerceIn(0f, 1f)
+                            }
+                        },
+                        onDragEnd = {
+                            val finalF = dragFrac
+                            dragFrac = null
+                            if (finalF != null && durationMs > 0L) {
+                                onHaptic(false)
+                                MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                            }
+                        },
+                        onDragCancel = { dragFrac = null }
+                    )
+                },
+            contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .fillMaxWidth()
+                    .height(5.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
-            )
+                    .background(Color(0xFF47494F))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(shownProgress.coerceIn(0f, 1f))
+                        .clip(CircleShape)
+                        .background(Color(0xFFF3F4F7))
+                )
+            }
         }
-        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = if (durationMs > 0L) formatDialogTime(currentPosMs) else "00:00",
+                text = if (durationMs > 0L) formatDialogTime(shownPosMs) else "00:00",
                 color = Color(0xFF8C909B),
                 fontSize = 11.sp
             )
@@ -623,7 +716,7 @@ private fun HyperOsOutputSheet(
             onFractionChange = onVolumeFractionChange,
             height = 38.dp,
             cornerRadius = 19.dp,
-            trackColor = Color(0xFF3A3B40),
+            trackColor = Color(0xFF393A40),
             fillColor = Color(0xFFF3F4F7),
             minFillFraction = 0.14f
         ) {
@@ -636,7 +729,7 @@ private fun HyperOsOutputSheet(
                 Icon(
                     imageVector = Icons.Rounded.VolumeUp,
                     contentDescription = "Гучність",
-                    tint = Color(0xFF4A4D56),
+                    tint = Color(0xFF565963),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -644,24 +737,24 @@ private fun HyperOsOutputSheet(
 
         Spacer(Modifier.height(14.dp))
 
-        // Device list: bright white card for active route, dark rounded card for inactive routes
-        routes.forEach { route ->
-            val bg = if (route.isSelected) Color(0xFFF3F4F7) else Color(0xFF33353B)
+        // Device cards: dark rounded card for inactive route, bright white card with blue icon for active route
+        orderedRoutes.forEachIndexed { idx, route ->
+            val bg = if (route.isSelected) Color(0xFFF3F4F7) else Color(0xFF34353B)
             val fg = if (route.isSelected) Color(0xFF141518) else Color.White
-            val iconTint = if (route.isSelected) Color(0xFF2E7CF6) else Color(0xFFB5BAC6)
+            val iconTint = if (route.isSelected) Color(0xFF2E7CF6) else Color.White
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(bg)
                     .clickable { onSelectRoute(route) }
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = routeIcon(route),
+                    imageVector = routeIcon(route, preferBluetoothAudio = true),
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier.size(22.dp)
@@ -671,61 +764,32 @@ private fun HyperOsOutputSheet(
                     text = route.name,
                     color = fg,
                     fontSize = 16.sp,
-                    fontWeight = if (route.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (route.isSelected) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            if (idx < orderedRoutes.lastIndex) {
+                Spacer(Modifier.height(10.dp))
+            }
         }
 
-        // Bottom actions row: Pair new + optional system switcher shortcut
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF2E3036))
-                    .clickable(onClick = onPairNew)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+        if (!hasRoutingPerm) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = Color(0xFFD2D6E0),
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Під'єднати",
-                    color = Color(0xFFD2D6E0),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            if (!hasRoutingPerm) {
-                Box(
+                    text = "Системний перемикач →",
+                    color = Color(0xFF8AB4FF),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF2E3036))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onOpenSystemSwitcher)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Системне",
-                        color = Color(0xFF5FA2FF),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
         }
     }
@@ -776,7 +840,7 @@ private fun OneUiOutputSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
-                .background(Color(0xF212151A))
+                .background(Color(0xEB12151A))
                 .border(0.8.dp, Color(0xFF232832), cardShape)
                 .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
@@ -968,7 +1032,7 @@ private fun SmartControlOutputSheet(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(Color(0xFF0E1014))
+            .background(Color(0xF00E1014))
             .border(1.dp, Color(0xFF232830), cardShape)
             .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {

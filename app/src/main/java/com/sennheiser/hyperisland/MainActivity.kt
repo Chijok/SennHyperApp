@@ -165,6 +165,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -475,7 +476,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.1") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.3") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -3562,6 +3563,51 @@ private fun SystemMediaPlayerCard(
 }
 
 @Composable
+private fun OneUiMediaOutputIcon(
+    tint: Color = Color.White,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
+
+        // Outer broadcast arc (open on the left for the play triangle)
+        val outerPad = 1.6.dp.toPx()
+        drawArc(
+            color = tint,
+            startAngle = -115f,
+            sweepAngle = 230f,
+            useCenter = false,
+            topLeft = Offset(outerPad, outerPad),
+            size = Size(w - outerPad * 2f, h - outerPad * 2f),
+            style = stroke
+        )
+
+        // Inner right-side wave arc
+        val innerPad = w * 0.25f
+        drawArc(
+            color = tint,
+            startAngle = -56f,
+            sweepAngle = 112f,
+            useCenter = false,
+            topLeft = Offset(innerPad, innerPad),
+            size = Size(w - innerPad * 2f, h - innerPad * 2f),
+            style = stroke
+        )
+
+        // Crisp filled play triangle on the left
+        val tri = Path().apply {
+            moveTo(w * 0.14f, h * 0.30f)
+            lineTo(w * 0.56f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.70f)
+            close()
+        }
+        drawPath(path = tri, color = tint)
+    }
+}
+
+@Composable
 private fun OneUiMediaPlayerCard(
     context: Context,
     media: MediaPlaybackState,
@@ -3667,13 +3713,11 @@ private fun OneUiMediaPlayerCard(
                         performSystemHaptic(context, mediaView, stronger = false)
                         onOpenOutputSwitcher()
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Cast,
-                        contentDescription = "Аудіопристрій",
+                    OneUiMediaOutputIcon(
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -4904,77 +4948,84 @@ private fun SmartControlMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Middle row: right-aligned Sennheiser transport controls (+ optional custom actions)
+            // Middle row: optional custom actions on the far left, Sennheiser transport controls on the right
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                media.customActions.take(2).forEach { action ->
-                    MediaCustomActionButton(
-                        action = action,
-                        tint = Color(0xFFD5DCE6),
-                        containerColor = Color(0xFF1A1E26),
-                        buttonSize = 36.dp,
-                        iconSize = 18.dp,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    media.customActions.take(2).forEach { action ->
+                        MediaCustomActionButton(
+                            action = action,
+                            tint = Color(0xFFD5DCE6),
+                            containerColor = Color(0xFF1A1E26),
+                            buttonSize = 36.dp,
+                            iconSize = 19.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(action)
+                            }
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
                         onClick = {
                             performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.sendCustomAction(action)
-                        }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                IconButton(
-                    onClick = {
-                        performSystemHaptic(context, mediaView, stronger = false)
-                        MediaPlaybackController.skipPrevious(context)
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Попередній трек",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent)
-                        .clickable {
-                            performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.togglePlayPause(context)
+                            MediaPlaybackController.skipPrevious(context)
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Попередній трек",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
 
-                Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(8.dp))
 
-                IconButton(
-                    onClick = {
-                        performSystemHaptic(context, mediaView, stronger = false)
-                        MediaPlaybackController.skipNext(context)
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний трек",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent)
+                            .clickable {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.togglePlayPause(context)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    IconButton(
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipNext(context)
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Наступний трек",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
             }
 

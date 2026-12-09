@@ -54,6 +54,7 @@ data class MediaPlaybackState(
     val isPlaying: Boolean = false,
     val title: String = "",
     val artist: String = "",
+    val album: String = "",
     val artwork: Bitmap? = null,
     val artworkColors: List<Int> = emptyList(),
     val positionMs: Long = 0L,
@@ -382,6 +383,7 @@ object MediaPlaybackController {
             ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
             ?: ""
+        val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -404,6 +406,7 @@ object MediaPlaybackController {
             isPlaying = playing,
             title = title,
             artist = artist,
+            album = album,
             artwork = art,
             artworkColors = colors,
             positionMs = pos.coerceAtLeast(0L),
@@ -432,34 +435,32 @@ object MediaPlaybackController {
         packageName: String,
         pb: PlaybackState?
     ): List<MediaCustomAction> {
-        val raw = pb?.customActions?.take(3) ?: return emptyList()
+        val raw = pb?.customActions ?: return emptyList()
         if (raw.isEmpty()) return emptyList()
         val appRes = runCatching {
             context.packageManager.getResourcesForApplication(packageName)
-        }.getOrNull()
+        }.getOrNull() ?: return emptyList()
 
+        // Only expose custom actions that the media app actually publishes with a valid drawable icon
         return raw.mapNotNull { ca ->
-            val actionId = ca.action ?: return@mapNotNull null
+            val actionId = ca.action?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            if (ca.icon == 0) return@mapNotNull null
             val label = ca.name?.toString().orEmpty()
             val cacheKey = "$packageName:${ca.icon}"
-            val iconBmp = if (ca.icon != 0 && appRes != null) {
-                customIconCache[cacheKey] ?: runCatching {
-                    val d = ResourcesCompat.getDrawable(appRes, ca.icon, null)
-                        ?: appRes.getDrawable(ca.icon, null)
-                    d?.let { drawableToBitmap(it, 56) }?.also { bmp ->
-                        customIconCache[cacheKey] = bmp
-                    }
-                }.getOrNull()
-            } else {
-                null
-            }
+            val iconBmp = customIconCache[cacheKey] ?: runCatching {
+                val d = ResourcesCompat.getDrawable(appRes, ca.icon, null)
+                    ?: appRes.getDrawable(ca.icon, null)
+                d?.let { drawableToBitmap(it, 56) }?.also { bmp ->
+                    customIconCache[cacheKey] = bmp
+                }
+            }.getOrNull() ?: return@mapNotNull null
             MediaCustomAction(
                 action = actionId,
                 label = label,
                 icon = iconBmp,
                 extras = ca.extras
             )
-        }
+        }.take(2)
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
