@@ -476,7 +476,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.4") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.5") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -3925,18 +3925,22 @@ private fun OneUiMediaPlayerCard(
                 horizontalArrangement = if (oneUiHasCustom) Arrangement.SpaceEvenly else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (oneUiLeftAction != null) {
-                    MediaCustomActionButton(
-                        action = oneUiLeftAction,
-                        tint = Color.White,
-                        containerColor = Color.Transparent,
-                        buttonSize = 42.dp,
-                        iconSize = 25.dp,
-                        onClick = {
-                            performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.sendCustomAction(oneUiLeftAction)
-                        }
-                    )
+                if (oneUiHasCustom) {
+                    if (oneUiLeftAction != null) {
+                        MediaCustomActionButton(
+                            action = oneUiLeftAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 42.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(oneUiLeftAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(42.dp))
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -3998,18 +4002,22 @@ private fun OneUiMediaPlayerCard(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                if (oneUiRightAction != null) {
-                    MediaCustomActionButton(
-                        action = oneUiRightAction,
-                        tint = Color.White,
-                        containerColor = Color.Transparent,
-                        buttonSize = 42.dp,
-                        iconSize = 25.dp,
-                        onClick = {
-                            performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.sendCustomAction(oneUiRightAction)
-                        }
-                    )
+                if (oneUiHasCustom) {
+                    if (oneUiRightAction != null) {
+                        MediaCustomActionButton(
+                            action = oneUiRightAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 42.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(oneUiRightAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(42.dp))
+                    }
                 }
             }
 
@@ -4208,18 +4216,22 @@ private fun HyperOsMediaPlayerCard(
                 horizontalArrangement = if (hyperHasCustom) Arrangement.SpaceBetween else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (hyperLeftAction != null) {
-                    MediaCustomActionButton(
-                        action = hyperLeftAction,
-                        tint = Color.White,
-                        containerColor = Color.Transparent,
-                        buttonSize = 44.dp,
-                        iconSize = 25.dp,
-                        onClick = {
-                            performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.sendCustomAction(hyperLeftAction)
-                        }
-                    )
+                if (hyperHasCustom) {
+                    if (hyperLeftAction != null) {
+                        MediaCustomActionButton(
+                            action = hyperLeftAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 44.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(hyperLeftAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(44.dp))
+                    }
                 }
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
@@ -4256,18 +4268,22 @@ private fun HyperOsMediaPlayerCard(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                if (hyperRightAction != null) {
-                    MediaCustomActionButton(
-                        action = hyperRightAction,
-                        tint = Color.White,
-                        containerColor = Color.Transparent,
-                        buttonSize = 44.dp,
-                        iconSize = 25.dp,
-                        onClick = {
-                            performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.sendCustomAction(hyperRightAction)
-                        }
-                    )
+                if (hyperHasCustom) {
+                    if (hyperRightAction != null) {
+                        MediaCustomActionButton(
+                            action = hyperRightAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 44.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(hyperRightAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(44.dp))
+                    }
                 }
             }
 
