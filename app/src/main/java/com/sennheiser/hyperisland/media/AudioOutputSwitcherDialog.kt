@@ -179,9 +179,9 @@ fun AudioOutputSwitcherDialog(
                     hasRoutingPerm = hasRoutingPerm,
                     onVolumeFractionChange = updateVolume,
                     onSelectRoute = selectRoute,
-                    onPairNew = {
+                    onOpenSystemSwitcher = {
                         onHaptic(false)
-                        MediaPlaybackController.openBluetoothPairing(context)
+                        MediaPlaybackController.openAudioOutputSwitcher(context)
                         onDismiss()
                     },
                     onOpenSettings = {
@@ -817,7 +817,7 @@ private fun OneUiOutputSheet(
     hasRoutingPerm: Boolean,
     onVolumeFractionChange: (Float) -> Unit,
     onSelectRoute: (AudioOutputRoute) -> Unit,
-    onPairNew: () -> Unit,
+    onOpenSystemSwitcher: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
     onHaptic: (stronger: Boolean) -> Unit
@@ -977,32 +977,21 @@ private fun OneUiOutputSheet(
                 Spacer(Modifier.height(10.dp))
             }
 
-            Spacer(Modifier.height(6.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = if (!hasRoutingPerm) Arrangement.SpaceBetween else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onPairNew)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = Color(0xFF3E91FF),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
+                if (!hasRoutingPerm) {
                     Text(
-                        text = "Під'єднати пристрій",
+                        text = "Системне меню →",
                         color = Color(0xFF3E91FF),
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = onOpenSystemSwitcher)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
 
@@ -1014,7 +1003,7 @@ private fun OneUiOutputSheet(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .clickable(onClick = onDismiss)
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
         }

@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -67,6 +68,7 @@ data class MediaPlaybackState(
     val hasNotificationAccess: Boolean = false,
     val sourcePackage: String = "",
     val sourceAppIcon: Bitmap? = null,
+    val sourceAppMonochromeIcon: Bitmap? = null,
     val customActions: List<MediaCustomAction> = emptyList()
 ) {
     fun currentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
@@ -92,6 +94,7 @@ object MediaPlaybackController {
     private var appContext: Context? = null
 
     private val appIconCache = ConcurrentHashMap<String, Bitmap>()
+    private val monoAppIconCache = ConcurrentHashMap<String, Bitmap>()
     private val customIconCache = ConcurrentHashMap<String, Bitmap>()
     private val notificationArtCache = ConcurrentHashMap<String, Bitmap>()
 
@@ -402,6 +405,7 @@ object MediaPlaybackController {
         val colors = if (art != null) extractVibrantColors(art) else emptyList()
 
         val appIcon = if (ctx != null && pkg.isNotBlank()) loadAppIconBitmap(ctx, pkg) else null
+        val monoAppIcon = if (ctx != null && pkg.isNotBlank()) loadMonochromeAppIconBitmap(ctx, pkg) else null
         val customActions = if (ctx != null && pkg.isNotBlank()) {
             loadCustomActions(ctx, pkg, pb)
         } else {
@@ -422,6 +426,7 @@ object MediaPlaybackController {
             hasNotificationAccess = true,
             sourcePackage = pkg,
             sourceAppIcon = appIcon,
+            sourceAppMonochromeIcon = monoAppIcon,
             customActions = customActions
         )
     }
@@ -434,6 +439,30 @@ object MediaPlaybackController {
                 appIconCache[packageName] = bmp
             }
         }.getOrNull()
+    }
+
+    private fun loadMonochromeAppIconBitmap(context: Context, packageName: String): Bitmap? {
+        // 1. Prefer the active media notification smallIcon (authentic monochrome glyph used by HyperOS/SystemUI)
+        val fromNotif = MediaSessionListenerService.extractActiveNotificationSmallIcon(packageName)
+        if (fromNotif != null) {
+            monoAppIconCache[packageName] = fromNotif
+            return fromNotif
+        }
+        monoAppIconCache[packageName]?.let { return it }
+        // 2. Fallback: Android 13+ AdaptiveIconDrawable.monochrome
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val adaptive = runCatching {
+                val d = context.packageManager.getApplicationIcon(packageName)
+                (d as? AdaptiveIconDrawable)?.monochrome?.let { mono ->
+                    trimTransparentBounds(drawableToBitmap(mono, 72))
+                }
+            }.getOrNull()
+            if (adaptive != null) {
+                monoAppIconCache[packageName] = adaptive
+                return adaptive
+            }
+        }
+        return null
     }
 
     private fun loadCustomActions(
@@ -456,7 +485,7 @@ object MediaPlaybackController {
             val iconBmp = customIconCache[cacheKey] ?: runCatching {
                 val d = ResourcesCompat.getDrawable(appRes, ca.icon, null)
                     ?: appRes.getDrawable(ca.icon, null)
-                d?.let { drawableToBitmap(it, 56) }?.also { bmp ->
+                d?.let { trimTransparentBounds(drawableToBitmap(it, 96)) }?.also { bmp ->
                     customIconCache[cacheKey] = bmp
                 }
             }.getOrNull() ?: return@mapNotNull null
@@ -496,14 +525,16 @@ object MediaPlaybackController {
         return notificationArtCache[packageName]
     }
 
-    internal fun onMediaNotificationArtworkUpdated(packageName: String, artwork: Bitmap) {
-        notificationArtCache[packageName] = artwork
+    internal fun onMediaNotificationUpdated(packageName: String, artwork: Bitmap?, smallIcon: Bitmap?) {
+        if (artwork != null) notificationArtCache[packageName] = artwork
+        if (smallIcon != null) monoAppIconCache[packageName] = smallIcon
         val cur = _state.value
         if (cur.sourcePackage == packageName) {
-            val colors = extractVibrantColors(artwork)
+            val colors = if (artwork != null) extractVibrantColors(artwork) else emptyList()
             _state.value = cur.copy(
-                artwork = artwork,
-                artworkColors = if (colors.isNotEmpty()) colors else cur.artworkColors
+                artwork = artwork ?: cur.artwork,
+                artworkColors = if (colors.isNotEmpty()) colors else cur.artworkColors,
+                sourceAppMonochromeIcon = smallIcon ?: cur.sourceAppMonochromeIcon
             )
         }
     }
@@ -514,6 +545,42 @@ object MediaPlaybackController {
         drawable.setBounds(0, 0, sizePx, sizePx)
         drawable.draw(canvas)
         return bmp
+    }
+
+    internal fun trimTransparentBounds(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                if (((pixels[row + x] ushr 24) and 0xFF) > 12) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return src
+        val cropW = maxX - minX + 1
+        val cropH = maxY - minY + 1
+        val side = maxOf(cropW, cropH)
+        val pad = (side * 0.08f).toInt().coerceAtLeast(2)
+        val outSize = side + pad * 2
+        val out = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val left = (outSize - cropW) / 2f
+        val top = (outSize - cropH) / 2f
+        val cropped = Bitmap.createBitmap(src, minX, minY, cropW, cropH)
+        canvas.drawBitmap(cropped, left, top, null)
+        if (cropped != src) cropped.recycle()
+        return out
     }
 
     fun sendCustomAction(action: MediaCustomAction) {
@@ -644,6 +711,16 @@ class MediaSessionListenerService : NotificationListenerService() {
             } ?: matching.firstOrNull { it.notification.getLargeIcon() != null }
             return mediaFirst?.let { svc.loadLargeIconBitmap(it) }
         }
+
+        fun extractActiveNotificationSmallIcon(packageName: String): Bitmap? {
+            val svc = activeInstance ?: return null
+            val list = runCatching { svc.activeNotifications }.getOrNull() ?: return null
+            val matching = list.filter { it.packageName == packageName }
+            val mediaFirst = matching.firstOrNull { sbn ->
+                sbn.notification.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+            } ?: matching.firstOrNull { it.notification.smallIcon != null }
+            return mediaFirst?.let { svc.loadSmallIconBitmap(it) }
+        }
     }
 
     private var sessionManager: MediaSessionManager? = null
@@ -671,10 +748,21 @@ class MediaSessionListenerService : NotificationListenerService() {
         val curPkg = MediaPlaybackController.state.value.sourcePackage
         if (isMediaNotif || (curPkg.isNotBlank() && pkg == curPkg)) {
             val bmp = loadLargeIconBitmap(sbn)
-            if (bmp != null) {
-                MediaPlaybackController.onMediaNotificationArtworkUpdated(pkg, bmp)
+            val small = loadSmallIconBitmap(sbn)
+            if (bmp != null || small != null) {
+                MediaPlaybackController.onMediaNotificationUpdated(pkg, bmp, small)
             }
         }
+    }
+
+    private fun loadSmallIconBitmap(sbn: StatusBarNotification): Bitmap? {
+        val icon = sbn.notification.smallIcon ?: return null
+        return runCatching {
+            val drawable = icon.loadDrawable(this) ?: return null
+            MediaPlaybackController.trimTransparentBounds(
+                MediaPlaybackController.drawableToBitmap(drawable, 72)
+            )
+        }.getOrNull()
     }
 
     private fun loadLargeIconBitmap(sbn: StatusBarNotification): Bitmap? {

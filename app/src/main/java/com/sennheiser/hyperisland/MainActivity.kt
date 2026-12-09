@@ -476,7 +476,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.6") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.7") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -4154,7 +4154,25 @@ private fun HyperOsMediaPlayerCard(
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    if (media.sourceAppIcon != null) {
+                    if (media.sourceAppMonochromeIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x66000000)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(Color.White),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    } else if (media.sourceAppIcon != null) {
                         Image(
                             bitmap = media.sourceAppIcon.asImageBitmap(),
                             contentDescription = null,
