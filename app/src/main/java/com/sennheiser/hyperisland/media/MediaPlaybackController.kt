@@ -1,24 +1,54 @@
 package com.sennheiser.hyperisland.media
 
+import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.MediaRoute2Info
 import android.media.MediaRouter2
-import android.os.Build
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentHashMap
+
+data class MediaCustomAction(
+    val action: String,
+    val label: String,
+    val icon: Bitmap?,
+    val extras: Bundle?
+)
+
+data class AudioOutputRoute(
+    val id: String,
+    val name: String,
+    val isSelected: Boolean,
+    val isBluetooth: Boolean,
+    val isWired: Boolean = false,
+    val volume: Int = 0,
+    val maxVolume: Int = 15,
+    val routeInfo: MediaRoute2Info? = null
+)
 
 data class MediaPlaybackState(
     val isPlaying: Boolean = false,
@@ -31,7 +61,9 @@ data class MediaPlaybackState(
     val playbackSpeed: Float = 1f,
     val lastUpdateElapsedMs: Long = 0L,
     val hasNotificationAccess: Boolean = false,
-    val sourcePackage: String = ""
+    val sourcePackage: String = "",
+    val sourceAppIcon: Bitmap? = null,
+    val customActions: List<MediaCustomAction> = emptyList()
 ) {
     fun currentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
         if (durationMs <= 0L) return positionMs.coerceAtLeast(0L)
@@ -51,6 +83,12 @@ object MediaPlaybackController {
 
     @Volatile
     private var activeController: MediaController? = null
+
+    @Volatile
+    private var appContext: Context? = null
+
+    private val appIconCache = ConcurrentHashMap<String, Bitmap>()
+    private val customIconCache = ConcurrentHashMap<String, Bitmap>()
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -72,6 +110,48 @@ object MediaPlaybackController {
         return enabled.contains(context.packageName, ignoreCase = true)
     }
 
+    fun isMediaRoutingControlSupported(): Boolean = Build.VERSION.SDK_INT >= 35
+
+    fun hasMediaRoutingControlPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        val direct = runCatching {
+            ContextCompat.checkSelfPermission(context, "android.permission.MEDIA_ROUTING_CONTROL") ==
+                PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        if (direct) return true
+        return runCatching {
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+            val mode = appOps?.unsafeCheckOpNoThrow(
+                "android:media_routing_control",
+                Process.myUid(),
+                context.packageName
+            )
+            mode == AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+    }
+
+    fun openMediaRoutingControlSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= 35) {
+            val intent = Intent(
+                "android.settings.REQUEST_MEDIA_ROUTING_CONTROL",
+                Uri.fromParts("package", context.packageName, null)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+        val fallback = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(fallback) }
+    }
+
+    fun openBluetoothPairing(context: Context) {
+        val btSettings = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(btSettings) }
+    }
+
     fun openAudioOutputSwitcher(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val opened = runCatching {
@@ -83,10 +163,145 @@ object MediaPlaybackController {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         if (runCatching { context.startActivity(volumePanel) }.isSuccess) return
-        val btSettings = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        openBluetoothPairing(context)
+    }
+
+    fun getMediaVolume(context: Context): Pair<Int, Int> {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 0 to 15
+        val cur = runCatching { audio.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+        val max = runCatching { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(15).coerceAtLeast(1)
+        return cur to max
+    }
+
+    fun setMediaVolume(context: Context, volume: Int) {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val max = runCatching { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(15).coerceAtLeast(1)
+        runCatching {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume.coerceIn(0, max), 0)
         }
-        runCatching { context.startActivity(btSettings) }
+    }
+
+    fun loadAudioOutputRoutes(context: Context): List<AudioOutputRoute> {
+        val (curVol, maxVol) = getMediaVolume(context)
+
+        // 1. Android 15+ privileged proxy MediaRouter2 when MEDIA_ROUTING_CONTROL is granted
+        if (Build.VERSION.SDK_INT >= 35 && hasMediaRoutingControlPermission(context)) {
+            val targetPkg = _state.value.sourcePackage.ifBlank { context.packageName }
+            val proxyRoutes = runCatching {
+                val router = MediaRouter2.getInstance(context, targetPkg, context.mainExecutor) {} ?: return@runCatching null
+                val activeIds = router.systemController.selectedRoutes.map { it.id }.toSet()
+                val rawRoutes = router.routes.filter { r ->
+                    r.isSystemRoute || r.type == MediaRoute2Info.TYPE_BLUETOOTH_A2DP ||
+                        r.type == MediaRoute2Info.TYPE_BLE_HEADSET ||
+                        r.type == MediaRoute2Info.TYPE_BUILTIN_SPEAKER ||
+                        r.type == MediaRoute2Info.TYPE_WIRED_HEADSET ||
+                        r.type == MediaRoute2Info.TYPE_WIRED_HEADPHONES ||
+                        r.type == MediaRoute2Info.TYPE_USB_HEADSET
+                }
+                rawRoutes.map { r ->
+                    val isBt = r.type == MediaRoute2Info.TYPE_BLUETOOTH_A2DP ||
+                        r.type == MediaRoute2Info.TYPE_BLE_HEADSET
+                    val isWired = r.type == MediaRoute2Info.TYPE_WIRED_HEADSET ||
+                        r.type == MediaRoute2Info.TYPE_WIRED_HEADPHONES ||
+                        r.type == MediaRoute2Info.TYPE_USB_HEADSET
+                    val isSpeaker = r.type == MediaRoute2Info.TYPE_BUILTIN_SPEAKER
+                    val displayName = if (isSpeaker) "Цей пристрій" else r.name.toString().ifBlank { "Аудіопристрій" }
+                    val rMax = r.volumeMax.takeIf { it > 0 } ?: maxVol
+                    val rVol = if (r.volumeMax > 0) r.volume else curVol
+                    AudioOutputRoute(
+                        id = r.id,
+                        name = displayName,
+                        isSelected = r.id in activeIds,
+                        isBluetooth = isBt,
+                        isWired = isWired,
+                        volume = rVol,
+                        maxVolume = rMax,
+                        routeInfo = r
+                    )
+                }.distinctBy { it.id }
+            }.getOrNull()
+            if (!proxyRoutes.isNullOrEmpty()) {
+                return proxyRoutes.sortedByDescending { it.isSelected }
+            }
+        }
+
+        // 2. Fallback: AudioManager output devices (works on all Android 12–17 devices)
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val devices = runCatching {
+            audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.toList().orEmpty()
+        }.getOrDefault(emptyList())
+
+        val result = mutableListOf<AudioOutputRoute>()
+        var hasExternalActive = false
+
+        devices.forEach { dev ->
+            when (dev.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER -> {
+                    val label = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth-пристрій"
+                    if (result.none { it.name == label }) {
+                        hasExternalActive = true
+                        result.add(
+                            AudioOutputRoute(
+                                id = "bt_${dev.id}",
+                                name = label,
+                                isSelected = true,
+                                isBluetooth = true,
+                                volume = curVol,
+                                maxVolume = maxVol
+                            )
+                        )
+                    }
+                }
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET -> {
+                    val label = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Дротові навушники"
+                    if (result.none { it.name == label }) {
+                        hasExternalActive = true
+                        result.add(
+                            AudioOutputRoute(
+                                id = "wired_${dev.id}",
+                                name = label,
+                                isSelected = true,
+                                isBluetooth = false,
+                                isWired = true,
+                                volume = curVol,
+                                maxVolume = maxVol
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        result.add(
+            AudioOutputRoute(
+                id = "builtin_speaker",
+                name = "Цей пристрій",
+                isSelected = !hasExternalActive,
+                isBluetooth = false,
+                volume = curVol,
+                maxVolume = maxVol
+            )
+        )
+        return result.sortedByDescending { it.isSelected }
+    }
+
+    fun selectAudioOutputRoute(context: Context, route: AudioOutputRoute): Boolean {
+        if (Build.VERSION.SDK_INT >= 35 && route.routeInfo != null && hasMediaRoutingControlPermission(context)) {
+            val targetPkg = _state.value.sourcePackage.ifBlank { context.packageName }
+            val transferred = runCatching {
+                val router = MediaRouter2.getInstance(context, targetPkg, context.mainExecutor) {} ?: return@runCatching false
+                router.transferTo(route.routeInfo)
+                true
+            }.getOrDefault(false)
+            if (transferred) return true
+        }
+        // Fallback to native system switcher if app doesn't hold privileged routing permission
+        openAudioOutputSwitcher(context)
+        return false
     }
 
     fun openNotificationAccessSettings(context: Context) {
@@ -97,6 +312,7 @@ object MediaPlaybackController {
     }
 
     fun refresh(context: Context) {
+        appContext = context.applicationContext
         val granted = hasNotificationAccess(context)
         if (!granted) {
             detachController()
@@ -124,6 +340,7 @@ object MediaPlaybackController {
     }
 
     internal fun bindBestController(context: Context, controllers: List<MediaController>?) {
+        appContext = context.applicationContext
         val list = controllers.orEmpty()
         val chosen = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: list.firstOrNull { it.metadata != null }
@@ -155,6 +372,8 @@ object MediaPlaybackController {
     }
 
     private fun publishFromController(ctrl: MediaController) {
+        val ctx = appContext
+        val pkg = ctrl.packageName ?: ""
         val meta = ctrl.metadata
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -174,6 +393,13 @@ object MediaPlaybackController {
         val lastUpd = pb?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
         val colors = if (art != null) extractVibrantColors(art) else emptyList()
 
+        val appIcon = if (ctx != null && pkg.isNotBlank()) loadAppIconBitmap(ctx, pkg) else null
+        val customActions = if (ctx != null && pkg.isNotBlank()) {
+            loadCustomActions(ctx, pkg, pb)
+        } else {
+            emptyList()
+        }
+
         _state.value = MediaPlaybackState(
             isPlaying = playing,
             title = title,
@@ -185,8 +411,70 @@ object MediaPlaybackController {
             playbackSpeed = speed,
             lastUpdateElapsedMs = lastUpd,
             hasNotificationAccess = true,
-            sourcePackage = ctrl.packageName ?: ""
+            sourcePackage = pkg,
+            sourceAppIcon = appIcon,
+            customActions = customActions
         )
+    }
+
+    private fun loadAppIconBitmap(context: Context, packageName: String): Bitmap? {
+        appIconCache[packageName]?.let { return it }
+        return runCatching {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            drawableToBitmap(drawable, 72).also { bmp ->
+                appIconCache[packageName] = bmp
+            }
+        }.getOrNull()
+    }
+
+    private fun loadCustomActions(
+        context: Context,
+        packageName: String,
+        pb: PlaybackState?
+    ): List<MediaCustomAction> {
+        val raw = pb?.customActions?.take(3) ?: return emptyList()
+        if (raw.isEmpty()) return emptyList()
+        val appRes = runCatching {
+            context.packageManager.getResourcesForApplication(packageName)
+        }.getOrNull()
+
+        return raw.mapNotNull { ca ->
+            val actionId = ca.action ?: return@mapNotNull null
+            val label = ca.name?.toString().orEmpty()
+            val cacheKey = "$packageName:${ca.icon}"
+            val iconBmp = if (ca.icon != 0 && appRes != null) {
+                customIconCache[cacheKey] ?: runCatching {
+                    val d = ResourcesCompat.getDrawable(appRes, ca.icon, null)
+                        ?: appRes.getDrawable(ca.icon, null)
+                    d?.let { drawableToBitmap(it, 56) }?.also { bmp ->
+                        customIconCache[cacheKey] = bmp
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+            MediaCustomAction(
+                action = actionId,
+                label = label,
+                icon = iconBmp,
+                extras = ca.extras
+            )
+        }
+    }
+
+    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        return bmp
+    }
+
+    fun sendCustomAction(action: MediaCustomAction) {
+        val ctrl = activeController ?: return
+        runCatching {
+            ctrl.transportControls.sendCustomAction(action.action, action.extras)
+        }
     }
 
     private fun extractVibrantColors(bmp: Bitmap): List<Int> {
@@ -205,7 +493,6 @@ object MediaPlaybackController {
                     Color.colorToHSV(px, hsv)
                     val sat = hsv[1]
                     val value = hsv[2]
-                    // Include muted/dark saturated tones (e.g. dark emerald/teal covers) while skipping pure black/white/gray
                     if (sat > 0.07f && value > 0.08f && value < 0.96f) {
                         val bin = ((hsv[0] / 15f).toInt()).coerceIn(0, 23)
                         val weight = (sat * sat + 0.08f) * (0.35f + value)
