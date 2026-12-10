@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 
 /**
@@ -55,12 +56,34 @@ object LiveUpdatesCompat {
         runCatching { context.startActivity(fallback) }
     }
 
+    fun formatCriticalText(mode: BatteryDisplayMode, state: HeadphoneState): String {
+        if (!state.isConnected) return "✕"
+        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
+        return when (mode) {
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
+                if (state.model.supportsAnc && state.batteryLevel in 0..100) {
+                    "${state.batteryLevel}% ${state.ancMode.shortLabel}"
+                } else {
+                    batteryPart
+                }
+            }
+            BatteryDisplayMode.INSIDE_RING_ONLY -> {
+                if (state.model.supportsAnc) state.ancMode.shortLabel
+                else if (state.batteryLevel in 0..100) "≈${state.estimatedHoursLeft}г"
+                else batteryPart
+            }
+            else -> batteryPart
+        }
+    }
+
     fun apply(
         builder: Notification.Builder,
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
         enableNowBar: Boolean,
         useCompactStyle: Boolean = true,
+        displayMode: BatteryDisplayMode = BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT,
+        smallIcon: Icon? = null,
         trackerIcon: Icon? = null,
         barColor: Int = 0xFF3E91FF.toInt()
     ): Notification.Builder {
@@ -75,6 +98,9 @@ object LiveUpdatesCompat {
         builder.setColor(barColor)
         builder.setWhen(System.currentTimeMillis())
         builder.setShowWhen(true)
+        if (smallIcon != null) {
+            builder.setSmallIcon(smallIcon)
+        }
 
         if (!state.isConnected) {
             builder.setContentTitle("Відключено")
@@ -103,7 +129,7 @@ object LiveUpdatesCompat {
                 }
             }
 
-            applyPlatformPromotion(builder, state, batteryPart)
+            applyPlatformPromotion(builder, state, formatCriticalText(displayMode, state))
         }
         runCatching {
             builder.addExtras(Bundle().apply {

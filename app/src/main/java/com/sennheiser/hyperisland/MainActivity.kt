@@ -476,7 +476,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.16.7") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.17.0") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -1161,19 +1161,35 @@ private fun AppearanceTabContent(
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
 
-    SectionCard(title = "Стиль згорнутого острівця") {
+    SectionCard(
+        title = if (isLiveUpdatesMode) "Стиль капсули (Live Updates / Now Bar)" else "Стиль згорнутого острівця"
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BatteryDisplayMode.entries.forEach { mode ->
-                VisualStyleOptionPill(
-                    context = context,
-                    model = previewModel,
-                    batteryLevel = previewLevel,
-                    mode = mode,
-                    colorTheme = colorTheme,
-                    accentColor = accentColor,
-                    selected = displayMode == mode,
-                    onClick = { onDisplayModeChange(mode) }
-                )
+                if (isLiveUpdatesMode) {
+                    LiveUpdateStyleOptionPill(
+                        context = context,
+                        model = previewModel,
+                        batteryLevel = previewLevel,
+                        ancMode = ancMode,
+                        mode = mode,
+                        colorTheme = colorTheme,
+                        accentColor = accentColor,
+                        selected = displayMode == mode,
+                        onClick = { onDisplayModeChange(mode) }
+                    )
+                } else {
+                    VisualStyleOptionPill(
+                        context = context,
+                        model = previewModel,
+                        batteryLevel = previewLevel,
+                        mode = mode,
+                        colorTheme = colorTheme,
+                        accentColor = accentColor,
+                        selected = displayMode == mode,
+                        onClick = { onDisplayModeChange(mode) }
+                    )
+                }
             }
         }
     }
@@ -2051,6 +2067,101 @@ private fun ExpandedCardStyleVisual(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveUpdateStyleOptionPill(
+    context: Context,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    ancMode: AncMode,
+    mode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val iconBmp = remember(batteryLevel, mode, colorTheme) {
+        HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
+            context = context,
+            mode = mode,
+            batteryPercent = batteryLevel,
+            isConnected = true,
+            colorTheme = colorTheme,
+            sizePx = 96
+        ).asImageBitmap()
+    }
+    val chipText = when (mode) {
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+            if (model.supportsAnc) "$batteryLevel% ${ancMode.shortLabel}" else "$batteryLevel%"
+        BatteryDisplayMode.INSIDE_RING_ONLY ->
+            if (model.supportsAnc) ancMode.shortLabel else "≈30г"
+        else -> "$batteryLevel%"
+    }
+    val modeLabel = when (mode) {
+        BatteryDisplayMode.HYPER_OS_BATTERY -> "Батарея HyperOS"
+        BatteryDisplayMode.ONE_UI_BATTERY -> "Капсула One UI"
+        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> "Навушники в кільці"
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> "Кільце + ANC"
+        BatteryDisplayMode.INSIDE_RING_ONLY -> "Відсоток у кільці"
+    }
+
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val pillColor = if (LocalAppUiTheme.current == AppUiTheme.ONE_UI) Color(0xFF1E293B) else Color(0xFF141821)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(pillColor)
+                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                bitmap = iconBmp,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = chipText,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = modeLabel,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
