@@ -227,11 +227,12 @@ class HyperIslandNotifier(private val context: Context) {
         if (useLiveUpdates || useNowBar) {
             val liveSmallBmp = HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
                 context = context,
+                model = state.model,
                 mode = displayMode,
                 batteryPercent = state.batteryLevel,
                 isConnected = state.isConnected,
                 colorTheme = colorTheme,
-                sizePx = 96
+                sizePx = 128
             )
             LiveUpdatesCompat.apply(
                 builder = builder,

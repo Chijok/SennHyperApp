@@ -537,11 +537,12 @@ object HeadphoneIconRenderer {
      */
     fun createLiveUpdateSmallIconBitmap(
         context: Context,
+        model: HeadphoneModel,
         mode: BatteryDisplayMode,
         batteryPercent: Int,
         isConnected: Boolean,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        sizePx: Int = 96
+        sizePx: Int = 128
     ): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -647,9 +648,33 @@ object HeadphoneIconRenderer {
             }
 
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> {
-                val stroke = sizePx * 0.105f
-                val inset = stroke / 2f + sizePx * 0.04f
+                val stroke = sizePx * 0.095f
+                val inset = stroke / 2f + sizePx * 0.03f
                 val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
+                val photoInset = stroke + sizePx * 0.07f
+
+                // Real headphone photo clipped circularly inside the live colored battery ring
+                val raw = BitmapFactory.decodeResource(context.resources, model.imageRes)
+                if (raw != null) {
+                    val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
+                    val clipPath = Path().apply {
+                        addOval(photoRect, Path.Direction.CW)
+                    }
+                    canvas.save()
+                    canvas.clipPath(clipPath)
+                    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    canvas.drawBitmap(raw, null, photoRect, bmpPaint)
+                    canvas.restore()
+                    raw.recycle()
+                } else {
+                    val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
+                    if (drawable != null) {
+                        DrawableCompat.setTint(drawable, Color.WHITE)
+                        val iconPad = (sizePx * 0.27f).toInt()
+                        drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+                        drawable.draw(canvas)
+                    }
+                }
 
                 val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = trackColor
@@ -666,14 +691,6 @@ object HeadphoneIconRenderer {
                 }
                 val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
                 canvas.drawArc(oval, -90f, sweep, false, progPaint)
-
-                val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
-                if (drawable != null) {
-                    DrawableCompat.setTint(drawable, Color.WHITE)
-                    val iconPad = (sizePx * 0.27f).toInt()
-                    drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
-                    drawable.draw(canvas)
-                }
             }
 
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {

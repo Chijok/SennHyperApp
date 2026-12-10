@@ -476,7 +476,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.17.0") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.17.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -2084,14 +2084,15 @@ private fun LiveUpdateStyleOptionPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val iconBmp = remember(batteryLevel, mode, colorTheme) {
+    val iconBmp = remember(model, batteryLevel, mode, colorTheme) {
         HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
             context = context,
+            model = model,
             mode = mode,
             batteryPercent = batteryLevel,
             isConnected = true,
             colorTheme = colorTheme,
-            sizePx = 96
+            sizePx = 128
         ).asImageBitmap()
     }
     val chipText = when (mode) {
@@ -2104,7 +2105,7 @@ private fun LiveUpdateStyleOptionPill(
     val modeLabel = when (mode) {
         BatteryDisplayMode.HYPER_OS_BATTERY -> "Батарея HyperOS"
         BatteryDisplayMode.ONE_UI_BATTERY -> "Капсула One UI"
-        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> "Навушники в кільці"
+        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> "Фото в кільці"
         BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> "Кільце + ANC"
         BatteryDisplayMode.INSIDE_RING_ONLY -> "Відсоток у кільці"
     }
