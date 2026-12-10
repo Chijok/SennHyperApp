@@ -225,12 +225,23 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         if (useLiveUpdates || useNowBar) {
+            val liveSmallBmp = HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
+                context = context,
+                model = state.model,
+                mode = displayMode,
+                batteryPercent = state.batteryLevel,
+                isConnected = state.isConnected,
+                colorTheme = colorTheme,
+                sizePx = 128
+            )
             LiveUpdatesCompat.apply(
                 builder = builder,
                 state = state,
                 enableLiveUpdates = useLiveUpdates,
                 enableNowBar = useNowBar,
                 useCompactStyle = isLiveCompactStyle,
+                displayMode = displayMode,
+                smallIcon = Icon.createWithBitmap(liveSmallBmp),
                 trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
                 barColor = adaptiveBarColor
             )
@@ -250,7 +261,7 @@ class HyperIslandNotifier(private val context: Context) {
             builder.addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(context, assets.notificationIcon),
-                    "${state.model.brand.companionAppName} ↗",
+                    "App ↗",
                     companionPending
                 ).build()
             )

@@ -165,6 +165,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -172,6 +173,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -180,16 +183,22 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.unit.Dp
+import com.sennheiser.hyperisland.media.AudioOutputSwitcherDialog
+import com.sennheiser.hyperisland.media.MediaCustomAction
 import com.sennheiser.hyperisland.media.MediaPlaybackController
 import com.sennheiser.hyperisland.media.MediaPlaybackState
 import kotlin.math.roundToInt
@@ -341,6 +350,10 @@ private fun SennHyperAppRoot(
     var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
+    var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
+    var showAudioOutputDialog by remember { mutableStateOf(false) }
+    val rootMediaState by MediaPlaybackController.state.collectAsState()
+    val rootView = LocalView.current
     var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
@@ -466,7 +479,7 @@ private fun SennHyperAppRoot(
                     )
                 }
                 Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.15.3") },
+                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.17.1") },
                     fontSize = 12.sp,
                     color = subtleText
                 )
@@ -544,7 +557,14 @@ private fun SennHyperAppRoot(
                             prefs.statsBlockOrder = updated
                         }
                     },
-                    onOpenNotifPermissionGuide = openNotifPermissionGuide
+                    onOpenNotifPermissionGuide = openNotifPermissionGuide,
+                    onOpenOutputSwitcher = {
+                        if (customOutputMenuEnabled) {
+                            showAudioOutputDialog = true
+                        } else {
+                            MediaPlaybackController.openAudioOutputSwitcher(context)
+                        }
+                    }
                 )
                 }
 
@@ -645,6 +665,11 @@ private fun SennHyperAppRoot(
                             }
                         }
                     },
+                    customOutputMenuEnabled = customOutputMenuEnabled,
+                    onCustomOutputMenuChange = {
+                        customOutputMenuEnabled = it
+                        prefs.enableCustomOutputMenu = it
+                    },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
                         autoHideSeconds = it
@@ -678,6 +703,16 @@ private fun SennHyperAppRoot(
         }
         }
     }
+
+    if (showAudioOutputDialog) {
+        AudioOutputSwitcherDialog(
+            context = context,
+            uiTheme = effectiveTheme,
+            media = rootMediaState,
+            onDismiss = { showAudioOutputDialog = false },
+            onHaptic = { stronger -> performSystemHaptic(context, rootView, stronger = stronger) }
+        )
+    }
 }
 
 @Composable
@@ -691,7 +726,8 @@ private fun StatsTabContent(
     isEditingOrder: Boolean,
     onToggleEditOrder: () -> Unit,
     onMoveBlock: (fromIndex: Int, toIndex: Int) -> Unit,
-    onOpenNotifPermissionGuide: () -> Unit = {}
+    onOpenNotifPermissionGuide: () -> Unit = {},
+    onOpenOutputSwitcher: () -> Unit = {}
 ) {
     val view = LocalView.current
 
@@ -977,7 +1013,8 @@ private fun StatsTabContent(
                         context = context,
                         media = mediaState,
                         deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій",
-                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide
+                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide,
+                        onOpenOutputSwitcher = onOpenOutputSwitcher
                     )
                 }
             }
@@ -1127,19 +1164,35 @@ private fun AppearanceTabContent(
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
 
-    SectionCard(title = "Стиль згорнутого острівця") {
+    SectionCard(
+        title = if (isLiveUpdatesMode) "Стиль капсули (Live Updates / Now Bar)" else "Стиль згорнутого острівця"
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BatteryDisplayMode.entries.forEach { mode ->
-                VisualStyleOptionPill(
-                    context = context,
-                    model = previewModel,
-                    batteryLevel = previewLevel,
-                    mode = mode,
-                    colorTheme = colorTheme,
-                    accentColor = accentColor,
-                    selected = displayMode == mode,
-                    onClick = { onDisplayModeChange(mode) }
-                )
+                if (isLiveUpdatesMode) {
+                    LiveUpdateStyleOptionPill(
+                        context = context,
+                        model = previewModel,
+                        batteryLevel = previewLevel,
+                        ancMode = ancMode,
+                        mode = mode,
+                        colorTheme = colorTheme,
+                        accentColor = accentColor,
+                        selected = displayMode == mode,
+                        onClick = { onDisplayModeChange(mode) }
+                    )
+                } else {
+                    VisualStyleOptionPill(
+                        context = context,
+                        model = previewModel,
+                        batteryLevel = previewLevel,
+                        mode = mode,
+                        colorTheme = colorTheme,
+                        accentColor = accentColor,
+                        selected = displayMode == mode,
+                        onClick = { onDisplayModeChange(mode) }
+                    )
+                }
             }
         }
     }
@@ -1243,6 +1296,8 @@ private fun SettingsTabContent(
     testModeEnabled: Boolean,
     testModeToggleEnabled: Boolean,
     onTestModeChange: (Boolean) -> Unit,
+    customOutputMenuEnabled: Boolean,
+    onCustomOutputMenuChange: (Boolean) -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
@@ -1400,6 +1455,14 @@ private fun SettingsTabContent(
                     )
                 },
                 {
+                    ToggleRow(
+                        title = "Власне меню виводу аудіо",
+                        subtitle = "Тематичне меню гучності та пристроїв замість системного",
+                        checked = customOutputMenuEnabled,
+                        onCheckedChange = onCustomOutputMenuChange
+                    )
+                },
+                {
                     Column {
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
@@ -1475,6 +1538,15 @@ private fun SettingsTabContent(
                 enabled = testModeToggleEnabled,
                 onCheckedChange = onTestModeChange
             )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Власне меню виводу аудіо",
+                subtitle = "Тематичне меню гучності та пристроїв замість системного",
+                checked = customOutputMenuEnabled,
+                onCheckedChange = onCustomOutputMenuChange
+            )
 
             Spacer(Modifier.height(14.dp))
             Text(
@@ -1493,6 +1565,8 @@ private fun SettingsTabContent(
     }
 
     val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
+    val routingPermSupported = MediaPlaybackController.isMediaRoutingControlSupported()
+    val hasRoutingPerm = MediaPlaybackController.hasMediaRoutingControlPermission(context)
     val settingsView = LocalView.current
 
     // 3. Unified Permissions & System Diagnostics
@@ -1552,23 +1626,24 @@ private fun SettingsTabContent(
                 } else null
             )
         }
-        if (systemInfo.isOneUi) {
-            add {
-                DiagnosticRow(
-                    label = "Now Bar (для всіх програм)",
-                    subtitle = "Параметри розробника → Додаткові → Програми → Живі сповіщення",
-                    value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
-                    ok = false,
-                    optional = true,
-                    onClick = {
-                        performSystemHaptic(context, settingsView)
-                        val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                        if (runCatching { context.startActivity(devIntent) }.isFailure) {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
-                        }
+        add {
+            DiagnosticRow(
+                label = "Now Bar (Параметри розробника)",
+                subtitle = "One UI: увімкніть «Живі сповіщення для всіх програм»",
+                value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
+                ok = false,
+                optional = !systemInfo.isOneUi && !nowBarEnabled,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { context.startActivity(devIntent) }.isFailure) {
+                        val fallback = Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(fallback) }
                     }
-                )
-            }
+                }
+            )
         }
         add {
             DiagnosticRow(
@@ -1632,6 +1707,25 @@ private fun SettingsTabContent(
                     performSystemHaptic(context, settingsView)
                     MediaPlaybackController.openNotificationAccessSettings(context)
                 }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Зміна пристроїв виводу медіа",
+                subtitle = if (!routingPermSupported) "Потрібен Android 15+ для перемикання в додатку" else null,
+                value = when {
+                    !routingPermSupported -> "Android 15+"
+                    hasRoutingPerm -> "Надано"
+                    else -> "Відкрити →"
+                },
+                ok = hasRoutingPerm,
+                optional = !customOutputMenuEnabled || !routingPermSupported,
+                onClick = if (routingPermSupported) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        MediaPlaybackController.openMediaRoutingControlSettings(context)
+                    }
+                } else null
             )
         }
         add {
@@ -1977,6 +2071,102 @@ private fun ExpandedCardStyleVisual(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveUpdateStyleOptionPill(
+    context: Context,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    ancMode: AncMode,
+    mode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val iconBmp = remember(model, batteryLevel, mode, colorTheme) {
+        HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
+            context = context,
+            model = model,
+            mode = mode,
+            batteryPercent = batteryLevel,
+            isConnected = true,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val chipText = when (mode) {
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+            if (model.supportsAnc) "$batteryLevel% ${ancMode.shortLabel}" else "$batteryLevel%"
+        BatteryDisplayMode.INSIDE_RING_ONLY ->
+            if (model.supportsAnc) ancMode.shortLabel else "≈30г"
+        else -> "$batteryLevel%"
+    }
+    val modeLabel = when (mode) {
+        BatteryDisplayMode.HYPER_OS_BATTERY -> "Батарея HyperOS"
+        BatteryDisplayMode.ONE_UI_BATTERY -> "Капсула One UI"
+        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> "Фото в кільці"
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> "Кільце + ANC"
+        BatteryDisplayMode.INSIDE_RING_ONLY -> "Відсоток у кільці"
+    }
+
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val pillColor = if (LocalAppUiTheme.current == AppUiTheme.ONE_UI) Color(0xFF1E293B) else Color(0xFF141821)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(pillColor)
+                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                bitmap = iconBmp,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = chipText,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = modeLabel,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -2855,6 +3045,7 @@ private fun ThemedBottomNavBar(
         val count = items.size.coerceAtLeast(1)
         val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
         var dragPos by remember { mutableStateOf<Float?>(null) }
+        var isPressingActive by remember { mutableStateOf(false) }
         var isDraggingActive by remember { mutableStateOf(false) }
         var lastHapticSlot by remember { mutableIntStateOf(selectedTab.ordinal.coerceIn(0, count - 1)) }
 
@@ -2863,9 +3054,10 @@ private fun ThemedBottomNavBar(
         val latestOnScrub by rememberUpdatedState(onScrubPosition)
 
         val effectivePos = (dragPos ?: clampedPos).coerceIn(0f, (count - 1).toFloat())
+        val isActiveHeld = isPressingActive || isDraggingActive
         val pillScale by animateFloatAsState(
-            targetValue = if (isDraggingActive) 1.04f else 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            targetValue = if (isActiveHeld) 0.94f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
             label = "hyperOsPillDragScale"
         )
 
@@ -2890,6 +3082,27 @@ private fun ThemedBottomNavBar(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .pointerInput(count) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                val activeCenterPx = (latestPos + 0.5f) * slotPx
+                                if (kotlin.math.abs(down.position.x - activeCenterPx) <= slotPx * 0.65f) {
+                                    isPressingActive = true
+                                }
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    isPressingActive = false
+                                }
+                            }
+                        }
                         .pointerInput(count) {
                             detectHorizontalDragGestures(
                                 onDragStart = { startOffset ->
@@ -2963,12 +3176,20 @@ private fun ThemedBottomNavBar(
                             AppTab.APPEARANCE -> R.drawable.ic_hyperos_nav_appearance
                             AppTab.SETTINGS -> R.drawable.ic_hyperos_nav_settings
                         }
+                        val itemScale = 1f - (1f - pillScale) * activeWeight
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = itemScale
+                                    scaleY = itemScale
+                                }
                                 .clip(CircleShape)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
                                     performSystemHaptic(navContext, navView, stronger = false)
                                     onSelectTab(tab)
                                 }
@@ -3425,11 +3646,49 @@ private fun formatMediaTime(ms: Long): String {
 }
 
 @Composable
+private fun MediaCustomActionButton(
+    action: MediaCustomAction,
+    tint: Color,
+    containerColor: Color = Color.Transparent,
+    buttonSize: Dp = 36.dp,
+    iconSize: Dp = 20.dp,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .background(containerColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (action.icon != null) {
+            Image(
+                bitmap = action.icon.asImageBitmap(),
+                contentDescription = action.label.ifBlank { action.action },
+                colorFilter = ColorFilter.tint(tint),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(iconSize)
+            )
+        } else {
+            val initial = action.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
+            Text(
+                text = initial,
+                color = tint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
 private fun SystemMediaPlayerCard(
     context: Context,
     media: MediaPlaybackState,
     deviceLabel: String = "Цей пристрій",
-    onOpenNotifPermissionGuide: () -> Unit = {}
+    onOpenNotifPermissionGuide: () -> Unit = {},
+    onOpenOutputSwitcher: () -> Unit = { MediaPlaybackController.openAudioOutputSwitcher(context) }
 ) {
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs) {
@@ -3443,10 +3702,55 @@ private fun SystemMediaPlayerCard(
     val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     when (LocalAppUiTheme.current) {
-        AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
-        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide)
-        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
-        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide)
+        AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+    }
+}
+
+@Composable
+private fun OneUiMediaOutputIcon(
+    tint: Color = Color.White,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
+
+        // Outer broadcast arc (open on the left for the play triangle)
+        val outerPad = 1.6.dp.toPx()
+        drawArc(
+            color = tint,
+            startAngle = -115f,
+            sweepAngle = 230f,
+            useCenter = false,
+            topLeft = Offset(outerPad, outerPad),
+            size = Size(w - outerPad * 2f, h - outerPad * 2f),
+            style = stroke
+        )
+
+        // Inner right-side wave arc
+        val innerPad = w * 0.25f
+        drawArc(
+            color = tint,
+            startAngle = -56f,
+            sweepAngle = 112f,
+            useCenter = false,
+            topLeft = Offset(innerPad, innerPad),
+            size = Size(w - innerPad * 2f, h - innerPad * 2f),
+            style = stroke
+        )
+
+        // Crisp filled play triangle on the left
+        val tri = Path().apply {
+            moveTo(w * 0.14f, h * 0.30f)
+            lineTo(w * 0.56f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.70f)
+            close()
+        }
+        drawPath(path = tri, color = tint)
     }
 }
 
@@ -3458,7 +3762,8 @@ private fun OneUiMediaPlayerCard(
     durationMs: Long,
     progress: Float,
     deviceLabel: String,
-    onOpenNotifPermissionGuide: () -> Unit
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
 ) {
     val mediaView = LocalView.current
     val waveAccent = remember(media.artworkColors) {
@@ -3553,15 +3858,13 @@ private fun OneUiMediaPlayerCard(
                 IconButton(
                     onClick = {
                         performSystemHaptic(context, mediaView, stronger = false)
-                        MediaPlaybackController.openAudioOutputSwitcher(context)
+                        onOpenOutputSwitcher()
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Cast,
-                        contentDescription = "Аудіопристрій",
+                    OneUiMediaOutputIcon(
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -3574,19 +3877,30 @@ private fun OneUiMediaPlayerCard(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.92f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
+                if (media.sourceAppIcon != null) {
+                    Image(
+                        bitmap = media.sourceAppIcon.asImageBitmap(),
                         contentDescription = null,
-                        tint = Color(0xFF111317),
-                        modifier = Modifier.size(12.dp)
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .clip(CircleShape)
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.92f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color(0xFF111317),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.width(7.dp))
                 Text(
@@ -3747,12 +4061,34 @@ private fun OneUiMediaPlayerCard(
 
             Spacer(Modifier.height(8.dp))
 
-            // Centered translucent circular transport buttons (Prev / Play-Pause / Next)
+            // One UI transport row: only Prev / Play / Next have translucent circles; custom actions are plain white icons on outer sides
+            val oneUiLeftAction = media.customActions.getOrNull(0)
+            val oneUiRightAction = media.customActions.getOrNull(1)
+            val oneUiHasCustom = oneUiLeftAction != null || oneUiRightAction != null
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (oneUiHasCustom) 4.dp else 0.dp),
+                horizontalArrangement = if (oneUiHasCustom) Arrangement.SpaceEvenly else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (oneUiHasCustom) {
+                    if (oneUiLeftAction != null) {
+                        MediaCustomActionButton(
+                            action = oneUiLeftAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 42.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(oneUiLeftAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(42.dp))
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .size(46.dp)
@@ -3772,7 +4108,7 @@ private fun OneUiMediaPlayerCard(
                     )
                 }
 
-                Spacer(Modifier.width(18.dp))
+                if (!oneUiHasCustom) Spacer(Modifier.width(18.dp))
 
                 Box(
                     modifier = Modifier
@@ -3793,7 +4129,7 @@ private fun OneUiMediaPlayerCard(
                     )
                 }
 
-                Spacer(Modifier.width(18.dp))
+                if (!oneUiHasCustom) Spacer(Modifier.width(18.dp))
 
                 Box(
                     modifier = Modifier
@@ -3812,6 +4148,23 @@ private fun OneUiMediaPlayerCard(
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
                     )
+                }
+                if (oneUiHasCustom) {
+                    if (oneUiRightAction != null) {
+                        MediaCustomActionButton(
+                            action = oneUiRightAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 42.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(oneUiRightAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(42.dp))
+                    }
                 }
             }
 
@@ -3840,7 +4193,8 @@ private fun HyperOsMediaPlayerCard(
     currentPosMs: Long,
     durationMs: Long,
     progress: Float,
-    onOpenNotifPermissionGuide: () -> Unit
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
 ) {
     val mediaView = LocalView.current
     val c1 = remember(media.artworkColors) {
@@ -3947,6 +4301,37 @@ private fun HyperOsMediaPlayerCard(
                             modifier = Modifier.size(24.dp)
                         )
                     }
+                    if (media.sourceAppMonochromeIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x66000000)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(Color.White),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    } else if (media.sourceAppIcon != null) {
+                        Image(
+                            bitmap = media.sourceAppIcon.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, Color(0xFF050507), CircleShape)
+                        )
+                    }
                 }
 
                 Spacer(Modifier.width(12.dp))
@@ -3971,7 +4356,7 @@ private fun HyperOsMediaPlayerCard(
                 }
 
                 IconButton(
-                    onClick = { performSystemHaptic(context, mediaView); MediaPlaybackController.openAudioOutputSwitcher(context) },
+                    onClick = { performSystemHaptic(context, mediaView); onOpenOutputSwitcher() },
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
@@ -3985,12 +4370,34 @@ private fun HyperOsMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Centered large HyperOS transport controls
+            // HyperOS transport controls: evenly spaced across full width when custom actions are present
+            val hyperLeftAction = media.customActions.getOrNull(0)
+            val hyperRightAction = media.customActions.getOrNull(1)
+            val hyperHasCustom = hyperLeftAction != null || hyperRightAction != null
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (hyperHasCustom) 6.dp else 0.dp),
+                horizontalArrangement = if (hyperHasCustom) Arrangement.SpaceBetween else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (hyperHasCustom) {
+                    if (hyperLeftAction != null) {
+                        MediaCustomActionButton(
+                            action = hyperLeftAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 44.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(hyperLeftAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(44.dp))
+                    }
+                }
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
                     modifier = Modifier.size(44.dp)
@@ -4002,7 +4409,7 @@ private fun HyperOsMediaPlayerCard(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                Spacer(Modifier.width(28.dp))
+                if (!hyperHasCustom) Spacer(Modifier.width(28.dp))
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
                     modifier = Modifier.size(48.dp)
@@ -4014,7 +4421,7 @@ private fun HyperOsMediaPlayerCard(
                         modifier = Modifier.size(36.dp)
                     )
                 }
-                Spacer(Modifier.width(28.dp))
+                if (!hyperHasCustom) Spacer(Modifier.width(28.dp))
                 IconButton(
                     onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
                     modifier = Modifier.size(44.dp)
@@ -4025,6 +4432,23 @@ private fun HyperOsMediaPlayerCard(
                         tint = Color.White,
                         modifier = Modifier.size(30.dp)
                     )
+                }
+                if (hyperHasCustom) {
+                    if (hyperRightAction != null) {
+                        MediaCustomActionButton(
+                            action = hyperRightAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 44.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(hyperRightAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(44.dp))
+                    }
                 }
             }
 
@@ -4171,7 +4595,9 @@ private fun MaterialYouMediaPlayerCard(
     currentPosMs: Long,
     durationMs: Long,
     progress: Float,
-    onOpenNotifPermissionGuide: () -> Unit
+    deviceLabel: String,
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
 ) {
     val mediaView = LocalView.current
     val accent = MaterialTheme.colorScheme.primary
@@ -4242,40 +4668,63 @@ private fun MaterialYouMediaPlayerCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Top row: badge + output pill
+            // Top row: source app icon (left) + M3 tonal output device pill (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.9f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
+                if (media.sourceAppIcon != null) {
+                    Image(
+                        bitmap = media.sourceAppIcon.asImageBitmap(),
                         contentDescription = null,
-                        tint = onAccent,
-                        modifier = Modifier.size(14.dp)
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.9f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = onAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
 
-                Box(
+                val isPhoneOutput = deviceLabel.equals("Цей пристрій", ignoreCase = true) ||
+                    deviceLabel.equals("Цей телефон", ignoreCase = true)
+                Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color(0x55000000))
-                        .clickable { performSystemHaptic(context, mediaView); MediaPlaybackController.openAudioOutputSwitcher(context) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
+                        .background(accent)
+                        .clickable { performSystemHaptic(context, mediaView); onOpenOutputSwitcher() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Cast,
+                        imageVector = if (isPhoneOutput) Icons.Rounded.Smartphone else Icons.Rounded.Headphones,
                         contentDescription = "Аудіопристрій",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        tint = onAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = deviceLabel,
+                        color = onAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 136.dp)
                     )
                 }
             }
@@ -4334,10 +4783,8 @@ private fun MaterialYouMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Bottom row: Prev | Squiggly M3 progress bar (tap + drag scrubbing) | Next
+            // Bottom row: Prev | Squiggly M3 progress bar | Next
             var barWidthPx by remember { mutableStateOf(1f) }
-            var dragFraction by remember { mutableStateOf<Float?>(null) }
-            val shownProgress = dragFraction ?: progress
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -4455,6 +4902,21 @@ private fun MaterialYouMediaPlayerCard(
                         modifier = Modifier.size(24.dp)
                     )
                 }
+
+                media.customActions.take(2).forEach { action ->
+                    Spacer(Modifier.width(6.dp))
+                    MediaCustomActionButton(
+                        action = action,
+                        tint = Color.White,
+                        containerColor = Color.Transparent,
+                        buttonSize = 34.dp,
+                        iconSize = 22.dp,
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.sendCustomAction(action)
+                        }
+                    )
+                }
             }
 
             if (!media.hasNotificationAccess) {
@@ -4482,7 +4944,8 @@ private fun SmartControlMediaPlayerCard(
     currentPosMs: Long,
     durationMs: Long,
     progress: Float,
-    onOpenNotifPermissionGuide: () -> Unit
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
 ) {
     val mediaView = LocalView.current
     val accent = Color(0xFF009CDE)
@@ -4612,6 +5075,19 @@ private fun SmartControlMediaPlayerCard(
                             modifier = Modifier.size(24.dp)
                         )
                     }
+                    if (media.sourceAppIcon != null) {
+                        Image(
+                            bitmap = media.sourceAppIcon.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, Color(0xFF101215), CircleShape)
+                        )
+                    }
                 }
 
                 Spacer(Modifier.width(12.dp))
@@ -4638,7 +5114,7 @@ private fun SmartControlMediaPlayerCard(
                 IconButton(
                     onClick = {
                         performSystemHaptic(context, mediaView)
-                        MediaPlaybackController.openAudioOutputSwitcher(context)
+                        onOpenOutputSwitcher()
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -4653,63 +5129,84 @@ private fun SmartControlMediaPlayerCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // Middle row: right-aligned Sennheiser transport controls so the dynamic wave shines on the left
+            // Middle row: optional custom actions on the far left, Sennheiser transport controls on the right
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = {
-                        performSystemHaptic(context, mediaView, stronger = false)
-                        MediaPlaybackController.skipPrevious(context)
-                    },
-                    modifier = Modifier.size(40.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Попередній трек",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    media.customActions.take(2).forEach { action ->
+                        MediaCustomActionButton(
+                            action = action,
+                            tint = Color(0xFFD5DCE6),
+                            containerColor = Color(0xFF1A1E26),
+                            buttonSize = 36.dp,
+                            iconSize = 19.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(action)
+                            }
+                        )
+                    }
                 }
 
-                Spacer(Modifier.width(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent)
-                        .clickable {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
                             performSystemHaptic(context, mediaView, stronger = false)
-                            MediaPlaybackController.togglePlayPause(context)
+                            MediaPlaybackController.skipPrevious(context)
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Попередній трек",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
 
-                Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(8.dp))
 
-                IconButton(
-                    onClick = {
-                        performSystemHaptic(context, mediaView, stronger = false)
-                        MediaPlaybackController.skipNext(context)
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний трек",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent)
+                            .clickable {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.togglePlayPause(context)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    IconButton(
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipNext(context)
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Наступний трек",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
             }
 

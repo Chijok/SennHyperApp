@@ -18,6 +18,7 @@ import com.sennheiser.hyperisland.design.SystemVendor
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
+import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
 object HeadphoneIconRenderer {
@@ -523,6 +524,225 @@ object HeadphoneIconRenderer {
                     strokeCap = Paint.Cap.ROUND
                 }
                 canvas.drawArc(haloRect, 158f, 224f, false, mutedPaint)
+            }
+        }
+
+        return bmp
+    }
+
+    /**
+     * Renders a dynamic smallIcon Bitmap for Android 16 Live Updates, Samsung Now Bar, and ColorOS Live Alerts.
+     * Uses real theme colors (preserved on ColorOS/OxygenOS) on a fully transparent canvas with crisp outlines
+     * and hollow negative space so strict monochrome status bars (Pixel/One UI) also render sharp silhouettes.
+     */
+    fun createLiveUpdateSmallIconBitmap(
+        context: Context,
+        model: HeadphoneModel,
+        mode: BatteryDisplayMode,
+        batteryPercent: Int,
+        isConnected: Boolean,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        sizePx: Int = 128
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+
+        if (!isConnected) {
+            val stroke = sizePx * 0.085f
+            val r = sizePx * 0.42f
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#8A92A0")
+                style = Paint.Style.STROKE
+                strokeWidth = stroke
+            }
+            canvas.drawCircle(cx, cy, r, ringPaint)
+            val iconDrawable = ContextCompat.getDrawable(context, R.drawable.ic_accentum_plus)?.mutate()
+            if (iconDrawable != null) {
+                val inset = (sizePx * 0.24f).toInt()
+                iconDrawable.setTint(Color.parseColor("#DCE2EC"))
+                iconDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                iconDrawable.draw(canvas)
+            }
+            return bmp
+        }
+
+        val clamped = batteryPercent.coerceIn(0, 100)
+        val accent = batteryColor(batteryPercent, colorTheme)
+        val trackColor = Color.argb(72, 255, 255, 255)
+
+        when (mode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY -> {
+                val padX = sizePx * 0.06f
+                val bodyH = sizePx * 0.54f
+                val nubW = sizePx * 0.08f
+                val nubH = bodyH * 0.42f
+                val stroke = sizePx * 0.07f
+                val bodyRight = sizePx - padX - nubW - sizePx * 0.03f
+                val bodyRect = RectF(padX, cy - bodyH / 2f, bodyRight, cy + bodyH / 2f)
+                val corner = bodyH * 0.24f
+
+                val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                }
+                canvas.drawRoundRect(bodyRect, corner, corner, outlinePaint)
+
+                val nubRect = RectF(bodyRight + sizePx * 0.02f, cy - nubH / 2f, sizePx - padX, cy + nubH / 2f)
+                val nubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.FILL
+                }
+                canvas.drawRoundRect(nubRect, nubW * 0.4f, nubW * 0.4f, nubPaint)
+
+                val innerInset = stroke * 1.15f
+                val innerRect = RectF(
+                    bodyRect.left + innerInset,
+                    bodyRect.top + innerInset,
+                    bodyRect.right - innerInset,
+                    bodyRect.bottom - innerInset
+                )
+                val fillFrac = if (batteryPercent < 0) 0.5f else (clamped / 100f)
+                val fillW = (innerRect.width() * fillFrac).coerceAtLeast(innerRect.height() * 0.25f)
+                val fillRect = RectF(innerRect.left, innerRect.top, (innerRect.left + fillW).coerceAtMost(innerRect.right), innerRect.bottom)
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    style = Paint.Style.FILL
+                }
+                canvas.drawRoundRect(fillRect, corner * 0.45f, corner * 0.45f, fillPaint)
+            }
+
+            BatteryDisplayMode.ONE_UI_BATTERY -> {
+                val padX = sizePx * 0.06f
+                val bodyH = sizePx * 0.50f
+                val stroke = sizePx * 0.07f
+                val bodyRect = RectF(padX, cy - bodyH / 2f, sizePx - padX, cy + bodyH / 2f)
+                val radius = bodyH / 2f
+
+                val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                }
+                canvas.drawRoundRect(bodyRect, radius, radius, outlinePaint)
+
+                val innerInset = stroke * 1.2f
+                val innerRect = RectF(
+                    bodyRect.left + innerInset,
+                    bodyRect.top + innerInset,
+                    bodyRect.right - innerInset,
+                    bodyRect.bottom - innerInset
+                )
+                val fillFrac = if (batteryPercent < 0) 0.5f else (clamped / 100f)
+                val fillW = (innerRect.width() * fillFrac).coerceAtLeast(innerRect.height())
+                val fillRect = RectF(innerRect.left, innerRect.top, (innerRect.left + fillW).coerceAtMost(innerRect.right), innerRect.bottom)
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    style = Paint.Style.FILL
+                }
+                canvas.drawRoundRect(fillRect, innerRect.height() / 2f, innerRect.height() / 2f, fillPaint)
+            }
+
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> {
+                val stroke = sizePx * 0.095f
+                val inset = stroke / 2f + sizePx * 0.03f
+                val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
+                val photoInset = stroke + sizePx * 0.07f
+
+                // Real headphone photo clipped circularly inside the live colored battery ring
+                val raw = BitmapFactory.decodeResource(context.resources, model.imageRes)
+                if (raw != null) {
+                    val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
+                    val clipPath = Path().apply {
+                        addOval(photoRect, Path.Direction.CW)
+                    }
+                    canvas.save()
+                    canvas.clipPath(clipPath)
+                    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    canvas.drawBitmap(raw, null, photoRect, bmpPaint)
+                    canvas.restore()
+                    raw.recycle()
+                } else {
+                    val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
+                    if (drawable != null) {
+                        DrawableCompat.setTint(drawable, Color.WHITE)
+                        val iconPad = (sizePx * 0.27f).toInt()
+                        drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+                        drawable.draw(canvas)
+                    }
+                }
+
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = trackColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                }
+                canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+
+                val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
+                canvas.drawArc(oval, -90f, sweep, false, progPaint)
+            }
+
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
+                val stroke = sizePx * 0.145f
+                val inset = stroke / 2f + sizePx * 0.06f
+                val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
+
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = trackColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                }
+                canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+
+                val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
+                canvas.drawArc(oval, -90f, sweep, false, progPaint)
+            }
+
+            BatteryDisplayMode.INSIDE_RING_ONLY -> {
+                val stroke = sizePx * 0.105f
+                val inset = stroke / 2f + sizePx * 0.04f
+                val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
+
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = trackColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                }
+                canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+
+                val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
+                canvas.drawArc(oval, -90f, sweep, false, progPaint)
+
+                val label = if (batteryPercent < 0) "—" else "$clamped"
+                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textAlign = Paint.Align.CENTER
+                    textSize = if (label.length >= 3) sizePx * 0.28f else sizePx * 0.36f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label, cx, textY, textPaint)
             }
         }
 

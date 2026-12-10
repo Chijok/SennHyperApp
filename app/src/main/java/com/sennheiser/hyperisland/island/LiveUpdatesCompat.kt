@@ -5,20 +5,24 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 
 /**
- * Wires ongoing headphone notifications into Android 16 Live Updates and Samsung One UI Now Bar
+ * Wires ongoing headphone notifications into Android 16/17 Live Updates and Samsung One UI 7/8/9 Now Bar
  * without ProgressStyle (no duplicate progress bar).
  *
  * Supports 2 styles:
  * - Compact (`useCompactStyle = true`): ultra-clean pill ("84%") and concise 1-line card.
  * - Expanded (`useCompactStyle = false`): battery-first title ("84% · ACCENTUM Plus") and 2-line BigTextStyle details.
+ *
+ * When `enableNowBar` is true, also attaches Samsung's native `android.ongoingActivityNoti.*` extras
+ * alongside the standard Android 16/17 Live Updates API so One UI Now Bar & AOD pick up the chip,
+ * colors, primary/secondary text, and action buttons.
  */
 object LiveUpdatesCompat {
 
@@ -37,16 +41,15 @@ object LiveUpdatesCompat {
     fun openPromotedNotificationSettings(context: Context) {
         val dedicatedAction = try {
             Settings::class.java
-                .getField("ACTION_MANAGE_APP_PROMOTED_NOTIFICATIONS")
+                .getField("ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS")
                 .get(null) as? String
         } catch (_: Throwable) {
-            null
+            "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS"
         }
-        if (dedicatedAction != null) {
-            val intent = Intent(
-                dedicatedAction,
-                Uri.fromParts("package", context.packageName, null)
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!dedicatedAction.isNullOrBlank()) {
+            val intent = Intent(dedicatedAction)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (runCatching { context.startActivity(intent) }.isSuccess) return
         }
         val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -55,19 +58,41 @@ object LiveUpdatesCompat {
         runCatching { context.startActivity(fallback) }
     }
 
+    fun formatCriticalText(mode: BatteryDisplayMode, state: HeadphoneState): String {
+        if (!state.isConnected) return "✕"
+        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
+        return when (mode) {
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
+                if (state.model.supportsAnc && state.batteryLevel in 0..100) {
+                    "${state.batteryLevel}% ${state.ancMode.shortLabel}"
+                } else {
+                    batteryPart
+                }
+            }
+            BatteryDisplayMode.INSIDE_RING_ONLY -> {
+                if (state.model.supportsAnc) state.ancMode.shortLabel
+                else if (state.batteryLevel in 0..100) "≈${state.estimatedHoursLeft}г"
+                else batteryPart
+            }
+            else -> batteryPart
+        }
+    }
+
     fun apply(
         builder: Notification.Builder,
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
         enableNowBar: Boolean,
         useCompactStyle: Boolean = true,
+        displayMode: BatteryDisplayMode = BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT,
+        smallIcon: Icon? = null,
         trackerIcon: Icon? = null,
         barColor: Int = 0xFF3E91FF.toInt()
     ): Notification.Builder {
         val shouldPromote = enableLiveUpdates || enableNowBar
         if (!shouldPromote) return builder
 
-        // Mandatory for Android 16 Live Updates & One UI 8 Now Bar promotion (even in test mode)
+        // Mandatory for Android 16/17 Live Updates & One UI 8/9 Now Bar promotion (even in test mode)
         builder.setOngoing(true)
         builder.setOnlyAlertOnce(true)
         builder.setCategory(Notification.CATEGORY_STATUS)
@@ -75,48 +100,78 @@ object LiveUpdatesCompat {
         builder.setColor(barColor)
         builder.setWhen(System.currentTimeMillis())
         builder.setShowWhen(true)
+        if (smallIcon != null) {
+            builder.setSmallIcon(smallIcon)
+        }
+
+        val primaryTitle: String
+        val secondarySubtitle: String
+        val criticalText: String
 
         if (!state.isConnected) {
-            builder.setContentTitle("Відключено")
-            builder.setContentText("Навушники не підключено")
-            applyPlatformPromotion(builder, state, "✕")
+            primaryTitle = "Відключено"
+            secondarySubtitle = "Навушники не підключено"
+            criticalText = "✕"
+            builder.setContentTitle(primaryTitle)
+            builder.setContentText(secondarySubtitle)
+            applyPlatformPromotion(builder, criticalText)
         } else {
             val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
+            criticalText = formatCriticalText(displayMode, state)
 
             if (useCompactStyle) {
                 // Compact Live Update: truly 1-line body (no redundant ANC text since buttons already show active dot)
-                builder.setContentTitle(batteryPart)
-                val compactBody = buildString {
+                primaryTitle = batteryPart
+                secondarySubtitle = buildString {
                     append(state.model.displayName)
                     if (state.codecName.isNotBlank()) append(" · ${state.codecName}")
                 }
-                builder.setContentText(compactBody)
+                builder.setContentTitle(primaryTitle)
+                builder.setContentText(secondarySubtitle)
             } else {
                 // Expanded Live Update: battery + model in title, codec + estimated runtime in body (no redundant ANC text)
-                builder.setContentTitle("$batteryPart · ${state.model.displayName}")
+                primaryTitle = "$batteryPart · ${state.model.displayName}"
                 val runtimeLine = if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год роботи" else ""
                 val singleLine = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
                 val twoLines = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
+                secondarySubtitle = singleLine
+                builder.setContentTitle(primaryTitle)
                 builder.setContentText(singleLine)
                 if (twoLines.contains("\n")) {
                     builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
                 }
             }
 
-            applyPlatformPromotion(builder, state, batteryPart)
+            applyPlatformPromotion(builder, criticalText)
         }
+
         runCatching {
-            builder.addExtras(Bundle().apply {
+            val extras = Bundle().apply {
                 putBoolean("android.requestPromotedOngoing", true)
                 putBoolean("android.liveUpdate", true)
-            })
+                if (enableNowBar) {
+                    // Samsung One UI 7/8/9 native Ongoing Activity / Now Bar extras
+                    putInt("android.ongoingActivityNoti.style", 1)
+                    putString("android.ongoingActivityNoti.primaryInfo", primaryTitle)
+                    putString("android.ongoingActivityNoti.secondaryInfo", secondarySubtitle)
+                    putString("android.ongoingActivityNoti.chipExpandedText", criticalText)
+                    putInt("android.ongoingActivityNoti.chipBgColor", barColor)
+                    if (smallIcon != null) {
+                        putParcelable("android.ongoingActivityNoti.chipIcon", smallIcon)
+                    }
+                    putString("android.ongoingActivityNoti.nowbarPrimaryInfo", primaryTitle)
+                    putString("android.ongoingActivityNoti.nowbarSecondaryInfo", secondarySubtitle)
+                    putInt("android.ongoingActivityNoti.actionType", 1)
+                    putInt("android.ongoingActivityNoti.actionPrimarySet", 0)
+                }
+            }
+            builder.addExtras(extras)
         }
         return builder
     }
 
     private fun applyPlatformPromotion(
         builder: Notification.Builder,
-        state: HeadphoneState,
         criticalText: String
     ) {
         if (Build.VERSION.SDK_INT < 36) return
@@ -126,7 +181,7 @@ object LiveUpdatesCompat {
                     .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
                     .invoke(builder, true)
             }
-            // Direct API 36 call (with reflection fallback) so status-bar chip displays "84%" cleanly
+            // Direct API 36+ call (with reflection fallback) so status-bar chip displays "84%" cleanly
             runCatching {
                 builder.setShortCriticalText(criticalText)
             }.onFailure {

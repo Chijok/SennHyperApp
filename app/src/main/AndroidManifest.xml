@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.MEDIA_ROUTING_CONTROL" />
 
     <queries>
         <package android:name="com.sonova.chb.control" />
@@ -21,6 +22,9 @@
         <package android:name="com.oceanwing.soundcore" />
         <package android:name="com.sony.songpal.mdr" />
         <package android:name="jbl.stc.com" />
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
     </queries>
 
     <uses-feature
@@ -37,6 +41,10 @@
 
         <meta-data
             android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG"
+            android:value="true" />
+
+        <meta-data
+            android:name="com.samsung.android.support.ongoing_activity"
             android:value="true" />
 
         <activity

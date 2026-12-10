@@ -93,6 +93,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_TEST_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_TEST_MODE, value).apply()
 
+    var enableCustomOutputMenu: Boolean
+        get() = prefs.getBoolean(KEY_CUSTOM_OUTPUT_MENU, false)
+        set(value) = prefs.edit().putBoolean(KEY_CUSTOM_OUTPUT_MENU, value).apply()
+
     var enableLiveUpdates: Boolean
         get() = prefs.getBoolean(KEY_LIVE_UPDATES, !defaultSystemInfo.isHyperOs && !defaultSystemInfo.isOneUi)
         set(value) {
@@ -184,6 +188,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_TEST_MODE = "enable_test_mode"
+        private const val KEY_CUSTOM_OUTPUT_MENU = "enable_custom_output_menu"
         private const val KEY_HYPEROS_FLOATING_BAR = "enable_hyperos_floating_bar"
         private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
