@@ -173,6 +173,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -186,6 +188,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1623,23 +1626,24 @@ private fun SettingsTabContent(
                 } else null
             )
         }
-        if (systemInfo.isOneUi) {
-            add {
-                DiagnosticRow(
-                    label = "Now Bar (для всіх програм)",
-                    subtitle = "Параметри розробника → Додаткові → Програми → Живі сповіщення",
-                    value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
-                    ok = false,
-                    optional = true,
-                    onClick = {
-                        performSystemHaptic(context, settingsView)
-                        val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                        if (runCatching { context.startActivity(devIntent) }.isFailure) {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
-                        }
+        add {
+            DiagnosticRow(
+                label = "Now Bar (Параметри розробника)",
+                subtitle = "One UI: увімкніть «Живі сповіщення для всіх програм»",
+                value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
+                ok = false,
+                optional = !systemInfo.isOneUi && !nowBarEnabled,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { context.startActivity(devIntent) }.isFailure) {
+                        val fallback = Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(fallback) }
                     }
-                )
-            }
+                }
+            )
         }
         add {
             DiagnosticRow(
@@ -3041,6 +3045,7 @@ private fun ThemedBottomNavBar(
         val count = items.size.coerceAtLeast(1)
         val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
         var dragPos by remember { mutableStateOf<Float?>(null) }
+        var isPressingActive by remember { mutableStateOf(false) }
         var isDraggingActive by remember { mutableStateOf(false) }
         var lastHapticSlot by remember { mutableIntStateOf(selectedTab.ordinal.coerceIn(0, count - 1)) }
 
@@ -3049,9 +3054,10 @@ private fun ThemedBottomNavBar(
         val latestOnScrub by rememberUpdatedState(onScrubPosition)
 
         val effectivePos = (dragPos ?: clampedPos).coerceIn(0f, (count - 1).toFloat())
+        val isActiveHeld = isPressingActive || isDraggingActive
         val pillScale by animateFloatAsState(
-            targetValue = if (isDraggingActive) 1.04f else 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            targetValue = if (isActiveHeld) 0.94f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
             label = "hyperOsPillDragScale"
         )
 
@@ -3076,6 +3082,27 @@ private fun ThemedBottomNavBar(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .pointerInput(count) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                val activeCenterPx = (latestPos + 0.5f) * slotPx
+                                if (kotlin.math.abs(down.position.x - activeCenterPx) <= slotPx * 0.65f) {
+                                    isPressingActive = true
+                                }
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    isPressingActive = false
+                                }
+                            }
+                        }
                         .pointerInput(count) {
                             detectHorizontalDragGestures(
                                 onDragStart = { startOffset ->
@@ -3149,10 +3176,15 @@ private fun ThemedBottomNavBar(
                             AppTab.APPEARANCE -> R.drawable.ic_hyperos_nav_appearance
                             AppTab.SETTINGS -> R.drawable.ic_hyperos_nav_settings
                         }
+                        val itemScale = 1f - (1f - pillScale) * activeWeight
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = itemScale
+                                    scaleY = itemScale
+                                }
                                 .clip(CircleShape)
                                 .clickable {
                                     performSystemHaptic(navContext, navView, stronger = false)
