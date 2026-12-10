@@ -550,23 +550,21 @@ object HeadphoneIconRenderer {
         val cy = sizePx / 2f
 
         if (!isConnected) {
-            val stroke = sizePx * 0.095f
-            val r = sizePx * 0.40f
+            val stroke = sizePx * 0.085f
+            val r = sizePx * 0.42f
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#A0A7B4")
+                color = Color.parseColor("#8A92A0")
                 style = Paint.Style.STROKE
                 strokeWidth = stroke
             }
             canvas.drawCircle(cx, cy, r, ringPaint)
-            val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                style = Paint.Style.STROKE
-                strokeWidth = stroke
-                strokeCap = Paint.Cap.ROUND
+            val iconDrawable = ContextCompat.getDrawable(context, R.drawable.ic_accentum_plus)?.mutate()
+            if (iconDrawable != null) {
+                val inset = (sizePx * 0.24f).toInt()
+                iconDrawable.setTint(Color.parseColor("#DCE2EC"))
+                iconDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                iconDrawable.draw(canvas)
             }
-            val d = sizePx * 0.16f
-            canvas.drawLine(cx - d, cy - d, cx + d, cy + d, crossPaint)
-            canvas.drawLine(cx + d, cy - d, cx - d, cy + d, crossPaint)
             return bmp
         }
 

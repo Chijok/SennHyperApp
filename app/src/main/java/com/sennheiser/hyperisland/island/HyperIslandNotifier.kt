@@ -261,7 +261,7 @@ class HyperIslandNotifier(private val context: Context) {
             builder.addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(context, assets.notificationIcon),
-                    "${state.model.brand.companionAppName} ↗",
+                    "App ↗",
                     companionPending
                 ).build()
             )
