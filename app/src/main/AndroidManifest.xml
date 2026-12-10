@@ -43,6 +43,10 @@
             android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG"
             android:value="true" />
 
+        <meta-data
+            android:name="com.samsung.android.support.ongoing_activity"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
