@@ -3186,7 +3186,10 @@ private fun ThemedBottomNavBar(
                                     scaleY = itemScale
                                 }
                                 .clip(CircleShape)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
                                     performSystemHaptic(navContext, navView, stronger = false)
                                     onSelectTab(tab)
                                 }
