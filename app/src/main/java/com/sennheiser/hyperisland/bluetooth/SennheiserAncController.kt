@@ -90,33 +90,16 @@ object SennheiserAncController {
                     return@Thread
                 }
 
-                var connectedSock: BluetoothSocket? = null
-                var lastErr: Throwable? = null
-                for (attempt in 1..2) {
-                    if (!liveSessionRunning.get()) return@Thread
-                    try {
-                        val s = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
-                        s.connect()
-                        connectedSock = s
-                        break
-                    } catch (e: Throwable) {
-                        lastErr = e
-                        if (attempt == 1 && liveSessionRunning.get()) {
-                            Thread.sleep(650L)
-                        }
-                    }
-                }
-                if (connectedSock == null) {
-                    throw (lastErr ?: IllegalStateException("RFCOMM connect failed"))
-                }
-                socket = connectedSock
+                // Single non-intrusive connect attempt so we never interfere with Smart Control Plus
+                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                socket.connect()
                 if (!liveSessionRunning.get()) {
                     try { socket.close() } catch (_: Throwable) {}
                     return@Thread
                 }
                 liveSocket = socket
                 Log.d(TAG, "Live GAIA v3 session connected to $deviceAddress")
-                mainHandler.post { onDebugStatus("Live · підключено") }
+                mainHandler.post { onDebugStatus("Активний (GAIA v3)") }
 
                 // Subscribe to Noise Control (feature 13) and Audio/Codec (feature 4) push notifications,
                 // then request initial state snapshot.
@@ -218,7 +201,7 @@ object SennheiserAncController {
             } catch (t: Throwable) {
                 if (liveSessionRunning.get()) {
                     Log.w(TAG, "Live GAIA v3 session ended: ${t.message}")
-                    mainHandler.post { onDebugStatus("Live GAIA: ${t.message ?: "канал зайнятий"}") }
+                    mainHandler.post { onDebugStatus("Зайнятий (SCP)") }
                 }
             } finally {
                 try { socket?.close() } catch (_: Throwable) {}

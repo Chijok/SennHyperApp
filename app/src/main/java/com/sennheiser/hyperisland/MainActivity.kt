@@ -973,6 +973,13 @@ private fun StatsTabContent(
                     val modelVal = if (state.isConnected) state.model.displayName else "—"
                     val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
                     val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    val rfcommVal = when {
+                        !state.isConnected -> "—"
+                        state.isTestMode -> "Тестовий режим"
+                        state.rfcommStatus.isNotBlank() -> state.rfcommStatus
+                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> "Очікування"
+                        else -> "За запитом"
+                    }
                     if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
                         ExpressiveSegmentedGroup(
                             title = "Стан підключення",
@@ -981,7 +988,8 @@ private fun StatsTabContent(
                                 { StatRow("Модель", modelVal) },
                                 { StatRow("Заряд", battVal) },
                                 { StatRow("Кодек", codecVal) },
-                                { StatRow("Джерело заряду", state.source.label) }
+                                { StatRow("Джерело заряду", state.source.label) },
+                                { StatRow("RFCOMM", rfcommVal) }
                             )
                         )
                     } else {
@@ -991,6 +999,7 @@ private fun StatsTabContent(
                             StatRow("Заряд", battVal)
                             StatRow("Кодек", codecVal)
                             StatRow("Джерело заряду", state.source.label)
+                            StatRow("RFCOMM", rfcommVal)
                         }
                     }
                 }
@@ -4358,23 +4367,16 @@ private fun HyperOsMediaPlayerCard(
                         )
                     }
                     if (media.sourceAppMonochromeIcon != null) {
-                        Box(
+                        Image(
+                            bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(Color.White),
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(3.dp)
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x66000000)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(Color.White),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
+                                .size(14.dp)
+                        )
                     } else if (media.sourceAppIcon != null) {
                         Image(
                             bitmap = media.sourceAppIcon.asImageBitmap(),
@@ -5856,15 +5858,7 @@ private fun SennheiserNoiseControlCard(
                 }
             }
 
-            if (state.lastAncStatus.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = state.lastAncStatus,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp
-                )
-            }
+
         }
     }
 }

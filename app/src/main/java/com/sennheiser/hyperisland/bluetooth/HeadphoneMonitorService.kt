@@ -95,6 +95,7 @@ class HeadphoneMonitorService : Service() {
                     ensureSennheiserLiveSession()
                 } else {
                     SennheiserAncController.stopLiveSession()
+                    HeadphoneStateStore.updateRfcommStatus("Неактивний")
                 }
             }
 
@@ -520,6 +521,7 @@ class HeadphoneMonitorService : Service() {
             sennheiserNoiseMode = prev.sennheiserNoiseMode,
             sennheiserTransparencyLevel = prev.sennheiserTransparencyLevel,
             lastAncStatus = prev.lastAncStatus,
+            rfcommStatus = if (sameRealDevice) prev.rfcommStatus else "",
             source = source,
             lastUpdatedMs = System.currentTimeMillis()
         )
@@ -613,6 +615,7 @@ class HeadphoneMonitorService : Service() {
                     transparencyLevel = snapshot.transparencyLevel,
                     statusText = statusMessage
                 )
+                HeadphoneStateStore.updateRfcommStatus("Активний (GAIA v3)")
                 val latest = HeadphoneStateStore.state.value
                 if (latest.isConnected && (autoDismissRunnable != null || latest.isTestMode)) {
                     dispatchIsland(latest, expandIsland = false)
@@ -653,7 +656,7 @@ class HeadphoneMonitorService : Service() {
                 }
             },
             onDebugStatus = { debugMsg ->
-                HeadphoneStateStore.updateAncStatus(debugMsg)
+                HeadphoneStateStore.updateRfcommStatus(debugMsg)
             }
         )
     }

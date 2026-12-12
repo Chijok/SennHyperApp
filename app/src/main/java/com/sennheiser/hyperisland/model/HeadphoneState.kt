@@ -222,6 +222,7 @@ data class HeadphoneState(
     val sennheiserNoiseMode: SennheiserNoiseMode = SennheiserNoiseMode.CUSTOM,
     val sennheiserTransparencyLevel: Int = 0,
     val lastAncStatus: String = "",
+    val rfcommStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L
 ) {
@@ -343,6 +344,10 @@ object HeadphoneStateStore {
         _state.value = _state.value.copy(lastAncStatus = statusText)
     }
 
+    fun updateRfcommStatus(statusText: String) {
+        _state.value = _state.value.copy(rfcommStatus = statusText)
+    }
+
     fun markDisconnected() {
         val current = _state.value
         _state.value = current.copy(
@@ -350,6 +355,7 @@ object HeadphoneStateStore {
             isTestMode = false,
             codecName = "",
             codecStatusNote = "",
+            rfcommStatus = "",
             lastUpdatedMs = System.currentTimeMillis()
         )
     }
