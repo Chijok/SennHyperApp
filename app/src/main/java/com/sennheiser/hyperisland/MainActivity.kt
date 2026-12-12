@@ -207,6 +207,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.unit.Dp
 import com.sennheiser.hyperisland.media.AudioOutputSwitcherDialog
 import com.sennheiser.hyperisland.media.MediaCustomAction
@@ -4365,17 +4367,28 @@ private fun HyperOsMediaPlayerCard(
                             )
                         }
                     } else if (media.sourceAppIcon != null) {
-                        Image(
-                            bitmap = media.sourceAppIcon.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                        val monoFilter = remember {
+                            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                        }
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(3.dp)
-                                .size(17.dp)
+                                .size(18.dp)
                                 .clip(CircleShape)
-                                .border(1.dp, Color(0xFF050507), CircleShape)
-                        )
+                                .background(Color(0x88000000)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = media.sourceAppIcon.asImageBitmap(),
+                                contentDescription = null,
+                                colorFilter = monoFilter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
                     }
                 }
 
@@ -4719,15 +4732,43 @@ private fun MaterialYouMediaPlayerCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (media.sourceAppIcon != null) {
-                    Image(
-                        bitmap = media.sourceAppIcon.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                if (media.sourceAppMonochromeIcon != null) {
+                    Box(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(CircleShape)
-                    )
+                            .background(Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(Color.White),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                } else if (media.sourceAppIcon != null) {
+                    val monoFilter = remember {
+                        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = media.sourceAppIcon.asImageBitmap(),
+                            contentDescription = null,
+                            colorFilter = monoFilter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                        )
+                    }
                 } else {
                     Box(
                         modifier = Modifier
@@ -5379,8 +5420,18 @@ private fun SennheiserNoiseControlCard(
     val context = LocalContext.current
     val view = LocalView.current
     val uiTheme = LocalAppUiTheme.current
-    val accentColor = MaterialTheme.colorScheme.primary
-    val onAccentColor = MaterialTheme.colorScheme.onPrimary
+    val isOneUi = uiTheme == AppUiTheme.ONE_UI
+    val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+    val isM3E = uiTheme == AppUiTheme.MATERIAL_YOU
+    val isHyperOs = !isOneUi && !isScp && !isM3E
+
+    val accentColor = when {
+        isScp -> Color(0xFF009CDE)
+        isOneUi -> Color(0xFF3E91FF)
+        isM3E -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val onAccentColor = if (isM3E) MaterialTheme.colorScheme.onPrimary else Color.White
 
     var sliderFloat by remember { mutableFloatStateOf(state.sennheiserTransparencyLevel.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
@@ -5434,19 +5485,21 @@ private fun SennheiserNoiseControlCard(
     )
 
     // Theme-harmonized acoustic ribbon colors
-    val cyanBright = lerp(Color(0xFF00B4FF), accentColor, 0.25f)
-    val cyanDeep = lerp(Color(0xFF005C99), accentColor, 0.30f)
+    val cyanBright = when {
+        isM3E -> accentColor
+        isScp -> Color(0xFF00B4FF)
+        else -> lerp(Color(0xFF00B4FF), accentColor, 0.35f)
+    }
+    val cyanDeep = when {
+        isM3E -> lerp(accentColor, Color.Black, 0.45f)
+        isScp -> Color(0xFF005C99)
+        else -> lerp(Color(0xFF005C99), accentColor, 0.35f)
+    }
     val offBright = Color(0xFFB8BEC8)
     val offDeep = Color(0xFF454B54)
 
     val activeBright = lerp(cyanBright, offBright, offBlend)
     val activeDeep = lerp(cyanDeep, offDeep, offBlend)
-
-    val segCorner = when (uiTheme) {
-        AppUiTheme.MATERIAL_YOU -> 14.dp
-        AppUiTheme.ONE_UI -> 12.dp
-        else -> 10.dp
-    }
 
     SectionCard(title = "Керування шумом") {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -5494,34 +5547,60 @@ private fun SennheiserNoiseControlCard(
 
             Spacer(Modifier.height(12.dp))
 
-            // 3-way segmented mode selector: Adaptive / Custom / Off (theme primary fill on active)
+            // 3-way mode selector adapted to each UI theme:
+            // - HyperOS: 14dp rounded outline chip with tinted blue fill + 1.5dp accent border
+            // - One UI: fully rounded pill (CircleShape) with soft fill / solid blue active fill
+            // - Smart Control Plus (SCP): original 8dp solid blue active button, borderless inactive
+            // - M3 Expressive: morphing corner pill (20dp active / 12dp inactive) with M3E dynamic primary
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SennheiserNoiseMode.entries.forEach { mode ->
                     val selected = displayedMode == mode
-                    val bgColor by animateColorAsState(
-                        targetValue = if (selected) accentColor else Color.Transparent,
-                        animationSpec = tween(200),
-                        label = "sennSegBg"
-                    )
-                    val textColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            onAccentColor
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                    val cornerDp by animateDpAsState(
+                        targetValue = when {
+                            isOneUi -> 22.dp
+                            isScp -> 8.dp
+                            isM3E -> if (selected) 20.dp else 12.dp
+                            else -> 14.dp // HyperOS
                         },
                         animationSpec = tween(200),
-                        label = "sennSegText"
+                        label = "sennSegCorner"
                     )
+                    val targetBg = when {
+                        isHyperOs -> if (selected) accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.03f)
+                        isOneUi -> if (selected) accentColor else Color.White.copy(alpha = 0.08f)
+                        isScp -> if (selected) accentColor else Color.Transparent
+                        else -> if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    }
+                    val targetBorder = when {
+                        isHyperOs -> if (selected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+                        else -> Color.Transparent
+                    }
+                    val targetBorderWidth = if (isHyperOs) (if (selected) 1.5.dp else 1.dp) else 0.dp
+                    val targetText = when {
+                        isHyperOs -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                        isOneUi -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
+                        isScp -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                        else -> if (selected) onAccentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    val bgColor by animateColorAsState(targetValue = targetBg, animationSpec = tween(200), label = "sennSegBg")
+                    val borderColor by animateColorAsState(targetValue = targetBorder, animationSpec = tween(200), label = "sennSegBorder")
+                    val textColor by animateColorAsState(targetValue = targetText, animationSpec = tween(200), label = "sennSegText")
+                    val segShape = RoundedCornerShape(cornerDp)
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .clip(RoundedCornerShape(segCorner))
+                            .clip(segShape)
                             .background(bgColor)
+                            .then(
+                                if (targetBorderWidth > 0.dp) Modifier.border(targetBorderWidth, borderColor, segShape)
+                                else Modifier
+                            )
                             .clickable {
                                 performSystemHaptic(context, view, stronger = false)
                                 onApply(mode, displayedLevel)
@@ -5531,7 +5610,7 @@ private fun SennheiserNoiseControlCard(
                         Text(
                             text = mode.label,
                             color = textColor,
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -5578,7 +5657,6 @@ private fun SennheiserNoiseControlCard(
                             val t = s.toFloat() / steps.toFloat()
                             val x = t * w
 
-                            // Active (ANC/Custom/Adaptive) envelope: big left wave, center pinch at 0.5, right opens by rightSpread
                             val centerDist = (t - 0.50f) / 0.18f
                             val pinch = 1f - 0.88f * exp((-centerDist * centerDist).toDouble()).toFloat()
                             val leftEnv = (0.78f + 0.22f * sin(t * 2.0 * PI * 1.4).toFloat()) * pinch
@@ -5591,7 +5669,6 @@ private fun SennheiserNoiseControlCard(
                             }
                             val activeEnv = if (t < 0.50f) leftEnv else rightEnv
 
-                            // Off envelope: big open grayscale wave crest passing across center line
                             val offCrest1 = exp(-(((t - 0.14f) / 0.16f) * ((t - 0.14f) / 0.16f)).toDouble()).toFloat()
                             val offCrest2 = exp(-(((t - 0.51f) / 0.14f) * ((t - 0.51f) / 0.14f)).toDouble()).toFloat()
                             val offCrest3 = exp(-(((t - 0.80f) / 0.18f) * ((t - 0.80f) / 0.18f)).toDouble()).toFloat()
@@ -5620,7 +5697,7 @@ private fun SennheiserNoiseControlCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Bipolar readout: ANC 100% | 0% Прозорість  <->  ANC 0% | 0% Прозорість  <->  ANC 0% | 100% Прозорість
+            // Bipolar readout: ANC 100% | 0% Прозорість <-> ANC 0% | 0% Прозорість <-> ANC 0% | 100% Прозорість
             val mutedText = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -5645,27 +5722,24 @@ private fun SennheiserNoiseControlCard(
 
             Spacer(Modifier.height(4.dp))
 
-            // Sleek custom Smart Control Plus bipolar slider (no M3 Expressive vertical bar)
+            // Theme-adapted thin bipolar slider:
+            // - Thin track across all themes, active accent fill from center dot outward
+            // - HyperOS: crisp white circular thumb with accent ring
+            // - One UI: soft large white thumb with outer halo
+            // - SCP: original solid Sennheiser blue circular thumb
+            // - M3E: expressive vertical pill thumb in M3 dynamic primary color
             val displayedSliderFrac = if (isOff) 0.5f else transparencyFrac
-            val activeTrackColor = if (isCustom) accentColor else Color.Transparent
-            val thumbColor = when {
-                isCustom -> accentColor
-                isAdaptive -> Color(0xFF8C929E)
-                else -> Color.Transparent
-            }
-            val centerDotColor = when {
-                isCustom -> accentColor
-                else -> Color(0xFF8C929E)
-            }
+            val mutedThumb = Color(0xFF8C929E)
+            val centerDotColor = if (isCustom) accentColor else mutedThumb
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(34.dp)
+                    .height(36.dp)
                     .onSizeChanged { sz -> sliderWidthPx = sz.width.toFloat().coerceAtLeast(1f) }
                     .pointerInput(Unit) {
                         detectTapGestures { offset ->
-                            val padPx = 10.dp.toPx()
+                            val padPx = 11.dp.toPx()
                             val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
                             val raw = (((offset.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
                             val snapped = if (abs(raw - 50f) <= 4f) 50 else raw.roundToInt().coerceIn(0, 100)
@@ -5678,13 +5752,13 @@ private fun SennheiserNoiseControlCard(
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
                                 isDragging = true
-                                val padPx = 10.dp.toPx()
+                                val padPx = 11.dp.toPx()
                                 val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
                                 sliderFloat = (((offset.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
-                                val padPx = 10.dp.toPx()
+                                val padPx = 11.dp.toPx()
                                 val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
                                 val raw = (((change.position.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
                                 sliderFloat = raw
@@ -5720,14 +5794,14 @@ private fun SennheiserNoiseControlCard(
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val padPx = 10.dp.toPx()
+                    val padPx = 11.dp.toPx()
                     val leftX = padPx
                     val rightX = size.width - padPx
                     val centerX = (leftX + rightX) / 2f
                     val cy = size.height / 2f
                     val thumbX = leftX + (rightX - leftX) * displayedSliderFrac
 
-                    // Base thin track
+                    // Thin base track
                     drawLine(
                         color = Color.White.copy(alpha = 0.20f),
                         start = Offset(leftX, cy),
@@ -5736,10 +5810,10 @@ private fun SennheiserNoiseControlCard(
                         cap = StrokeCap.Round
                     )
 
-                    // Active fill from center dot outward toward thumb
+                    // Active accent fill from center dot outward toward thumb
                     if (isCustom && abs(thumbX - centerX) > 1f) {
                         drawLine(
-                            color = activeTrackColor,
+                            color = accentColor,
                             start = Offset(centerX, cy),
                             end = Offset(thumbX, cy),
                             strokeWidth = 3.dp.toPx(),
@@ -5754,13 +5828,60 @@ private fun SennheiserNoiseControlCard(
                         center = Offset(centerX, cy)
                     )
 
-                    // Circular thumb
+                    // Theme-specific thumb
                     if (!isOff) {
-                        drawCircle(
-                            color = thumbColor,
-                            radius = 8.5.dp.toPx(),
-                            center = Offset(thumbX, cy)
-                        )
+                        when {
+                            isM3E -> {
+                                // M3 Expressive vertical rounded handle
+                                val barW = 4.dp.toPx()
+                                val barH = 22.dp.toPx()
+                                drawRoundRect(
+                                    color = if (isCustom) accentColor else mutedThumb,
+                                    topLeft = Offset(thumbX - barW / 2f, cy - barH / 2f),
+                                    size = Size(barW, barH),
+                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                )
+                            }
+                            isOneUi -> {
+                                // One UI soft halo + crisp white circular thumb
+                                if (isCustom) {
+                                    drawCircle(
+                                        color = accentColor.copy(alpha = 0.26f),
+                                        radius = 12.dp.toPx(),
+                                        center = Offset(thumbX, cy)
+                                    )
+                                }
+                                drawCircle(
+                                    color = if (isCustom) Color.White else mutedThumb,
+                                    radius = 8.5.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                            isHyperOs -> {
+                                // HyperOS white circular thumb with thin accent border
+                                drawCircle(
+                                    color = if (isCustom) Color.White else mutedThumb,
+                                    radius = 8.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                                if (isCustom) {
+                                    drawCircle(
+                                        color = accentColor,
+                                        radius = 8.dp.toPx(),
+                                        center = Offset(thumbX, cy),
+                                        style = Stroke(width = 2.dp.toPx())
+                                    )
+                                }
+                            }
+                            else -> {
+                                // Smart Control Plus original solid blue circular thumb
+                                drawCircle(
+                                    color = if (isCustom) accentColor else mutedThumb,
+                                    radius = 8.5.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                        }
                     }
                 }
             }
