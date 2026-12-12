@@ -80,12 +80,11 @@ class HyperIslandNotifier(private val context: Context) {
         val assets = DesignAssets.forVendor(vendor)
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
-        val codecSuffix = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
-        val subtitleText = if (state.batteryLevel in 0..100) {
-            "${state.ancMode.fullLabel}$codecSuffix · ≈ ${state.estimatedHoursLeft} год"
-        } else {
-            "${state.ancMode.fullLabel}$codecSuffix"
-        }
+        val subtitleText = listOfNotNull(
+            state.ancMode.fullLabel.takeIf { state.model.supportsAnc },
+            state.codecName.takeIf { it.isNotBlank() },
+            if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+        ).joinToString(" · ")
 
         val islandJson = buildHyperIslandJson(
             state = state,
@@ -183,8 +182,10 @@ class HyperIslandNotifier(private val context: Context) {
                     if (isNotEmpty()) append(" · ")
                     append(state.codecName)
                 }
-                if (isNotEmpty()) append(" · ")
-                append(state.ancMode.fullLabel)
+                if (state.model.supportsAnc) {
+                    if (isNotEmpty()) append(" · ")
+                    append(state.ancMode.fullLabel)
+                }
                 if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
             }
         }
@@ -367,23 +368,28 @@ class HyperIslandNotifier(private val context: Context) {
                 rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
             }
 
-            val ancSubtitle = if (state.batteryLevel in 0..100) {
-                "${state.ancMode.fullLabel} · ≈ ${state.estimatedHoursLeft} год"
-            } else {
-                state.ancMode.fullLabel
-            }
+            val ancSubtitle = listOfNotNull(
+                state.ancMode.fullLabel.takeIf { state.model.supportsAnc },
+                if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+            ).joinToString(" · ")
             rv.setTextViewText(R.id.tv_island_anc_label, ancSubtitle)
 
-            rv.setViewVisibility(R.id.btn_island_anc_on, View.VISIBLE)
-            rv.setViewVisibility(R.id.btn_island_anc_trans, View.VISIBLE)
-            rv.setViewVisibility(R.id.btn_island_anc_off, View.VISIBLE)
-            rv.setImageViewBitmap(R.id.btn_island_anc_on, ancOnBmp)
-            rv.setImageViewBitmap(R.id.btn_island_anc_trans, ancTransBmp)
-            rv.setImageViewBitmap(R.id.btn_island_anc_off, ancOffBmp)
+            if (state.model.supportsAnc) {
+                rv.setViewVisibility(R.id.btn_island_anc_on, View.VISIBLE)
+                rv.setViewVisibility(R.id.btn_island_anc_trans, View.VISIBLE)
+                rv.setViewVisibility(R.id.btn_island_anc_off, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.btn_island_anc_on, ancOnBmp)
+                rv.setImageViewBitmap(R.id.btn_island_anc_trans, ancTransBmp)
+                rv.setImageViewBitmap(R.id.btn_island_anc_off, ancOffBmp)
 
-            rv.setOnClickPendingIntent(R.id.btn_island_anc_on, ancOnPending)
-            rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
-            rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
+                rv.setOnClickPendingIntent(R.id.btn_island_anc_on, ancOnPending)
+                rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
+                rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
+            } else {
+                rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
+                rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
+                rv.setViewVisibility(R.id.btn_island_anc_off, View.GONE)
+            }
         }
 
         val companionIntent = buildCompanionAppLaunchIntent(state.model)

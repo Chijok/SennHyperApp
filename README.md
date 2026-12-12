@@ -61,6 +61,7 @@ Tested on real hardware across multiple vendors and OS versions:
 
 **Smartphones:**
 - **Xiaomi 17T** — HyperOS 4.0.8
+- **Redmi Note 15 Pro** — HyperOS
 - **Redmi Note 14 Pro+ 5G** — HyperOS 3.0.307
 - **Xiaomi 15** — ColorOS 16 port
 - **Samsung Galaxy A26** — One UI 9 (Android 17)
@@ -68,6 +69,7 @@ Tested on real hardware across multiple vendors and OS versions:
 **Headphones:**
 - **Sennheiser ACCENTUM Plus**
 - **soundcore Space One Pro**
+- **Sony WH-CH520**
 
 ## Bug Reports & Community Testing
 

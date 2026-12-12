@@ -61,6 +61,7 @@
 
 **Смартфони:**
 - **Xiaomi 17T** — HyperOS 4.0.8
+- **Redmi Note 15 Pro** — HyperOS
 - **Redmi Note 14 Pro+ 5G** — HyperOS 3.0.307
 - **Xiaomi 15** — порт ColorOS 16
 - **Samsung Galaxy A26** — One UI 9 (Android 17)
@@ -68,6 +69,7 @@
 **Навушники:**
 - **Sennheiser ACCENTUM Plus**
 - **soundcore Space One Pro**
+- **Sony WH-CH520**
 
 ## Звіти про баги та тестування спільнотою
 

@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalView
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -76,6 +78,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -177,6 +180,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.MusicNote
@@ -222,7 +228,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
 
         requestRuntimePermissions()
         HeadphoneMonitorService.startService(this)
@@ -434,8 +448,10 @@ private fun SennHyperAppRoot(
         highlightNotifPermsToken += 1
     }
 
+    val rootNavBottomDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     Scaffold(
         containerColor = bgColor,
+        contentWindowInsets = if (useFloatingBottomBar) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (!useFloatingBottomBar) {
                 ThemedBottomNavBar(
@@ -507,7 +523,7 @@ private fun SennHyperAppRoot(
                     start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     top = 6.dp,
-                    bottom = if (useFloatingBottomBar) 96.dp else 16.dp
+                    bottom = if (useFloatingBottomBar) 96.dp + rootNavBottomDp else 16.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -2057,7 +2073,7 @@ private fun ExpandedCardStyleVisual(
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text("${model.displayName} · $batteryLevel%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("${ancMode.fullLabel} · $codecName", color = Color(0xFF94A3B8), fontSize = 10.sp)
+                            Text(if (model.supportsAnc) "${ancMode.fullLabel} · $codecName" else codecName, color = Color(0xFF94A3B8), fontSize = 10.sp)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2412,7 +2428,7 @@ private fun HyperIslandPreview(
                         "Навушники не підключено"
                     } else {
                         listOfNotNull(
-                            state.ancMode.shortLabel,
+                            state.ancMode.shortLabel.takeIf { state.model.supportsAnc },
                             codecLabel.takeIf { it.isNotBlank() },
                             if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
                         ).joinToString(" · ")
@@ -2786,6 +2802,8 @@ private fun ThemedBottomNavBar(
     val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val navBottomInsetDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val isThreeButtonNav = navBottomInsetDp >= 36.dp
     val navItemsTriple = listOf(
         Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
         Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
@@ -2814,7 +2832,7 @@ private fun ThemedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = if (isThreeButtonNav) 10.dp else 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -3022,7 +3040,12 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = if (isThreeButtonNav) 10.dp else 8.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             OneUiFloatingBottomBar(
@@ -3065,7 +3088,7 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 2.dp),
+                .padding(bottom = if (isThreeButtonNav) 10.dp else 4.dp),
             contentAlignment = Alignment.Center
         ) {
             BoxWithConstraints(

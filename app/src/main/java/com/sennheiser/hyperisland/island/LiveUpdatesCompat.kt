@@ -60,7 +60,7 @@ object LiveUpdatesCompat {
 
     fun formatCriticalText(mode: BatteryDisplayMode, state: HeadphoneState): String {
         if (!state.isConnected) return "✕"
-        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
+        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancMode.shortLabel else "—"
         return when (mode) {
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
                 if (state.model.supportsAnc && state.batteryLevel in 0..100) {
@@ -116,7 +116,7 @@ object LiveUpdatesCompat {
             builder.setContentText(secondarySubtitle)
             applyPlatformPromotion(builder, criticalText)
         } else {
-            val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else state.ancMode.shortLabel
+            val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancMode.shortLabel else "—"
             criticalText = formatCriticalText(displayMode, state)
 
             if (useCompactStyle) {
