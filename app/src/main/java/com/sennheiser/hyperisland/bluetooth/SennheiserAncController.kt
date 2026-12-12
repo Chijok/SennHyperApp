@@ -316,59 +316,15 @@ object SennheiserAncController {
                 onResult(false, "Перемикайте ANC через JBL Headphones")
                 return
             }
-            HeadphoneBrand.SENNHEISER -> Unit
+            HeadphoneBrand.SENNHEISER -> {
+                val mappedMode = if (mode == AncMode.OFF) SennheiserNoiseMode.OFF else SennheiserNoiseMode.CUSTOM
+                val mappedLevel = if (mode == AncMode.TRANSPARENCY) 100 else 0
+                applySennheiserNoiseControl(context, deviceAddress, mappedMode, mappedLevel, model, onResult)
+                return
+            }
         }
 
         executor.execute {
-            val statusText = when (noiseMode) {
-                SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
-                SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
-                SennheiserNoiseMode.CUSTOM -> {
-                    val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
-                    val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
-                    "Застосовано: ANC ${ancPct}% · Проз. ${trPct}%"
-                }
-            }
-
-            // Fast path: reuse open foreground live GAIA socket (instant response, zero RFCOMM collision)
-            val existingLive = liveSocket
-            if (isLiveSessionActiveFor(deviceAddress) && existingLive != null) {
-                try {
-                    synchronized(liveWriteLock) {
-                        val out = existingLive.outputStream
-                        when (noiseMode) {
-                            SennheiserNoiseMode.OFF -> {
-                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x00)))
-                                out.flush()
-                            }
-                            SennheiserNoiseMode.ADAPTIVE -> {
-                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
-                                out.flush()
-                                Thread.sleep(80L)
-                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x01)))
-                                out.flush()
-                            }
-                            SennheiserNoiseMode.CUSTOM -> {
-                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
-                                out.flush()
-                                Thread.sleep(80L)
-                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x00)))
-                                out.flush()
-                                Thread.sleep(80L)
-                                out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(clampedLevel.toByte())))
-                                out.flush()
-                            }
-                        }
-                    }
-                    Log.d(TAG, "Sent Sennheiser GAIA v3 ($noiseMode, level=$clampedLevel) via live socket")
-                    mainHandler.post { onResult(true, statusText) }
-                    return@execute
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Live socket write failed, falling back to one-shot socket: ${t.message}")
-                    stopLiveSession()
-                }
-            }
-
             var socket: BluetoothSocket? = null
             val watchdog = Runnable {
                 try {
@@ -457,6 +413,55 @@ object SennheiserAncController {
         val clampedLevel = transparencyLevel.coerceIn(0, 100)
 
         executor.execute {
+            val fastStatusText = when (noiseMode) {
+                SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
+                SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
+                SennheiserNoiseMode.CUSTOM -> {
+                    val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
+                    val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
+                    "Застосовано: ANC ${ancPct}% · Проз. ${trPct}%"
+                }
+            }
+
+            // Fast path: reuse open foreground live GAIA socket (instant response, zero RFCOMM collision)
+            val existingLive = liveSocket
+            if (isLiveSessionActiveFor(deviceAddress) && existingLive != null) {
+                try {
+                    synchronized(liveWriteLock) {
+                        val out = existingLive.outputStream
+                        when (noiseMode) {
+                            SennheiserNoiseMode.OFF -> {
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x00)))
+                                out.flush()
+                            }
+                            SennheiserNoiseMode.ADAPTIVE -> {
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                                out.flush()
+                                Thread.sleep(80L)
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x01)))
+                                out.flush()
+                            }
+                            SennheiserNoiseMode.CUSTOM -> {
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                                out.flush()
+                                Thread.sleep(80L)
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x00)))
+                                out.flush()
+                                Thread.sleep(80L)
+                                out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(clampedLevel.toByte())))
+                                out.flush()
+                            }
+                        }
+                    }
+                    Log.d(TAG, "Sent Sennheiser GAIA v3 ($noiseMode, level=$clampedLevel) via live socket")
+                    mainHandler.post { onResult(true, fastStatusText) }
+                    return@execute
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Live socket write failed, falling back to one-shot socket: ${t.message}")
+                    stopLiveSession()
+                }
+            }
+
             var socket: BluetoothSocket? = null
             val watchdog = Runnable {
                 try {
