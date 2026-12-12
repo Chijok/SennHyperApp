@@ -233,6 +233,49 @@ data class HeadphoneState(
         } else {
             0
         }
+
+    val ancDisplayFullLabel: String
+        get() {
+            if (!model.supportsAnc) return ""
+            if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) return ancMode.fullLabel
+            val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
+            val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+            val trPct = (lvl - 50).coerceAtLeast(0) * 2
+            return when (sennheiserNoiseMode) {
+                SennheiserNoiseMode.OFF -> "ANC вимкнено"
+                SennheiserNoiseMode.ADAPTIVE -> when {
+                    trPct > 0 -> "Адапт. · Проз. $trPct%"
+                    ancPct > 0 -> "Адапт. · ANC $ancPct%"
+                    else -> "Адаптивний ANC"
+                }
+                SennheiserNoiseMode.CUSTOM -> when {
+                    trPct > 0 -> "Прозорість $trPct%"
+                    ancPct > 0 -> "ANC $ancPct%"
+                    else -> "ANC 0% · Проз. 0%"
+                }
+            }
+        }
+
+    val ancDisplayShortLabel: String
+        get() {
+            if (!model.supportsAnc) return ""
+            if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) return ancMode.shortLabel
+            val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
+            val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+            val trPct = (lvl - 50).coerceAtLeast(0) * 2
+            return when (sennheiserNoiseMode) {
+                SennheiserNoiseMode.OFF -> "Вимк"
+                SennheiserNoiseMode.ADAPTIVE -> when {
+                    trPct > 0 -> "Адапт.+Проз."
+                    else -> "Адапт."
+                }
+                SennheiserNoiseMode.CUSTOM -> when {
+                    trPct > 0 -> "Проз. $trPct%"
+                    ancPct > 0 -> "ANC $ancPct%"
+                    else -> "ANC 0%"
+                }
+            }
+        }
 }
 
 object HeadphoneStateStore {
@@ -280,8 +323,12 @@ object HeadphoneStateStore {
         val clampedLevel = transparencyLevel.coerceIn(0, 100)
         val mappedAncMode = when (noiseMode) {
             SennheiserNoiseMode.OFF -> AncMode.OFF
-            SennheiserNoiseMode.ADAPTIVE -> AncMode.ANC
-            SennheiserNoiseMode.CUSTOM -> if (clampedLevel >= 50) AncMode.TRANSPARENCY else AncMode.ANC
+            SennheiserNoiseMode.ADAPTIVE -> if (clampedLevel > 50) AncMode.TRANSPARENCY else AncMode.ANC
+            SennheiserNoiseMode.CUSTOM -> when {
+                clampedLevel > 50 -> AncMode.TRANSPARENCY
+                clampedLevel < 50 -> AncMode.ANC
+                else -> AncMode.OFF
+            }
         }
         _state.value = _state.value.copy(
             ancMode = mappedAncMode,

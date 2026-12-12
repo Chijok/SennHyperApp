@@ -81,7 +81,7 @@ class HyperIslandNotifier(private val context: Context) {
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val subtitleText = listOfNotNull(
-            state.ancMode.fullLabel.takeIf { state.model.supportsAnc },
+            state.ancDisplayFullLabel.takeIf { state.model.supportsAnc },
             state.codecName.takeIf { it.isNotBlank() },
             if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
         ).joinToString(" · ")
@@ -184,7 +184,7 @@ class HyperIslandNotifier(private val context: Context) {
                 }
                 if (state.model.supportsAnc) {
                     if (isNotEmpty()) append(" · ")
-                    append(state.ancMode.fullLabel)
+                    append(state.ancDisplayFullLabel)
                 }
                 if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
             }
@@ -369,7 +369,7 @@ class HyperIslandNotifier(private val context: Context) {
             }
 
             val ancSubtitle = listOfNotNull(
-                state.ancMode.fullLabel.takeIf { state.model.supportsAnc },
+                state.ancDisplayFullLabel.takeIf { state.model.supportsAnc },
                 if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
             ).joinToString(" · ")
             rv.setTextViewText(R.id.tv_island_anc_label, ancSubtitle)

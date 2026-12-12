@@ -116,7 +116,7 @@ object SennheiserAncController {
                 }
                 liveSocket = socket
                 Log.d(TAG, "Live GAIA v3 session connected to $deviceAddress")
-                mainHandler.post { onDebugStatus("Live GAIA підключено · очікування RX...") }
+                mainHandler.post { onDebugStatus("Live · підключено") }
 
                 // Subscribe to Noise Control (feature 13) and Audio/Codec (feature 4) push notifications,
                 // then request initial state snapshot.
@@ -161,8 +161,7 @@ object SennheiserAncController {
                         onFrameTrace = { trace ->
                             recentRx.addLast(trace)
                             while (recentRx.size > 4) recentRx.removeFirst()
-                            val summary = "Live RX: " + recentRx.joinToString(" · ")
-                            mainHandler.post { onDebugStatus(summary) }
+                            // Raw hex trace stays in Log.d only
                         },
                         onEnabled = { en -> curEnabled = en },
                         onAdaptive = { ad -> curAdaptive = ad },
@@ -198,11 +197,7 @@ object SennheiserAncController {
                                 curAdaptive -> SennheiserNoiseMode.ADAPTIVE
                                 else -> SennheiserNoiseMode.CUSTOM
                             }
-                            val summary = if (recentRx.isNotEmpty()) {
-                                "Live · " + recentRx.joinToString(" · ")
-                            } else {
-                                "Live · синхронізовано"
-                            }
+                            val summary = "Live · синхронізовано"
                             mainHandler.post {
                                 onNoiseState(
                                     SennheiserNoiseControlSnapshot(resolvedMode, resolvedLevel),

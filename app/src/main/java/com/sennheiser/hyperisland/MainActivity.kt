@@ -2459,7 +2459,7 @@ private fun HyperIslandPreview(
                         "Навушники не підключено"
                     } else {
                         listOfNotNull(
-                            state.ancMode.shortLabel.takeIf { state.model.supportsAnc },
+                            state.ancDisplayShortLabel.takeIf { state.model.supportsAnc },
                             codecLabel.takeIf { it.isNotBlank() },
                             if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
                         ).joinToString(" · ")

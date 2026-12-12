@@ -156,7 +156,7 @@ class IslandOverlayManager(private val context: Context) {
                 "Навушники не підключено"
             } else if (state.batteryLevel in 0..100) {
                 listOfNotNull(
-                    state.ancMode.shortLabel.takeIf { state.model.supportsAnc },
+                    state.ancDisplayShortLabel.takeIf { state.model.supportsAnc },
                     state.codecName.takeIf { it.isNotBlank() },
                     "≈ ${state.estimatedHoursLeft} год"
                 ).joinToString(" · ")
