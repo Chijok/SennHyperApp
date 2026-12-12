@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalView
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -177,6 +179,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.MusicNote
@@ -222,7 +226,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
 
         requestRuntimePermissions()
         HeadphoneMonitorService.startService(this)
@@ -2786,6 +2798,8 @@ private fun ThemedBottomNavBar(
     val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val navBottomInsetDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val isThreeButtonNav = navBottomInsetDp >= 36.dp
     val navItemsTriple = listOf(
         Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
         Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
@@ -2814,7 +2828,7 @@ private fun ThemedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = if (isThreeButtonNav) 14.dp else 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -3022,7 +3036,12 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = if (isThreeButtonNav) 14.dp else 8.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             OneUiFloatingBottomBar(
@@ -3065,7 +3084,7 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 2.dp),
+                .padding(bottom = if (isThreeButtonNav) 14.dp else 4.dp),
             contentAlignment = Alignment.Center
         ) {
             BoxWithConstraints(
