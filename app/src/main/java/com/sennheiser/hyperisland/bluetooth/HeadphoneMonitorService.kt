@@ -45,6 +45,7 @@ class HeadphoneMonitorService : Service() {
     private var lastGaiaCodecQueryMs: Long = 0L
     private var lastSennNoiseQueryMs: Long = 0L
     private var isAppInForeground: Boolean = false
+    private var liveAttemptedThisForeground: Boolean = false
     private var pendingCodecQueryRunnable: Runnable? = null
     private var pendingBatteryFallbackRunnable: Runnable? = null
 
@@ -91,8 +92,9 @@ class HeadphoneMonitorService : Service() {
             ACTION_APP_FOREGROUND -> {
                 val fg = intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false)
                 isAppInForeground = fg
+                liveAttemptedThisForeground = false
                 if (fg) {
-                    ensureSennheiserLiveSession()
+                    ensureSennheiserLiveSession(force = false)
                 } else {
                     SennheiserAncController.stopLiveSession()
                     HeadphoneStateStore.updateRfcommStatus("Неактивний")
@@ -595,7 +597,7 @@ class HeadphoneMonitorService : Service() {
             if (force) {
                 HeadphoneStateStore.updateAncStatus("Підключення Live GAIA...")
             }
-            ensureSennheiserLiveSession()
+            ensureSennheiserLiveSession(force = force)
             return
         }
         val now = System.currentTimeMillis()
@@ -626,11 +628,15 @@ class HeadphoneMonitorService : Service() {
         }
     }
 
-    private fun ensureSennheiserLiveSession() {
+    private fun ensureSennheiserLiveSession(force: Boolean = false) {
         if (!isAppInForeground) return
         val current = HeadphoneStateStore.state.value
         if (!current.isConnected || current.isTestMode || current.deviceAddress.isBlank()) return
         if (current.model.brand != HeadphoneBrand.SENNHEISER || !current.model.supportsAnc) return
+        if (SennheiserAncController.isLiveSessionActiveOrConnectingFor(current.deviceAddress)) return
+        if (!force && liveAttemptedThisForeground) return
+        liveAttemptedThisForeground = true
+        HeadphoneStateStore.updateRfcommStatus("Підключення...")
         SennheiserAncController.startLiveSession(
             context = this,
             deviceAddress = current.deviceAddress,

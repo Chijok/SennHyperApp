@@ -47,6 +47,7 @@ object SennheiserAncController {
     // Foreground-only live GAIA v3 RFCOMM session (closed immediately on onPause to avoid blocking SCP)
     private val liveWriteLock = Any()
     private val liveSessionRunning = AtomicBoolean(false)
+    @Volatile private var liveSessionToken: Long = 0L
     @Volatile private var liveSocket: BluetoothSocket? = null
     @Volatile private var liveDeviceAddress: String = ""
     @Volatile private var liveThread: Thread? = null
@@ -57,6 +58,11 @@ object SennheiserAncController {
         return liveSessionRunning.get() &&
             sock != null &&
             sock.isConnected &&
+            liveDeviceAddress.equals(deviceAddress, ignoreCase = true)
+    }
+
+    fun isLiveSessionActiveOrConnectingFor(deviceAddress: String): Boolean {
+        return liveSessionRunning.get() &&
             liveDeviceAddress.equals(deviceAddress, ignoreCase = true)
     }
 
@@ -74,9 +80,10 @@ object SennheiserAncController {
         if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) return
         if (deviceAddress.isBlank() || deviceAddress.contains("XX")) return
 
-        if (isLiveSessionActiveFor(deviceAddress)) return
+        if (isLiveSessionActiveOrConnectingFor(deviceAddress)) return
         stopLiveSession()
 
+        val myToken = ++liveSessionToken
         liveSessionRunning.set(true)
         liveDeviceAddress = deviceAddress
 
@@ -85,19 +92,18 @@ object SennheiserAncController {
             try {
                 val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
                 val device = btManager.adapter?.getRemoteDevice(deviceAddress)
-                if (device == null || !liveSessionRunning.get()) {
-                    liveSessionRunning.set(false)
+                if (device == null || !liveSessionRunning.get() || liveSessionToken != myToken) {
                     return@Thread
                 }
 
                 // Single non-intrusive connect attempt so we never interfere with Smart Control Plus
                 socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                liveSocket = socket
                 socket.connect()
-                if (!liveSessionRunning.get()) {
+                if (!liveSessionRunning.get() || liveSessionToken != myToken) {
                     try { socket.close() } catch (_: Throwable) {}
                     return@Thread
                 }
-                liveSocket = socket
                 Log.d(TAG, "Live GAIA v3 session connected to $deviceAddress")
                 mainHandler.post { onDebugStatus("Активний (GAIA v3)") }
 
@@ -133,7 +139,7 @@ object SennheiserAncController {
                 var curLevel: Int = initialLevel.coerceIn(0, 100)
                 val recentRx = ArrayDeque<String>()
 
-                while (liveSessionRunning.get() && socket.isConnected) {
+                while (liveSessionRunning.get() && liveSessionToken == myToken && socket.isConnected) {
                     val n = input.read(readBuf)
                     if (n <= 0) break
                     acc.write(readBuf, 0, n)
@@ -199,16 +205,18 @@ object SennheiserAncController {
                     }
                 }
             } catch (t: Throwable) {
-                if (liveSessionRunning.get()) {
+                if (liveSessionRunning.get() && liveSessionToken == myToken) {
                     Log.w(TAG, "Live GAIA v3 session ended: ${t.message}")
                     mainHandler.post { onDebugStatus("Зайнятий (SCP)") }
                 }
             } finally {
                 try { socket?.close() } catch (_: Throwable) {}
-                if (liveSocket === socket) {
-                    liveSocket = null
+                if (liveSessionToken == myToken) {
+                    if (liveSocket === socket) {
+                        liveSocket = null
+                    }
+                    liveSessionRunning.set(false)
                 }
-                liveSessionRunning.set(false)
                 Log.d(TAG, "Live GAIA v3 session closed")
             }
         }, "SennGaiaLive")
@@ -218,6 +226,7 @@ object SennheiserAncController {
     }
 
     fun stopLiveSession() {
+        liveSessionToken++
         liveSessionRunning.set(false)
         val sock = liveSocket
         liveSocket = null

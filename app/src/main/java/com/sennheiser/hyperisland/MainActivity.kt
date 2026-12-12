@@ -292,8 +292,8 @@ class MainActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
             == PackageManager.PERMISSION_GRANTED
         ) {
-            HeadphoneMonitorService.syncConnectedState(this)
             HeadphoneMonitorService.setAppForeground(this, true)
+            HeadphoneMonitorService.syncConnectedState(this)
         }
     }
 

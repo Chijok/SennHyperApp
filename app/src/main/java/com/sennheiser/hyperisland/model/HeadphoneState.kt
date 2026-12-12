@@ -267,7 +267,7 @@ data class HeadphoneState(
             return when (sennheiserNoiseMode) {
                 SennheiserNoiseMode.OFF -> "Вимк"
                 SennheiserNoiseMode.ADAPTIVE -> when {
-                    trPct > 0 -> "Адапт.+Проз."
+                    trPct > 0 -> "Адапт. · Проз."
                     else -> "Адапт."
                 }
                 SennheiserNoiseMode.CUSTOM -> when {
