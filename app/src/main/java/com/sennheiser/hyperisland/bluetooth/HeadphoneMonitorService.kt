@@ -43,6 +43,7 @@ class HeadphoneMonitorService : Service() {
     private var lastRealConnectMs: Long = 0L
     private var lastConnectedMac: String = ""
     private var lastGaiaCodecQueryMs: Long = 0L
+    private var lastSennNoiseQueryMs: Long = 0L
     private var pendingCodecQueryRunnable: Runnable? = null
     private var pendingBatteryFallbackRunnable: Runnable? = null
 
