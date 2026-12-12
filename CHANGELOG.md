@@ -2,8 +2,9 @@
 
 Правило версіонування: `MAJOR.FEATURE.FIX` — друга цифра зростає при додаванні нових фіч, третя — при виправленні багів.
 
-## v1.17.6 — Фікс (Main)
-- **Прозора 3-кнопкова навігація без сірого фону**: додано `enableEdgeToEdge` із темним прозорим `SystemBarStyle` та вимкнено системний контрастний scrim (`isNavigationBarContrastEnforced = false` + `android:enforceNavigationBarContrast = false` у `themes.xml`), щоб системні кнопки навігації (`■ ○ ◀`) відображалися на чистому темному фоні без світло-сірої підкладки.
+## v1.17.8 — Стабільний реліз (Main)
+- **Повноцінний Edge-to-Edge та прозора 3-кнопкова навігація**: додано `enableEdgeToEdge` із темним прозорим `SystemBarStyle`, вимкнено примусовий сірий контрастний scrim (`isNavigationBarContrastEnforced = false`), прибрано подвійний нижній відступ у `Scaffold` (`contentWindowInsets = WindowInsets.statusBars`) — контент плавно скролиться під прозорою смужкою жестів і 3 кнопками (`■ ○ ◀`), а плаваючі бари мають акуратний відступ над кнопками.
+- **Чистий UI для моделей без ANC**: приховано підписи та кнопки ANC у статистиці, прев'ю, Hyper Island (`RemoteViews`), Live Updates / Now Bar і Overlay для моделей без шумозаглушення (**Sony WH-CH520 / CH530**, **JBL Tune 720BT / 730BT**).
 - Додано **Redmi Note 15 Pro** та **Sony WH-CH520** до списку перевірених пристроїв у `README.md` і `README.uk.md`.
 
 ## v1.17.5 — Стабільний реліз (Main)

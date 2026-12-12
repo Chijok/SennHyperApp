@@ -28,6 +28,7 @@ import com.sennheiser.hyperisland.model.BatterySource
 import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
 
 class HeadphoneMonitorService : Service() {
@@ -110,6 +111,13 @@ class HeadphoneMonitorService : Service() {
                 handleAncModeChange(mode)
             }
 
+            ACTION_SENNHEISER_NOISE_CONTROL -> {
+                val modeName = intent.getStringExtra(EXTRA_SENNHEISER_NOISE_MODE)
+                val mode = SennheiserNoiseMode.entries.firstOrNull { it.name == modeName } ?: return START_STICKY
+                val level = intent.getIntExtra(EXTRA_SENNHEISER_TRANSPARENCY, 0).coerceIn(0, 100)
+                handleSennheiserNoiseControlChange(mode, level)
+            }
+
             ACTION_REFRESH_ISLAND -> {
                 val current = HeadphoneStateStore.state.value
                 if (current.isConnected) {
@@ -147,6 +155,8 @@ class HeadphoneMonitorService : Service() {
                         batteryLevel = battery,
                         codecName = selectedModel.defaultPreviewCodec,
                         ancMode = current.ancMode,
+                        sennheiserNoiseMode = current.sennheiserNoiseMode,
+                        sennheiserTransparencyLevel = current.sennheiserTransparencyLevel,
                         source = BatterySource.SIMULATED,
                         lastUpdatedMs = System.currentTimeMillis()
                     )
@@ -484,6 +494,8 @@ class HeadphoneMonitorService : Service() {
             codecName = if (sameRealDevice) prev.codecName else "",
             codecStatusNote = if (sameRealDevice) prev.codecStatusNote else "",
             ancMode = prev.ancMode,
+            sennheiserNoiseMode = prev.sennheiserNoiseMode,
+            sennheiserTransparencyLevel = prev.sennheiserTransparencyLevel,
             lastAncStatus = prev.lastAncStatus,
             source = source,
             lastUpdatedMs = System.currentTimeMillis()
@@ -506,6 +518,35 @@ class HeadphoneMonitorService : Service() {
             }
         } else {
             HeadphoneStateStore.updateAncStatus("Тестовий режим: ${mode.fullLabel}")
+        }
+
+        if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
+            dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
+            scheduleAutoDismiss()
+        }
+    }
+
+    private fun handleSennheiserNoiseControlChange(mode: SennheiserNoiseMode, transparencyLevel: Int) {
+        val clampedLevel = transparencyLevel.coerceIn(0, 100)
+        HeadphoneStateStore.updateSennheiserNoiseControl(mode, clampedLevel, "Перемикання...")
+        val current = HeadphoneStateStore.state.value
+        if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
+            SennheiserAncController.applySennheiserNoiseControl(
+                context = this,
+                deviceAddress = current.deviceAddress,
+                noiseMode = mode,
+                transparencyLevel = clampedLevel,
+                model = current.model
+            ) { _, message ->
+                HeadphoneStateStore.updateAncStatus(message)
+            }
+        } else {
+            val previewLabel = when (mode) {
+                SennheiserNoiseMode.OFF -> "Вимкнено"
+                SennheiserNoiseMode.ADAPTIVE -> "Адаптивний ANC"
+                SennheiserNoiseMode.CUSTOM -> "ANC ${100 - clampedLevel}% · Проз. ${clampedLevel}%"
+            }
+            HeadphoneStateStore.updateAncStatus("Тестовий режим: $previewLabel")
         }
 
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
@@ -551,6 +592,7 @@ class HeadphoneMonitorService : Service() {
         private const val ACTION_BATTERY_UPDATED = "com.sennheiser.hyperisland.ACTION_BATTERY_UPDATED"
         private const val ACTION_CODEC_UPDATED = "com.sennheiser.hyperisland.ACTION_CODEC_UPDATED"
         private const val ACTION_ANC_MODE_CHANGED = "com.sennheiser.hyperisland.ACTION_ANC_MODE_CHANGED"
+        private const val ACTION_SENNHEISER_NOISE_CONTROL = "com.sennheiser.hyperisland.ACTION_SENNHEISER_NOISE_CONTROL"
         private const val ACTION_REFRESH_ISLAND = "com.sennheiser.hyperisland.ACTION_REFRESH_ISLAND"
         private const val ACTION_SYNC_STATE = "com.sennheiser.hyperisland.ACTION_SYNC_STATE"
         private const val ACTION_TEST_ISLAND = "com.sennheiser.hyperisland.ACTION_TEST_ISLAND"
@@ -558,6 +600,8 @@ class HeadphoneMonitorService : Service() {
 
         private const val EXTRA_BATTERY_LEVEL = "extra_battery_level"
         private const val EXTRA_ANC_MODE = "extra_anc_mode"
+        private const val EXTRA_SENNHEISER_NOISE_MODE = "extra_sennheiser_noise_mode"
+        private const val EXTRA_SENNHEISER_TRANSPARENCY = "extra_sennheiser_transparency"
         private const val EXTRA_CODEC_NAME = "extra_codec_name"
 
         fun startService(context: Context) {
@@ -608,6 +652,19 @@ class HeadphoneMonitorService : Service() {
             val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
                 action = ACTION_ANC_MODE_CHANGED
                 putExtra(EXTRA_ANC_MODE, mode.name)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifySennheiserNoiseControlChanged(
+            context: Context,
+            mode: SennheiserNoiseMode,
+            transparencyLevel: Int
+        ) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_SENNHEISER_NOISE_CONTROL
+                putExtra(EXTRA_SENNHEISER_NOISE_MODE, mode.name)
+                putExtra(EXTRA_SENNHEISER_TRANSPARENCY, transparencyLevel.coerceIn(0, 100))
             }
             ContextCompat.startForegroundService(context, intent)
         }

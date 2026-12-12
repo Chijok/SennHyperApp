@@ -10,6 +10,7 @@ import android.util.Log
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
+import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -130,6 +131,97 @@ object SennheiserAncController {
                 } catch (_: Throwable) {
                 }
                 Log.w(TAG, "Sennheiser GAIA v3 failed: ${t.message}")
+                mainHandler.post {
+                    onResult(false, "Не вдалося надіслати (закрийте Smart Control у фоні)")
+                }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun applySennheiserNoiseControl(
+        context: Context,
+        deviceAddress: String,
+        noiseMode: SennheiserNoiseMode,
+        transparencyLevel: Int,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit
+    ) {
+        if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) {
+            onResult(false, "${model.displayName} не підтримує розширене керування шумом Sennheiser")
+            return
+        }
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) {
+            onResult(false, "Тестовий режим (немає реального Bluetooth)")
+            return
+        }
+
+        val clampedLevel = transparencyLevel.coerceIn(0, 100)
+
+        executor.execute {
+            var socket: BluetoothSocket? = null
+            val watchdog = Runnable {
+                try {
+                    socket?.close()
+                } catch (_: Throwable) {
+                }
+            }
+            mainHandler.postDelayed(watchdog, 6000L)
+
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress)
+                if (device == null) {
+                    mainHandler.removeCallbacks(watchdog)
+                    mainHandler.post { onResult(false, "Пристрій не знайдено") }
+                    return@execute
+                }
+
+                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                socket.connect()
+                mainHandler.removeCallbacks(watchdog)
+
+                val out = socket.outputStream
+                when (noiseMode) {
+                    SennheiserNoiseMode.OFF -> {
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x00)))
+                        out.flush()
+                    }
+                    SennheiserNoiseMode.ADAPTIVE -> {
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                        out.flush()
+                        Thread.sleep(100L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x01)))
+                        out.flush()
+                    }
+                    SennheiserNoiseMode.CUSTOM -> {
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                        out.flush()
+                        Thread.sleep(100L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x00)))
+                        out.flush()
+                        Thread.sleep(100L)
+                        out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(clampedLevel.toByte())))
+                        out.flush()
+                    }
+                }
+                Thread.sleep(140L)
+                socket.close()
+
+                val statusText = when (noiseMode) {
+                    SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
+                    SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
+                    SennheiserNoiseMode.CUSTOM -> "Застосовано: ANC ${100 - clampedLevel}% · Проз. ${clampedLevel}%"
+                }
+                Log.d(TAG, "Sent Sennheiser GAIA v3 noise control ($noiseMode, level=$clampedLevel) to $deviceAddress")
+                mainHandler.post { onResult(true, statusText) }
+            } catch (t: Throwable) {
+                mainHandler.removeCallbacks(watchdog)
+                try {
+                    socket?.close()
+                } catch (_: Throwable) {
+                }
+                Log.w(TAG, "Sennheiser GAIA v3 noise control failed: ${t.message}")
                 mainHandler.post {
                     onResult(false, "Не вдалося надіслати (закрийте Smart Control у фоні)")
                 }

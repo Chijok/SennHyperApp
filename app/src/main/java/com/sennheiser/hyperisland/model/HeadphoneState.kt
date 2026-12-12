@@ -20,6 +20,12 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
     OFF("Вимк", "ANC вимкнено")
 }
 
+enum class SennheiserNoiseMode(val label: String) {
+    ADAPTIVE("Адапт."),
+    CUSTOM("Власний"),
+    OFF("Вимк")
+}
+
 /** Theme of the SennHyperApp interface itself. */
 enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
     AUTO("auto", "Авто", "HyperOS, One UI або Material Expressive"),
@@ -213,6 +219,8 @@ data class HeadphoneState(
     val codecName: String = "",
     val codecStatusNote: String = "",
     val ancMode: AncMode = AncMode.ANC,
+    val sennheiserNoiseMode: SennheiserNoiseMode = SennheiserNoiseMode.CUSTOM,
+    val sennheiserTransparencyLevel: Int = 0,
     val lastAncStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L
@@ -244,8 +252,41 @@ object HeadphoneStateStore {
     }
 
     fun updateAncMode(mode: AncMode, statusText: String = "") {
-        _state.value = _state.value.copy(
+        val current = _state.value
+        val nextNoiseMode = when (mode) {
+            AncMode.OFF -> SennheiserNoiseMode.OFF
+            AncMode.ANC -> SennheiserNoiseMode.CUSTOM
+            AncMode.TRANSPARENCY -> SennheiserNoiseMode.CUSTOM
+        }
+        val nextTransparency = when (mode) {
+            AncMode.ANC -> 0
+            AncMode.TRANSPARENCY -> 100
+            AncMode.OFF -> current.sennheiserTransparencyLevel
+        }
+        _state.value = current.copy(
             ancMode = mode,
+            sennheiserNoiseMode = nextNoiseMode,
+            sennheiserTransparencyLevel = nextTransparency,
+            lastAncStatus = statusText,
+            lastUpdatedMs = System.currentTimeMillis()
+        )
+    }
+
+    fun updateSennheiserNoiseControl(
+        noiseMode: SennheiserNoiseMode,
+        transparencyLevel: Int,
+        statusText: String = ""
+    ) {
+        val clampedLevel = transparencyLevel.coerceIn(0, 100)
+        val mappedAncMode = when (noiseMode) {
+            SennheiserNoiseMode.OFF -> AncMode.OFF
+            SennheiserNoiseMode.ADAPTIVE -> AncMode.ANC
+            SennheiserNoiseMode.CUSTOM -> if (clampedLevel >= 50) AncMode.TRANSPARENCY else AncMode.ANC
+        }
+        _state.value = _state.value.copy(
+            ancMode = mappedAncMode,
+            sennheiserNoiseMode = noiseMode,
+            sennheiserTransparencyLevel = clampedLevel,
             lastAncStatus = statusText,
             lastUpdatedMs = System.currentTimeMillis()
         )

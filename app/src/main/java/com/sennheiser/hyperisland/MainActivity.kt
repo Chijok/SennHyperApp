@@ -137,6 +137,10 @@ import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import androidx.compose.material.icons.rounded.GraphicEq
+import kotlin.math.abs
+import kotlin.math.exp
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -997,29 +1001,41 @@ private fun StatsTabContent(
                 }
 
                 "ANC" -> {
-                    SectionCard(title = "Керування ANC") {
-                        if (!state.model.supportsAnc) {
-                            Text(
-                                text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.sp
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AncMode.entries.forEach { mode ->
-                                    ThemedChip(
-                                        selected = state.ancMode == mode,
-                                        onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                                        label = mode.shortLabel,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                    if (state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
+                        SennheiserNoiseControlCard(
+                            state = state,
+                            onApply = { noiseMode, transparencyLevel ->
+                                HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
+                                    context,
+                                    noiseMode,
+                                    transparencyLevel
+                                )
+                            }
+                        )
+                    } else {
+                        SectionCard(title = "Керування ANC") {
+                            if (!state.model.supportsAnc) {
+                                Text(
+                                    text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AncMode.entries.forEach { mode ->
+                                        ThemedChip(
+                                            selected = state.ancMode == mode,
+                                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                                            label = mode.shortLabel,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
-
                         }
                     }
                 }
@@ -5342,6 +5358,314 @@ private fun SmartControlMediaPlayerCard(
                         performSystemHaptic(context, mediaView, stronger = false)
                         onOpenNotifPermissionGuide()
                     }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SennheiserNoiseControlCard(
+    state: HeadphoneState,
+    onApply: (SennheiserNoiseMode, Int) -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+
+    var sliderFloat by remember { mutableFloatStateOf(state.sennheiserTransparencyLevel.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetentBucket by remember { mutableIntStateOf(-1) }
+
+    LaunchedEffect(state.sennheiserTransparencyLevel, isDragging) {
+        if (!isDragging) {
+            sliderFloat = state.sennheiserTransparencyLevel.toFloat()
+        }
+    }
+
+    val displayedMode = if (isDragging) SennheiserNoiseMode.CUSTOM else state.sennheiserNoiseMode
+    val displayedTransparency = sliderFloat.roundToInt().coerceIn(0, 100)
+    val displayedAnc = 100 - displayedTransparency
+    val transparencyFrac = (sliderFloat / 100f).coerceIn(0f, 1f)
+
+    val targetPinchX = when (displayedMode) {
+        SennheiserNoiseMode.OFF -> 0.50f
+        SennheiserNoiseMode.ADAPTIVE -> 0.44f
+        SennheiserNoiseMode.CUSTOM -> 0.34f + 0.32f * (1f - transparencyFrac)
+    }
+    val pinchX by animateFloatAsState(
+        targetValue = targetPinchX,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "sennPinchX"
+    )
+
+    val targetWaveAlpha = when (displayedMode) {
+        SennheiserNoiseMode.OFF -> 0.22f
+        SennheiserNoiseMode.ADAPTIVE -> 0.88f
+        SennheiserNoiseMode.CUSTOM -> 1.0f
+    }
+    val waveAlpha by animateFloatAsState(
+        targetValue = targetWaveAlpha,
+        animationSpec = tween(durationMillis = 280),
+        label = "sennWaveAlpha"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "sennWaveAnim")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sennWavePhase"
+    )
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val waveBrightColor = lerp(Color(0xFF00B8FF), primaryColor, 0.22f)
+    val waveDeepColor = lerp(Color(0xFF0066AA), primaryColor, 0.30f)
+    val isOff = displayedMode == SennheiserNoiseMode.OFF
+    val isCustom = displayedMode == SennheiserNoiseMode.CUSTOM
+
+    SectionCard(title = "Керування шумом") {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = if (isOff) MaterialTheme.colorScheme.onSurfaceVariant else waveBrightColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Керування навколишнім звуком",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // 3-way segmented mode selector: Adaptive / Custom / Off
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SennheiserNoiseMode.entries.forEach { mode ->
+                    val selected = displayedMode == mode
+                    val bgColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(200),
+                        label = "sennSegBg"
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                        },
+                        animationSpec = tween(200),
+                        label = "sennSegBorder"
+                    )
+                    val textColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                        },
+                        animationSpec = tween(200),
+                        label = "sennSegText"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bgColor)
+                            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+                            .clickable {
+                                performSystemHaptic(context, view, stronger = false)
+                                onApply(mode, displayedTransparency)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            color = textColor,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Acoustic wave ribbon (Smart Control Plus inspired)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val cy = h / 2f
+
+                    // Subtle vertical center axis
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.16f),
+                        start = Offset(w / 2f, 4.dp.toPx()),
+                        end = Offset(w / 2f, h - 4.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+
+                    val adaptiveDrift = if (displayedMode == SennheiserNoiseMode.ADAPTIVE) {
+                        0.045f * sin(wavePhase)
+                    } else {
+                        0f
+                    }
+                    val effectivePinch = (pinchX + adaptiveDrift).coerceIn(0.22f, 0.78f)
+                    val maxHalfHeight = h * (if (isOff) 0.16f else 0.36f)
+                    val leftSpread = if (isCustom) 0.72f + 0.42f * (1f - transparencyFrac) else 0.96f
+                    val rightSpread = if (isCustom) 0.72f + 0.42f * transparencyFrac else 0.96f
+
+                    val strandCount = 13
+                    val halfCount = strandCount / 2
+                    val steps = 60
+
+                    for (idx in -halfCount..halfCount) {
+                        val u = idx.toFloat() / halfCount.toFloat()
+                        val absU = abs(u)
+                        val strandColor = lerp(waveDeepColor, waveBrightColor, absU)
+                            .copy(alpha = waveAlpha * (0.28f + 0.68f * absU))
+                        val strokeW = (0.9f + 0.7f * absU).dp.toPx()
+
+                        val path = Path()
+                        for (s in 0..steps) {
+                            val t = s.toFloat() / steps.toFloat()
+                            val x = t * w
+                            val d = (t - effectivePinch) / 0.22f
+                            val waist = 1f - 0.86f * exp((-d * d).toDouble()).toFloat()
+                            val sideGain = if (t < effectivePinch) leftSpread else rightSpread
+                            val motionAmp = if (isOff) 0.015f else 0.055f
+                            val ripple = motionAmp * sin(
+                                (t * 2.0 * PI * 1.35).toFloat() + wavePhase + u * 0.65f
+                            )
+                            val y = cy + u * maxHalfHeight * (waist * sideGain + ripple)
+                            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
+                            color = strandColor,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ANC % <-> % Transparency readout
+            val labelAlpha = if (isCustom) 0.92f else 0.52f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ANC $displayedAnc%",
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = labelAlpha),
+                    fontSize = 12.5.sp,
+                    fontWeight = if (isCustom && displayedAnc >= 50) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = 16.sp
+                )
+                Text(
+                    text = "$displayedTransparency% Прозорість",
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = labelAlpha),
+                    fontSize = 12.5.sp,
+                    fontWeight = if (isCustom && displayedTransparency > 50) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = 16.sp
+                )
+            }
+
+            // Continuous 0..100% slider with center detent dot
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isCustom) 0.65f else 0.35f
+                            )
+                        )
+                )
+                Slider(
+                    value = sliderFloat,
+                    onValueChange = { raw ->
+                        isDragging = true
+                        sliderFloat = raw.coerceIn(0f, 100f)
+                        val bucket = when {
+                            raw <= 2f -> 0
+                            abs(raw - 50f) <= 3f -> 1
+                            raw >= 98f -> 2
+                            else -> -1
+                        }
+                        if (bucket != -1 && bucket != lastDetentBucket) {
+                            performSystemHaptic(context, view, stronger = false)
+                        }
+                        lastDetentBucket = bucket
+                    },
+                    onValueChangeFinished = {
+                        isDragging = false
+                        val snapped = if (abs(sliderFloat - 50f) <= 3.5f) {
+                            50
+                        } else {
+                            sliderFloat.roundToInt().coerceIn(0, 100)
+                        }
+                        sliderFloat = snapped.toFloat()
+                        lastDetentBucket = -1
+                        performSystemHaptic(context, view, stronger = false)
+                        onApply(SennheiserNoiseMode.CUSTOM, snapped)
+                    },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = if (isCustom) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        },
+                        activeTrackColor = if (isCustom) {
+                            waveBrightColor.copy(alpha = 0.78f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+                        },
+                        inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                    )
+                )
+            }
+
+            if (state.lastAncStatus.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = state.lastAncStatus,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
                 )
             }
         }
