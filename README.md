@@ -37,8 +37,8 @@ Automatic model detection by Bluetooth device name is built in (with manual over
 
 - **Multi-Platform Live Status Integration (Auto-Selected by System)**
   - **Xiaomi Hyper Island (HyperOS 2 / 3 / 4)**: Native Focus Notification / Super Island API (`miui.focus.param`, `miui.focus.param.custom`, `miui.focus.pics`, `miui.focus.rv`) with 5 mini-pill styles, 2 expanded card layouts, and 4 color themes.
-  - **Android 16 / 17 Live Updates & Live Alerts**: Native promoted ongoing notifications (`POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`, `setShortCriticalText`) on a dedicated silent `IMPORTANCE_DEFAULT` channel with **Compact** (1-line) and **Expanded** (`BigTextStyle`) layouts and ANC action buttons — works on Pixel, **ColorOS 16 / OxygenOS 16 Live Alerts**, and AOSP ROMs.
-  - **Samsung One UI 8 / 9 Now Bar**: Built on Android 16/17 Live Updates with a direct in-app shortcut to Samsung's *Developer Options* for enabling third-party Live Notifications in Now Bar.
+  - **Android 16 / 17 Live Updates & Live Alerts**: Native promoted ongoing notifications (`POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`, `setShortCriticalText`) with **5 capsule styles** (including a full-color 3D headphone photo inside the live battery ring), **Compact** / **Expanded** layouts, and ANC + `App ↗` action buttons — works on Pixel, **ColorOS 16 / OxygenOS 16 Live Alerts**, and AOSP ROMs.
+  - **Samsung One UI 8 / 9 Now Bar**: Built on Android 16/17 Live Updates plus native Samsung `android.ongoingActivityNoti.*` extras, rendering the full-color headphone photo-in-ring pill directly in the status bar & Now Bar, with an in-app shortcut to *Developer Options* in **Permissions & Diagnostics**.
   - **Optional Overlay Capsule**: Fallback `WindowManager` pill for devices without a native island API.
 - **4 Adaptive Design Systems (+ Auto Detection)**
   - **Auto**: Automatically picks the native theme for **HyperOS**, **One UI**, **Google Pixel**, **LineageOS**, **PixelOS**, **Evolution X**, **Pixel Experience**, and **Infinity X**.
@@ -52,7 +52,7 @@ Automatic model detection by Bluetooth device name is built in (with manual over
   - Switches **ANC / Transparency / Off** over native RFCOMM protocols for **Sennheiser** (GAIA v3), **soundcore** (`0x06 0x81`), and **Sony** (MDR V1/V2 `0x68 NCASM_SET_PARAM`), plus a dynamic button to launch each brand's official companion app (**Smart Control**, **soundcore**, **Sound Connect**, **JBL Headphones**).
     > **Note:** Only one app can hold a Bluetooth RFCOMM channel at a time. Close the official brand companion app in the background for reliable ANC toggling and protocol codec readout.
 - **Adaptive System Media Player & System Haptics**
-  - Controls active playback (`Play/Pause`, `Previous`, `Next`, horizontal drag scrubbing, and Android 14+ system audio output switcher via `MediaRouter2`) with live album artwork palette extraction.
+  - Controls active playback (`Play/Pause`, `Previous`, `Next`, app custom actions with auto-trimmed Spotify icons, SoundCloud artwork & color glow without `INTERNET` permission, horizontal drag scrubbing, and an opt-in **Themed In-App Audio Output Switcher** across all 4 themes with real Android 12+ hardware window blur).
   - System-synced linear-motor haptics (`PRIMITIVE_LOW_TICK` / `PRIMITIVE_TICK`), launcher-widget-style long-press Drag & Drop for home blocks, collapsible accordion Settings, and a dedicated **Test Mode** toggle (auto-disabled when real headphones are connected).
 
 ## Verified Devices & Headphones
@@ -86,7 +86,26 @@ If you encounter any issues (battery reading, codec detection, ANC switching, or
   - Optional: Notification Access (`NotificationListenerService`) for track title, artist, and album artwork in the built-in media player (enable *Restricted settings* in App Info first if sideloaded)
   - Optional: Disable Battery Optimization for uninterrupted background monitoring
   - Optional: Display over other apps (only if using the fallback overlay capsule)
-  - **Samsung One UI 8 / 9 Now Bar Note:** Samsung restricts the default *Now Bar → Live notifications* list to partner-approved apps. To show SennHyperApp in the status bar pill & Now Bar, open **Settings → Developer Options → More Settings → Apps → Live Notifications for all Apps** (accessible directly from the in-app **Permissions & Diagnostics** card on One UI).
+  - Optional: Media Routing Control (`MEDIA_ROUTING_CONTROL` on Android 15+) for switching audio output devices inside the themed in-app switcher (see mini-guide below)
+
+> [!IMPORTANT]
+> **Samsung One UI 8 / 9 (Now Bar) Notice:** By default, Samsung only allows partner-whitelisted apps in Now Bar even when Live Updates promotion is active. To display SennHyperApp in the status bar pill & Now Bar, enable **Settings → Developer Options → Live notifications for all apps** (you can jump straight to Developer Options via **Settings → Permissions & Diagnostics → Now Bar (Developer Options)** inside SennHyperApp).
+
+### Mini-Guide: Audio Output Switching (`MEDIA_ROUTING_CONTROL`) via Shizuku Next + Termux
+
+Android 15+ restricts `MEDIA_ROUTING_CONTROL` to `signature|appop`, so the toggle in system App Info is grayed out for standard apps. Without it, the themed output switcher still controls volume and shows routes, while granting the permission unlocks direct device switching inside the dialog:
+
+1. Install and start **Shizuku Next** (via *Wireless Debugging* in Developer Options).
+2. In **Shizuku Next**, open **Use Shizuku in terminal apps → Export files** to export `rish` and `rish_shizuku.dex`, then copy both files into your Termux home folder (`~`) and mark `rish` executable:
+   ```bash
+   cp /sdcard/Download/rish /sdcard/Download/rish_shizuku.dex ~/
+   chmod +x ~/rish
+   ```
+3. Grant `MEDIA_ROUTING_CONTROL` in Termux:
+   ```bash
+   ./rish -c "appops set com.sennheiser.hyperisland MEDIA_ROUTING_CONTROL allow"
+   ```
+   *(For **Canary** builds, replace the package name with `com.sennheiser.hyperisland.canary`. You can also run the same `appops set ...` command from a PC via `adb shell`.)*
 
 ## Building from Source
 

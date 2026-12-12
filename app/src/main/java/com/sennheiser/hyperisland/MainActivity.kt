@@ -181,6 +181,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.MusicNote
@@ -446,8 +447,10 @@ private fun SennHyperAppRoot(
         highlightNotifPermsToken += 1
     }
 
+    val rootNavBottomDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     Scaffold(
         containerColor = bgColor,
+        contentWindowInsets = if (useFloatingBottomBar) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (!useFloatingBottomBar) {
                 ThemedBottomNavBar(
@@ -519,7 +522,7 @@ private fun SennHyperAppRoot(
                     start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
                     top = 6.dp,
-                    bottom = if (useFloatingBottomBar) 96.dp else 16.dp
+                    bottom = if (useFloatingBottomBar) 96.dp + rootNavBottomDp else 16.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -2828,7 +2831,7 @@ private fun ThemedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = if (isThreeButtonNav) 14.dp else 8.dp),
+                    .padding(bottom = if (isThreeButtonNav) 10.dp else 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -3040,7 +3043,7 @@ private fun ThemedBottomNavBar(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = if (isThreeButtonNav) 14.dp else 8.dp
+                    bottom = if (isThreeButtonNav) 10.dp else 8.dp
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -3084,7 +3087,7 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = if (isThreeButtonNav) 14.dp else 4.dp),
+                .padding(bottom = if (isThreeButtonNav) 10.dp else 4.dp),
             contentAlignment = Alignment.Center
         ) {
             BoxWithConstraints(
