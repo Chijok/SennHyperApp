@@ -44,6 +44,7 @@ class HeadphoneMonitorService : Service() {
     private var lastConnectedMac: String = ""
     private var lastGaiaCodecQueryMs: Long = 0L
     private var lastSennNoiseQueryMs: Long = 0L
+    private var isAppInForeground: Boolean = false
     private var pendingCodecQueryRunnable: Runnable? = null
     private var pendingBatteryFallbackRunnable: Runnable? = null
 
@@ -83,6 +84,16 @@ class HeadphoneMonitorService : Service() {
 
             ACTION_QUERY_SENNHEISER_NOISE_CONTROL -> {
                 querySennheiserNoiseControlIfNeeded(force = true)
+            }
+
+            ACTION_APP_FOREGROUND -> {
+                val fg = intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false)
+                isAppInForeground = fg
+                if (fg) {
+                    ensureSennheiserLiveSession()
+                } else {
+                    SennheiserAncController.stopLiveSession()
+                }
             }
 
             ACTION_BATTERY_UPDATED -> {
@@ -508,6 +519,9 @@ class HeadphoneMonitorService : Service() {
             lastUpdatedMs = System.currentTimeMillis()
         )
         HeadphoneStateStore.update(newState)
+        if (isAppInForeground) {
+            ensureSennheiserLiveSession()
+        }
         if (showIsland) {
             dispatchIsland(newState, expandIsland = true)
             if (resetTimer) {
@@ -597,7 +611,38 @@ class HeadphoneMonitorService : Service() {
         }
     }
 
+    private fun ensureSennheiserLiveSession() {
+        if (!isAppInForeground) return
+        val current = HeadphoneStateStore.state.value
+        if (!current.isConnected || current.isTestMode || current.deviceAddress.isBlank()) return
+        if (current.model.brand != HeadphoneBrand.SENNHEISER || !current.model.supportsAnc) return
+        SennheiserAncController.startLiveSession(
+            context = this,
+            deviceAddress = current.deviceAddress,
+            model = current.model,
+            onNoiseState = { snapshot, statusMessage ->
+                HeadphoneStateStore.updateSennheiserNoiseControl(
+                    noiseMode = snapshot.noiseMode,
+                    transparencyLevel = snapshot.transparencyLevel,
+                    statusText = statusMessage
+                )
+                val latest = HeadphoneStateStore.state.value
+                if (latest.isConnected && (autoDismissRunnable != null || latest.isTestMode)) {
+                    dispatchIsland(latest, expandIsland = false)
+                }
+            },
+            onCodecUpdate = { codec, note ->
+                HeadphoneStateStore.updateCodec(codec, note)
+                val latest = HeadphoneStateStore.state.value
+                if (codec.isNotBlank() && latest.isConnected && !latest.isTestMode && autoDismissRunnable != null) {
+                    dispatchIsland(latest, expandIsland = false)
+                }
+            }
+        )
+    }
+
     private fun handleDeviceDisconnected() {
+        SennheiserAncController.stopLiveSession()
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
         cancelPendingBatteryFallback()
@@ -636,6 +681,7 @@ class HeadphoneMonitorService : Service() {
         private const val ACTION_ANC_MODE_CHANGED = "com.sennheiser.hyperisland.ACTION_ANC_MODE_CHANGED"
         private const val ACTION_SENNHEISER_NOISE_CONTROL = "com.sennheiser.hyperisland.ACTION_SENNHEISER_NOISE_CONTROL"
         private const val ACTION_QUERY_SENNHEISER_NOISE_CONTROL = "com.sennheiser.hyperisland.ACTION_QUERY_SENNHEISER_NOISE_CONTROL"
+        private const val ACTION_APP_FOREGROUND = "com.sennheiser.hyperisland.ACTION_APP_FOREGROUND"
         private const val ACTION_REFRESH_ISLAND = "com.sennheiser.hyperisland.ACTION_REFRESH_ISLAND"
         private const val ACTION_SYNC_STATE = "com.sennheiser.hyperisland.ACTION_SYNC_STATE"
         private const val ACTION_TEST_ISLAND = "com.sennheiser.hyperisland.ACTION_TEST_ISLAND"
@@ -646,6 +692,7 @@ class HeadphoneMonitorService : Service() {
         private const val EXTRA_SENNHEISER_NOISE_MODE = "extra_sennheiser_noise_mode"
         private const val EXTRA_SENNHEISER_TRANSPARENCY = "extra_sennheiser_transparency"
         private const val EXTRA_CODEC_NAME = "extra_codec_name"
+        private const val EXTRA_APP_FOREGROUND = "extra_app_foreground"
 
         fun startService(context: Context) {
             val intent = Intent(context, HeadphoneMonitorService::class.java)
@@ -715,6 +762,17 @@ class HeadphoneMonitorService : Service() {
         fun querySennheiserNoiseControl(context: Context) {
             val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
                 action = ACTION_QUERY_SENNHEISER_NOISE_CONTROL
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun setAppForeground(context: Context, isForeground: Boolean) {
+            if (!isForeground) {
+                SennheiserAncController.stopLiveSession()
+            }
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_APP_FOREGROUND
+                putExtra(EXTRA_APP_FOREGROUND, isForeground)
             }
             ContextCompat.startForegroundService(context, intent)
         }

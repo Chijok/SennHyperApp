@@ -14,6 +14,7 @@ import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object SennheiserAncController {
 
@@ -29,6 +30,9 @@ object SennheiserAncController {
     private val SONY_MDR_V1_UUID: UUID = UUID.fromString("96cc203e-5068-46ad-b32d-e316f5e069ba")
     private val SONY_MDR_V1_ALT_UUID: UUID = UUID.fromString("96cc203e-50f8-4944-9c22-edcb48f6216f")
     private const val VENDOR_SENNHEISER = 0x0495
+    private const val CMD_REGISTER_NOTIFICATION = 0x0007
+    private const val FEATURE_AUDIO = 0x04
+    private const val FEATURE_NOISE_CONTROL = 0x0D
     private const val CMD_GET_CODEC = 0x0800
     private const val CMD_SET_NOISE_MODE = 0x1A00
     private const val CMD_GET_NOISE_MODE = 0x1A01
@@ -39,6 +43,248 @@ object SennheiserAncController {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    // Foreground-only live GAIA v3 RFCOMM session (closed immediately on onPause to avoid blocking SCP)
+    private val liveWriteLock = Any()
+    private val liveSessionRunning = AtomicBoolean(false)
+    @Volatile private var liveSocket: BluetoothSocket? = null
+    @Volatile private var liveDeviceAddress: String = ""
+    @Volatile private var liveThread: Thread? = null
+    @Volatile private var lastPushRequeryMs: Long = 0L
+
+    fun isLiveSessionActiveFor(deviceAddress: String): Boolean {
+        val sock = liveSocket
+        return liveSessionRunning.get() &&
+            sock != null &&
+            sock.isConnected &&
+            liveDeviceAddress.equals(deviceAddress, ignoreCase = true)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startLiveSession(
+        context: Context,
+        deviceAddress: String,
+        model: HeadphoneModel,
+        onNoiseState: (snapshot: SennheiserNoiseControlSnapshot, statusMessage: String) -> Unit,
+        onCodecUpdate: (codecName: String, note: String) -> Unit
+    ) {
+        if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) return
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) return
+
+        if (isLiveSessionActiveFor(deviceAddress)) return
+        stopLiveSession()
+
+        liveSessionRunning.set(true)
+        liveDeviceAddress = deviceAddress
+
+        val thread = Thread({
+            var socket: BluetoothSocket? = null
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress)
+                if (device == null || !liveSessionRunning.get()) {
+                    liveSessionRunning.set(false)
+                    return@Thread
+                }
+
+                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                socket.connect()
+                if (!liveSessionRunning.get()) {
+                    try { socket.close() } catch (_: Throwable) {}
+                    return@Thread
+                }
+                liveSocket = socket
+                Log.d(TAG, "Live GAIA v3 session connected to $deviceAddress")
+
+                // Subscribe to Noise Control (feature 13) and Audio/Codec (feature 4) push notifications,
+                // then request initial state snapshot.
+                synchronized(liveWriteLock) {
+                    val out = socket.outputStream
+                    out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_NOISE_CONTROL.toByte())))
+                    out.flush()
+                    Thread.sleep(60L)
+                    out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_AUDIO.toByte())))
+                    out.flush()
+                    Thread.sleep(60L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_CONTROL_ENABLED, ByteArray(0)))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_MODE, ByteArray(0)))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_TRANSPARENCY_LEVEL, ByteArray(0)))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_CODEC, ByteArray(0)))
+                    out.flush()
+                }
+
+                val input = socket.inputStream
+                val readBuf = ByteArray(256)
+                val acc = ByteArrayOutputStream()
+
+                var curEnabled: Boolean? = null
+                var curAdaptive: Boolean? = null
+                var curLevel: Int? = null
+
+                while (liveSessionRunning.get() && socket.isConnected) {
+                    val n = input.read(readBuf)
+                    if (n <= 0) break
+                    acc.write(readBuf, 0, n)
+
+                    val bytes = acc.toByteArray()
+                    val consumed = consumeLiveGaiaFrames(
+                        data = bytes,
+                        onEnabled = { en -> curEnabled = en },
+                        onAdaptive = { ad -> curAdaptive = ad },
+                        onLevel = { lv -> curLevel = lv },
+                        onCodec = { code ->
+                            val (label, note) = mapGaiaCodecByte(code)
+                            if (label.isNotBlank() || note.isNotBlank()) {
+                                mainHandler.post { onCodecUpdate(label, note) }
+                            }
+                        },
+                        onOtherNoiseFeaturePush = {
+                            val now = System.currentTimeMillis()
+                            if (now - lastPushRequeryMs >= 450L) {
+                                lastPushRequeryMs = now
+                                try {
+                                    synchronized(liveWriteLock) {
+                                        val out = socket.outputStream
+                                        out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_CONTROL_ENABLED, ByteArray(0)))
+                                        out.flush()
+                                        out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_MODE, ByteArray(0)))
+                                        out.flush()
+                                        out.write(buildSennheiserGaiaV3(CMD_GET_TRANSPARENCY_LEVEL, ByteArray(0)))
+                                        out.flush()
+                                    }
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        },
+                        onNoiseChanged = {
+                            val resolvedLevel = (curLevel ?: 0).coerceIn(0, 100)
+                            val resolvedMode = when {
+                                curEnabled == false -> SennheiserNoiseMode.OFF
+                                curAdaptive == true -> SennheiserNoiseMode.ADAPTIVE
+                                else -> SennheiserNoiseMode.CUSTOM
+                            }
+                            mainHandler.post {
+                                onNoiseState(
+                                    SennheiserNoiseControlSnapshot(resolvedMode, resolvedLevel),
+                                    "Live · синхронізовано"
+                                )
+                            }
+                        }
+                    )
+                    if (consumed > 0) {
+                        acc.reset()
+                        if (consumed < bytes.size) {
+                            acc.write(bytes, consumed, bytes.size - consumed)
+                        }
+                    } else if (bytes.size > 4096) {
+                        acc.reset()
+                    }
+                }
+            } catch (t: Throwable) {
+                if (liveSessionRunning.get()) {
+                    Log.w(TAG, "Live GAIA v3 session ended: ${t.message}")
+                }
+            } finally {
+                try { socket?.close() } catch (_: Throwable) {}
+                if (liveSocket === socket) {
+                    liveSocket = null
+                }
+                liveSessionRunning.set(false)
+                Log.d(TAG, "Live GAIA v3 session closed")
+            }
+        }, "SennGaiaLive")
+        thread.isDaemon = true
+        liveThread = thread
+        thread.start()
+    }
+
+    fun stopLiveSession() {
+        liveSessionRunning.set(false)
+        val sock = liveSocket
+        liveSocket = null
+        liveDeviceAddress = ""
+        try { sock?.close() } catch (_: Throwable) {}
+        try { liveThread?.interrupt() } catch (_: Throwable) {}
+        liveThread = null
+    }
+
+    private fun consumeLiveGaiaFrames(
+        data: ByteArray,
+        onEnabled: (Boolean) -> Unit,
+        onAdaptive: (Boolean) -> Unit,
+        onLevel: (Int) -> Unit,
+        onCodec: (Int) -> Unit,
+        onOtherNoiseFeaturePush: () -> Unit,
+        onNoiseChanged: () -> Unit
+    ): Int {
+        var i = 0
+        var noiseUpdated = false
+        var unknownNoisePush = false
+
+        while (i + 8 <= data.size) {
+            if ((data[i].toInt() and 0xFF) == 0xFF && (data[i + 1].toInt() and 0xFF) == 0x03) {
+                val payloadLen = data[i + 3].toInt() and 0xFF
+                if (i + 8 + payloadLen > data.size) break
+                val vendor = ((data[i + 4].toInt() and 0xFF) shl 8) or (data[i + 5].toInt() and 0xFF)
+                val cmdId = ((data[i + 6].toInt() and 0xFF) shl 8) or (data[i + 7].toInt() and 0xFF)
+                if (vendor == VENDOR_SENNHEISER && payloadLen >= 1) {
+                    val baseCmd = cmdId and 0xFE7F
+                    val feature = cmdId shr 9
+                    val isNotification = (cmdId and 0x0180) == 0x0080
+                    val payloadStart = i + 8
+                    val lastByte = data[payloadStart + payloadLen - 1].toInt() and 0xFF
+
+                    when (baseCmd) {
+                        CMD_GET_CODEC -> {
+                            onCodec(lastByte)
+                        }
+                        CMD_GET_NOISE_CONTROL_ENABLED, CMD_SET_NOISE_CONTROL_ENABLED -> {
+                            onEnabled(lastByte != 0)
+                            noiseUpdated = true
+                        }
+                        CMD_GET_TRANSPARENCY_LEVEL, CMD_SET_TRANSPARENCY_LEVEL -> {
+                            if (lastByte in 0..100) {
+                                onLevel(lastByte)
+                                noiseUpdated = true
+                            }
+                        }
+                        CMD_GET_NOISE_MODE, CMD_SET_NOISE_MODE -> {
+                            val startOffset = if (payloadLen % 2 == 1 && (data[payloadStart].toInt() and 0xFF) == 0x00) 1 else 0
+                            var p = startOffset
+                            while (p + 1 < payloadLen) {
+                                val key = data[payloadStart + p].toInt() and 0xFF
+                                val value = data[payloadStart + p + 1].toInt() and 0xFF
+                                if (key == 0x03 && (value == 0x00 || value == 0x01)) {
+                                    onAdaptive(value == 0x01)
+                                    noiseUpdated = true
+                                    break
+                                }
+                                p += 2
+                            }
+                        }
+                        else -> {
+                            if (feature == FEATURE_NOISE_CONTROL && isNotification) {
+                                unknownNoisePush = true
+                            }
+                        }
+                    }
+                }
+                i += 8 + payloadLen
+            } else {
+                i++
+            }
+        }
+
+        if (noiseUpdated) onNoiseChanged()
+        if (unknownNoisePush) onOtherNoiseFeaturePush()
+        return i
+    }
 
     @SuppressLint("MissingPermission")
     fun applyAncMode(
@@ -74,6 +320,55 @@ object SennheiserAncController {
         }
 
         executor.execute {
+            val statusText = when (noiseMode) {
+                SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
+                SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
+                SennheiserNoiseMode.CUSTOM -> {
+                    val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
+                    val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
+                    "Застосовано: ANC ${ancPct}% · Проз. ${trPct}%"
+                }
+            }
+
+            // Fast path: reuse open foreground live GAIA socket (instant response, zero RFCOMM collision)
+            val existingLive = liveSocket
+            if (isLiveSessionActiveFor(deviceAddress) && existingLive != null) {
+                try {
+                    synchronized(liveWriteLock) {
+                        val out = existingLive.outputStream
+                        when (noiseMode) {
+                            SennheiserNoiseMode.OFF -> {
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x00)))
+                                out.flush()
+                            }
+                            SennheiserNoiseMode.ADAPTIVE -> {
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                                out.flush()
+                                Thread.sleep(80L)
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x01)))
+                                out.flush()
+                            }
+                            SennheiserNoiseMode.CUSTOM -> {
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_CONTROL_ENABLED, byteArrayOf(0x01)))
+                                out.flush()
+                                Thread.sleep(80L)
+                                out.write(buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, byteArrayOf(0x03, 0x00)))
+                                out.flush()
+                                Thread.sleep(80L)
+                                out.write(buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_LEVEL, byteArrayOf(clampedLevel.toByte())))
+                                out.flush()
+                            }
+                        }
+                    }
+                    Log.d(TAG, "Sent Sennheiser GAIA v3 ($noiseMode, level=$clampedLevel) via live socket")
+                    mainHandler.post { onResult(true, statusText) }
+                    return@execute
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Live socket write failed, falling back to one-shot socket: ${t.message}")
+                    stopLiveSession()
+                }
+            }
+
             var socket: BluetoothSocket? = null
             val watchdog = Runnable {
                 try {
@@ -262,6 +557,27 @@ object SennheiserAncController {
         }
 
         executor.execute {
+            // If foreground live session is open, just nudge GET frames on it — reader loop will deliver the update
+            val existingLive = liveSocket
+            if (isLiveSessionActiveFor(deviceAddress) && existingLive != null) {
+                try {
+                    synchronized(liveWriteLock) {
+                        val out = existingLive.outputStream
+                        out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_CONTROL_ENABLED, ByteArray(0)))
+                        out.flush()
+                        Thread.sleep(50L)
+                        out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_MODE, ByteArray(0)))
+                        out.flush()
+                        Thread.sleep(50L)
+                        out.write(buildSennheiserGaiaV3(CMD_GET_TRANSPARENCY_LEVEL, ByteArray(0)))
+                        out.flush()
+                    }
+                    return@execute
+                } catch (_: Throwable) {
+                    stopLiveSession()
+                }
+            }
+
             var socket: BluetoothSocket? = null
             val watchdog = Runnable {
                 try {

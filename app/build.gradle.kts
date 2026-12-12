@@ -12,8 +12,8 @@ android {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
         targetSdk = 36
-        versionCode = 87
-        versionName = "1.18.2"
+        versionCode = 88
+        versionName = "1.18.3"
         manifestPlaceholders["appName"] = "SennHyperApp"
     }
 

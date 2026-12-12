@@ -208,7 +208,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.unit.Dp
 import com.sennheiser.hyperisland.media.AudioOutputSwitcherDialog
 import com.sennheiser.hyperisland.media.MediaCustomAction
@@ -294,6 +293,16 @@ class MainActivity : ComponentActivity() {
             == PackageManager.PERMISSION_GRANTED
         ) {
             HeadphoneMonitorService.syncConnectedState(this)
+            HeadphoneMonitorService.setAppForeground(this, true)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            HeadphoneMonitorService.setAppForeground(this, false)
         }
     }
 
@@ -1004,7 +1013,7 @@ private fun StatsTabContent(
                 }
 
                 "ANC" -> {
-                    if (state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
+                    if (state.isConnected && state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
                         SennheiserNoiseControlCard(
                             state = state,
                             onApply = { noiseMode, transparencyLevel ->
@@ -4367,28 +4376,17 @@ private fun HyperOsMediaPlayerCard(
                             )
                         }
                     } else if (media.sourceAppIcon != null) {
-                        val monoFilter = remember {
-                            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-                        }
-                        Box(
+                        Image(
+                            bitmap = media.sourceAppIcon.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(3.dp)
-                                .size(18.dp)
+                                .size(17.dp)
                                 .clip(CircleShape)
-                                .background(Color(0x88000000)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                bitmap = media.sourceAppIcon.asImageBitmap(),
-                                contentDescription = null,
-                                colorFilter = monoFilter,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                            )
-                        }
+                                .border(1.dp, Color(0xFF050507), CircleShape)
+                        )
                     }
                 }
 
@@ -4732,43 +4730,15 @@ private fun MaterialYouMediaPlayerCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (media.sourceAppMonochromeIcon != null) {
-                    Box(
+                if (media.sourceAppIcon != null) {
+                    Image(
+                        bitmap = media.sourceAppIcon.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(26.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(Color.White),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                } else if (media.sourceAppIcon != null) {
-                    val monoFilter = remember {
-                        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = media.sourceAppIcon.asImageBitmap(),
-                            contentDescription = null,
-                            colorFilter = monoFilter,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                        )
-                    }
+                    )
                 } else {
                     Box(
                         modifier = Modifier
