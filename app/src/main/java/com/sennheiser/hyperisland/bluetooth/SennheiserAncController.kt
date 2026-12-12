@@ -65,8 +65,11 @@ object SennheiserAncController {
         context: Context,
         deviceAddress: String,
         model: HeadphoneModel,
+        initialMode: SennheiserNoiseMode,
+        initialLevel: Int,
         onNoiseState: (snapshot: SennheiserNoiseControlSnapshot, statusMessage: String) -> Unit,
-        onCodecUpdate: (codecName: String, note: String) -> Unit
+        onCodecUpdate: (codecName: String, note: String) -> Unit,
+        onDebugStatus: (statusMessage: String) -> Unit = {}
     ) {
         if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) return
         if (deviceAddress.isBlank() || deviceAddress.contains("XX")) return
@@ -123,9 +126,10 @@ object SennheiserAncController {
                 val readBuf = ByteArray(256)
                 val acc = ByteArrayOutputStream()
 
-                var curEnabled: Boolean? = null
-                var curAdaptive: Boolean? = null
-                var curLevel: Int? = null
+                var curEnabled: Boolean = (initialMode != SennheiserNoiseMode.OFF)
+                var curAdaptive: Boolean = (initialMode == SennheiserNoiseMode.ADAPTIVE)
+                var curLevel: Int = initialLevel.coerceIn(0, 100)
+                val recentRx = ArrayDeque<String>()
 
                 while (liveSessionRunning.get() && socket.isConnected) {
                     val n = input.read(readBuf)
@@ -135,6 +139,12 @@ object SennheiserAncController {
                     val bytes = acc.toByteArray()
                     val consumed = consumeLiveGaiaFrames(
                         data = bytes,
+                        onFrameTrace = { trace ->
+                            recentRx.addLast(trace)
+                            while (recentRx.size > 4) recentRx.removeFirst()
+                            val summary = "Live RX: " + recentRx.joinToString(" · ")
+                            mainHandler.post { onDebugStatus(summary) }
+                        },
                         onEnabled = { en -> curEnabled = en },
                         onAdaptive = { ad -> curAdaptive = ad },
                         onLevel = { lv -> curLevel = lv },
@@ -163,16 +173,21 @@ object SennheiserAncController {
                             }
                         },
                         onNoiseChanged = {
-                            val resolvedLevel = (curLevel ?: 0).coerceIn(0, 100)
+                            val resolvedLevel = curLevel.coerceIn(0, 100)
                             val resolvedMode = when {
-                                curEnabled == false -> SennheiserNoiseMode.OFF
-                                curAdaptive == true -> SennheiserNoiseMode.ADAPTIVE
+                                !curEnabled -> SennheiserNoiseMode.OFF
+                                curAdaptive -> SennheiserNoiseMode.ADAPTIVE
                                 else -> SennheiserNoiseMode.CUSTOM
+                            }
+                            val summary = if (recentRx.isNotEmpty()) {
+                                "Live · " + recentRx.joinToString(" · ")
+                            } else {
+                                "Live · синхронізовано"
                             }
                             mainHandler.post {
                                 onNoiseState(
                                     SennheiserNoiseControlSnapshot(resolvedMode, resolvedLevel),
-                                    "Live · синхронізовано"
+                                    summary
                                 )
                             }
                         }
@@ -216,6 +231,7 @@ object SennheiserAncController {
 
     private fun consumeLiveGaiaFrames(
         data: ByteArray,
+        onFrameTrace: (String) -> Unit,
         onEnabled: (Boolean) -> Unit,
         onAdaptive: (Boolean) -> Unit,
         onLevel: (Int) -> Unit,
@@ -233,11 +249,22 @@ object SennheiserAncController {
                 if (i + 8 + payloadLen > data.size) break
                 val vendor = ((data[i + 4].toInt() and 0xFF) shl 8) or (data[i + 5].toInt() and 0xFF)
                 val cmdId = ((data[i + 6].toInt() and 0xFF) shl 8) or (data[i + 7].toInt() and 0xFF)
-                if (vendor == VENDOR_SENNHEISER && payloadLen >= 1) {
+                val payloadStart = i + 8
+                val pduType = (cmdId shr 7) and 0x03 // 0=cmd, 1=notif, 2=resp, 3=error
+
+                val hexPayload = (0 until payloadLen.coerceAtMost(6)).joinToString("") { off ->
+                    "%02X".format(data[payloadStart + off].toInt() and 0xFF)
+                }
+                val cmdHex = "%04X".format(cmdId)
+                val tag = if (pduType == 3) "ERR:$cmdHex:$hexPayload" else "$cmdHex:$hexPayload"
+                Log.d(TAG, "GAIA RX vendor=%04X pduType=%d %s".format(vendor, pduType, tag))
+                onFrameTrace(tag)
+
+                // CRITICAL: Never parse GAIA v3 Error frames (pduType == 3) as valid state!
+                if (vendor == VENDOR_SENNHEISER && pduType != 3 && payloadLen >= 1) {
                     val baseCmd = cmdId and 0xFE7F
                     val feature = cmdId shr 9
-                    val isNotification = (cmdId and 0x0180) == 0x0080
-                    val payloadStart = i + 8
+                    val isNotification = (pduType == 1)
                     val lastByte = data[payloadStart + payloadLen - 1].toInt() and 0xFF
 
                     when (baseCmd) {
@@ -627,7 +654,8 @@ object SennheiserAncController {
                 if (i + 8 + payloadLen > data.size) break
                 val vendor = ((data[i + 4].toInt() and 0xFF) shl 8) or (data[i + 5].toInt() and 0xFF)
                 val cmdId = ((data[i + 6].toInt() and 0xFF) shl 8) or (data[i + 7].toInt() and 0xFF)
-                if (vendor == VENDOR_SENNHEISER && payloadLen >= 1) {
+                val pduType = (cmdId shr 7) and 0x03
+                if (vendor == VENDOR_SENNHEISER && pduType != 3 && payloadLen >= 1) {
                     val baseCmd = cmdId and 0xFE7F
                     val payloadStart = i + 8
                     val lastByte = data[payloadStart + payloadLen - 1].toInt() and 0xFF

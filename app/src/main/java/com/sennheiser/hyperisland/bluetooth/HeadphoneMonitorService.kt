@@ -620,6 +620,8 @@ class HeadphoneMonitorService : Service() {
             context = this,
             deviceAddress = current.deviceAddress,
             model = current.model,
+            initialMode = current.sennheiserNoiseMode,
+            initialLevel = current.sennheiserTransparencyLevel,
             onNoiseState = { snapshot, statusMessage ->
                 HeadphoneStateStore.updateSennheiserNoiseControl(
                     noiseMode = snapshot.noiseMode,
@@ -637,6 +639,9 @@ class HeadphoneMonitorService : Service() {
                 if (codec.isNotBlank() && latest.isConnected && !latest.isTestMode && autoDismissRunnable != null) {
                     dispatchIsland(latest, expandIsland = false)
                 }
+            },
+            onDebugStatus = { debugMsg ->
+                HeadphoneStateStore.updateAncStatus(debugMsg)
             }
         )
     }
