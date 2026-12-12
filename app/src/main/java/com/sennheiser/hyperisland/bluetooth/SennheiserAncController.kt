@@ -90,14 +90,33 @@ object SennheiserAncController {
                     return@Thread
                 }
 
-                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
-                socket.connect()
+                var connectedSock: BluetoothSocket? = null
+                var lastErr: Throwable? = null
+                for (attempt in 1..2) {
+                    if (!liveSessionRunning.get()) return@Thread
+                    try {
+                        val s = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                        s.connect()
+                        connectedSock = s
+                        break
+                    } catch (e: Throwable) {
+                        lastErr = e
+                        if (attempt == 1 && liveSessionRunning.get()) {
+                            Thread.sleep(650L)
+                        }
+                    }
+                }
+                if (connectedSock == null) {
+                    throw (lastErr ?: IllegalStateException("RFCOMM connect failed"))
+                }
+                socket = connectedSock
                 if (!liveSessionRunning.get()) {
                     try { socket.close() } catch (_: Throwable) {}
                     return@Thread
                 }
                 liveSocket = socket
                 Log.d(TAG, "Live GAIA v3 session connected to $deviceAddress")
+                mainHandler.post { onDebugStatus("Live GAIA підключено · очікування RX...") }
 
                 // Subscribe to Noise Control (feature 13) and Audio/Codec (feature 4) push notifications,
                 // then request initial state snapshot.
@@ -204,6 +223,7 @@ object SennheiserAncController {
             } catch (t: Throwable) {
                 if (liveSessionRunning.get()) {
                     Log.w(TAG, "Live GAIA v3 session ended: ${t.message}")
+                    mainHandler.post { onDebugStatus("Live GAIA: ${t.message ?: "канал зайнятий"}") }
                 }
             } finally {
                 try { socket?.close() } catch (_: Throwable) {}
@@ -606,7 +626,7 @@ object SennheiserAncController {
                 }
 
                 if (enabledState != null || adaptiveState != null || levelState != null) {
-                    val resolvedLevel = (levelState ?: 0).coerceIn(0, 100)
+                    val resolvedLevel = (levelState ?: com.sennheiser.hyperisland.model.HeadphoneStateStore.state.value.sennheiserTransparencyLevel).coerceIn(0, 100)
                     val resolvedMode = when {
                         enabledState == false -> SennheiserNoiseMode.OFF
                         adaptiveState == true -> SennheiserNoiseMode.ADAPTIVE

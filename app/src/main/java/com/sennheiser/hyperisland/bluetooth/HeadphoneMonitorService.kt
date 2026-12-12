@@ -78,7 +78,9 @@ class HeadphoneMonitorService : Service() {
                 val current = HeadphoneStateStore.state.value
                 if (!current.isTestMode) {
                     syncConnectedDevices(showIsland = false, markDisconnectedIfNone = true)
-                    querySennheiserNoiseControlIfNeeded(force = false)
+                    if (isAppInForeground) {
+                        ensureSennheiserLiveSession()
+                    }
                 }
             }
 
@@ -296,8 +298,11 @@ class HeadphoneMonitorService : Service() {
                     when (curBefore.model.brand) {
                         HeadphoneBrand.SENNHEISER -> {
                             lastGaiaCodecQueryMs = System.currentTimeMillis()
-                            SennheiserAncController.queryActiveCodec(this, addr, onProtocolCodec)
-                            querySennheiserNoiseControlIfNeeded(force = true)
+                            if (isAppInForeground) {
+                                ensureSennheiserLiveSession()
+                            } else {
+                                SennheiserAncController.queryActiveCodec(this, addr, onProtocolCodec)
+                            }
                         }
                         HeadphoneBrand.SONY -> {
                             lastGaiaCodecQueryMs = System.currentTimeMillis()
@@ -584,6 +589,13 @@ class HeadphoneMonitorService : Service() {
         val current = HeadphoneStateStore.state.value
         if (!current.isConnected || current.isTestMode || current.deviceAddress.isBlank()) return
         if (current.model.brand != HeadphoneBrand.SENNHEISER || !current.model.supportsAnc) return
+        if (isAppInForeground && !SennheiserAncController.isLiveSessionActiveFor(current.deviceAddress)) {
+            if (force) {
+                HeadphoneStateStore.updateAncStatus("Підключення Live GAIA...")
+            }
+            ensureSennheiserLiveSession()
+            return
+        }
         val now = System.currentTimeMillis()
         if (!force && (now - lastSennNoiseQueryMs) < 4000L) return
         lastSennNoiseQueryMs = now
