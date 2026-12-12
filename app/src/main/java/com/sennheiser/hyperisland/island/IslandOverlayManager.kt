@@ -151,12 +151,15 @@ class IslandOverlayManager(private val context: Context) {
             maxLines = 1
         }
 
-        val codecPart = if (state.codecName.isNotBlank()) " · ${state.codecName}" else ""
         val subtitleView = TextView(context).apply {
             text = if (!state.isConnected) {
                 "Навушники не підключено"
             } else if (state.batteryLevel in 0..100) {
-                "${state.ancMode.shortLabel}$codecPart · ≈ ${state.estimatedHoursLeft} год"
+                listOfNotNull(
+                    state.ancMode.shortLabel.takeIf { state.model.supportsAnc },
+                    state.codecName.takeIf { it.isNotBlank() },
+                    "≈ ${state.estimatedHoursLeft} год"
+                ).joinToString(" · ")
             } else {
                 "Підключено по Bluetooth"
             }

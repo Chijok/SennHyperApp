@@ -2073,7 +2073,7 @@ private fun ExpandedCardStyleVisual(
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text("${model.displayName} · $batteryLevel%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("${ancMode.fullLabel} · $codecName", color = Color(0xFF94A3B8), fontSize = 10.sp)
+                            Text(if (model.supportsAnc) "${ancMode.fullLabel} · $codecName" else codecName, color = Color(0xFF94A3B8), fontSize = 10.sp)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2428,7 +2428,7 @@ private fun HyperIslandPreview(
                         "Навушники не підключено"
                     } else {
                         listOfNotNull(
-                            state.ancMode.shortLabel,
+                            state.ancMode.shortLabel.takeIf { state.model.supportsAnc },
                             codecLabel.takeIf { it.isNotBlank() },
                             if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
                         ).joinToString(" · ")
