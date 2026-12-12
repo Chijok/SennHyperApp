@@ -31,8 +31,11 @@ object SennheiserAncController {
     private const val VENDOR_SENNHEISER = 0x0495
     private const val CMD_GET_CODEC = 0x0800
     private const val CMD_SET_NOISE_MODE = 0x1A00
+    private const val CMD_GET_NOISE_MODE = 0x1A01
     private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A02
+    private const val CMD_GET_TRANSPARENCY_LEVEL = 0x1A03
     private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A04
+    private const val CMD_GET_NOISE_CONTROL_ENABLED = 0x1A05
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -211,7 +214,11 @@ object SennheiserAncController {
                 val statusText = when (noiseMode) {
                     SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
                     SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
-                    SennheiserNoiseMode.CUSTOM -> "Застосовано: ANC ${100 - clampedLevel}% · Проз. ${clampedLevel}%"
+                    SennheiserNoiseMode.CUSTOM -> {
+                        val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
+                        val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
+                        "Застосовано: ANC ${ancPct}% · Проз. ${trPct}%"
+                    }
                 }
                 Log.d(TAG, "Sent Sennheiser GAIA v3 noise control ($noiseMode, level=$clampedLevel) to $deviceAddress")
                 mainHandler.post { onResult(true, statusText) }
@@ -227,6 +234,180 @@ object SennheiserAncController {
                 }
             }
         }
+    }
+
+    data class SennheiserNoiseControlSnapshot(
+        val noiseMode: SennheiserNoiseMode,
+        val transparencyLevel: Int
+    )
+
+    /**
+     * Reads current noise-control state (enabled, Adaptive vs Custom, transparency/ANC level)
+     * directly from Sennheiser headphones via GAIA v3 GET commands 0x1A05, 0x1A01, 0x1A03.
+     */
+    @SuppressLint("MissingPermission")
+    fun querySennheiserNoiseControl(
+        context: Context,
+        deviceAddress: String,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (snapshot: SennheiserNoiseControlSnapshot?, statusMessage: String) -> Unit
+    ) {
+        if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) {
+            onResult(null, "")
+            return
+        }
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) {
+            onResult(null, "")
+            return
+        }
+
+        executor.execute {
+            var socket: BluetoothSocket? = null
+            val watchdog = Runnable {
+                try {
+                    socket?.close()
+                } catch (_: Throwable) {
+                }
+            }
+            mainHandler.postDelayed(watchdog, 4000L)
+
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress)
+                if (device == null) {
+                    mainHandler.removeCallbacks(watchdog)
+                    mainHandler.post { onResult(null, "") }
+                    return@execute
+                }
+
+                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                socket.connect()
+
+                val out = socket.outputStream
+                out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_CONTROL_ENABLED, ByteArray(0)))
+                out.flush()
+                Thread.sleep(60L)
+                out.write(buildSennheiserGaiaV3(CMD_GET_NOISE_MODE, ByteArray(0)))
+                out.flush()
+                Thread.sleep(60L)
+                out.write(buildSennheiserGaiaV3(CMD_GET_TRANSPARENCY_LEVEL, ByteArray(0)))
+                out.flush()
+
+                val input = socket.inputStream
+                val acc = ByteArrayOutputStream()
+                val buf = ByteArray(256)
+                val deadline = System.currentTimeMillis() + 1800L
+
+                var enabledState: Boolean? = null
+                var adaptiveState: Boolean? = null
+                var levelState: Int? = null
+
+                while (System.currentTimeMillis() < deadline &&
+                    (enabledState == null || adaptiveState == null || levelState == null)
+                ) {
+                    if (input.available() > 0) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        acc.write(buf, 0, n)
+                        val parsed = parseNoiseControlFrames(acc.toByteArray())
+                        if (parsed.enabled != null) enabledState = parsed.enabled
+                        if (parsed.adaptive != null) adaptiveState = parsed.adaptive
+                        if (parsed.level != null) levelState = parsed.level
+                    } else {
+                        Thread.sleep(40L)
+                    }
+                }
+
+                mainHandler.removeCallbacks(watchdog)
+                try {
+                    socket.close()
+                } catch (_: Throwable) {
+                }
+
+                if (enabledState != null || adaptiveState != null || levelState != null) {
+                    val resolvedLevel = (levelState ?: 0).coerceIn(0, 100)
+                    val resolvedMode = when {
+                        enabledState == false -> SennheiserNoiseMode.OFF
+                        adaptiveState == true -> SennheiserNoiseMode.ADAPTIVE
+                        else -> SennheiserNoiseMode.CUSTOM
+                    }
+                    Log.d(
+                        TAG,
+                        "GAIA v3 noise query -> enabled=$enabledState adaptive=$adaptiveState level=$levelState => $resolvedMode ($resolvedLevel)"
+                    )
+                    mainHandler.post {
+                        onResult(
+                            SennheiserNoiseControlSnapshot(resolvedMode, resolvedLevel),
+                            "Синхронізовано з навушниками"
+                        )
+                    }
+                } else {
+                    mainHandler.post { onResult(null, "") }
+                }
+            } catch (t: Throwable) {
+                mainHandler.removeCallbacks(watchdog)
+                try {
+                    socket?.close()
+                } catch (_: Throwable) {
+                }
+                Log.w(TAG, "GAIA v3 noise query failed: ${t.message}")
+                mainHandler.post { onResult(null, "") }
+            }
+        }
+    }
+
+    private data class ParsedNoiseControl(
+        val enabled: Boolean? = null,
+        val adaptive: Boolean? = null,
+        val level: Int? = null
+    )
+
+    private fun parseNoiseControlFrames(data: ByteArray): ParsedNoiseControl {
+        var enabled: Boolean? = null
+        var adaptive: Boolean? = null
+        var level: Int? = null
+        var i = 0
+        while (i + 8 <= data.size) {
+            if ((data[i].toInt() and 0xFF) == 0xFF && (data[i + 1].toInt() and 0xFF) == 0x03) {
+                val payloadLen = data[i + 3].toInt() and 0xFF
+                if (i + 8 + payloadLen > data.size) break
+                val vendor = ((data[i + 4].toInt() and 0xFF) shl 8) or (data[i + 5].toInt() and 0xFF)
+                val cmdId = ((data[i + 6].toInt() and 0xFF) shl 8) or (data[i + 7].toInt() and 0xFF)
+                if (vendor == VENDOR_SENNHEISER && payloadLen >= 1) {
+                    val baseCmd = cmdId and 0xFE7F
+                    val payloadStart = i + 8
+                    val lastByte = data[payloadStart + payloadLen - 1].toInt() and 0xFF
+                    when (baseCmd) {
+                        CMD_GET_NOISE_CONTROL_ENABLED, CMD_SET_NOISE_CONTROL_ENABLED -> {
+                            enabled = (lastByte != 0)
+                        }
+                        CMD_GET_TRANSPARENCY_LEVEL, CMD_SET_TRANSPARENCY_LEVEL -> {
+                            if (lastByte in 0..100) {
+                                level = lastByte
+                            }
+                        }
+                        CMD_GET_NOISE_MODE, CMD_SET_NOISE_MODE -> {
+                            // Payload can be [id, val, ...] or [status(0x00), id, val, ...]
+                            val startOffset = if (payloadLen % 2 == 1 && (data[payloadStart].toInt() and 0xFF) == 0x00) 1 else 0
+                            var p = startOffset
+                            while (p + 1 < payloadLen) {
+                                val key = data[payloadStart + p].toInt() and 0xFF
+                                val value = data[payloadStart + p + 1].toInt() and 0xFF
+                                if (key == 0x03 && (value == 0x00 || value == 0x01)) {
+                                    adaptive = (value == 0x01)
+                                    break
+                                }
+                                p += 2
+                            }
+                        }
+                    }
+                }
+                i += 8 + payloadLen
+            } else {
+                i++
+            }
+        }
+        return ParsedNoiseControl(enabled = enabled, adaptive = adaptive, level = level)
     }
 
     /**
