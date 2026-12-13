@@ -46,6 +46,8 @@ class HeadphoneMonitorService : Service() {
     private var lastSennNoiseQueryMs: Long = 0L
     private var isAppInForeground: Boolean = false
     private var liveAttemptedThisForeground: Boolean = false
+    private val triggeredLowBatteryThresholds = mutableSetOf<Int>()
+    private var lowBatteryAlertDeviceMac: String = ""
     private var pendingCodecQueryRunnable: Runnable? = null
     private var pendingBatteryFallbackRunnable: Runnable? = null
 
@@ -531,12 +533,40 @@ class HeadphoneMonitorService : Service() {
         if (isAppInForeground) {
             ensureSennheiserLiveSession()
         }
-        if (showIsland) {
+        val lowBatteryAlert = shouldTriggerLowBatteryAlert(
+            deviceAddress = device.address ?: "",
+            batteryLevel = batteryLevel,
+            isInitialConnect = showIsland
+        )
+        if (showIsland || lowBatteryAlert) {
             dispatchIsland(newState, expandIsland = true)
-            if (resetTimer) {
+            if (resetTimer || lowBatteryAlert) {
                 scheduleAutoDismiss()
             }
         }
+    }
+
+    private fun shouldTriggerLowBatteryAlert(
+        deviceAddress: String,
+        batteryLevel: Int,
+        isInitialConnect: Boolean
+    ): Boolean {
+        if (!prefs.enableLowBatteryAlerts || batteryLevel !in 1..100) return false
+        if (!lowBatteryAlertDeviceMac.equals(deviceAddress, ignoreCase = true)) {
+            triggeredLowBatteryThresholds.clear()
+            lowBatteryAlertDeviceMac = deviceAddress
+        }
+        // Reset a threshold once battery is charged at least +5% above it (prevents jitter spam)
+        triggeredLowBatteryThresholds.removeAll { threshold -> batteryLevel >= threshold + 5 }
+
+        val crossed = LOW_BATTERY_THRESHOLDS.filter { threshold ->
+            batteryLevel <= threshold && threshold !in triggeredLowBatteryThresholds
+        }
+        if (crossed.isEmpty()) return false
+        // Mark all crossed thresholds as triggered (e.g. HFP jumping 20% -> 10% fires once)
+        triggeredLowBatteryThresholds.addAll(crossed)
+        // Avoid double-firing on top of the initial connection island
+        return !isInitialConnect
     }
 
     private fun handleAncModeChange(mode: AncMode) {
@@ -672,7 +702,9 @@ class HeadphoneMonitorService : Service() {
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
         cancelPendingBatteryFallback()
-        lastConnectedMac = "" 
+        lastConnectedMac = ""
+        triggeredLowBatteryThresholds.clear()
+        lowBatteryAlertDeviceMac = ""
         HeadphoneStateStore.markDisconnected()
         hyperIslandNotifier.dismiss()
         overlayManager.dismiss()
@@ -699,6 +731,7 @@ class HeadphoneMonitorService : Service() {
     companion object {
         private const val SERVICE_CHANNEL_ID = "sennheiser_monitor_service_channel"
         private const val SERVICE_NOTIFICATION_ID = 4200
+        private val LOW_BATTERY_THRESHOLDS = listOf(15, 10, 5)
 
         private const val ACTION_DEVICE_CONNECTED = "com.sennheiser.hyperisland.ACTION_CONNECTED"
         private const val ACTION_DEVICE_DISCONNECTED = "com.sennheiser.hyperisland.ACTION_DISCONNECTED"

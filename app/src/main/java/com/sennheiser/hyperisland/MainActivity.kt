@@ -381,6 +381,7 @@ private fun SennHyperAppRoot(
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
+    var lowBatteryAlertsEnabled by remember { mutableStateOf(prefs.enableLowBatteryAlerts) }
     var showAudioOutputDialog by remember { mutableStateOf(false) }
     val rootMediaState by MediaPlaybackController.state.collectAsState()
     val rootView = LocalView.current
@@ -557,6 +558,8 @@ private fun SennHyperAppRoot(
                             batteryLevel = previewLevel,
                             codecName = previewModel.defaultPreviewCodec,
                             ancMode = state.ancMode,
+                            sennheiserNoiseMode = state.sennheiserNoiseMode,
+                            sennheiserTransparencyLevel = state.sennheiserTransparencyLevel,
                             source = BatterySource.SIMULATED,
                             lastUpdatedMs = System.currentTimeMillis()
                         )
@@ -701,6 +704,11 @@ private fun SennHyperAppRoot(
                     onCustomOutputMenuChange = {
                         customOutputMenuEnabled = it
                         prefs.enableCustomOutputMenu = it
+                    },
+                    lowBatteryAlertsEnabled = lowBatteryAlertsEnabled,
+                    onLowBatteryAlertsChange = {
+                        lowBatteryAlertsEnabled = it
+                        prefs.enableLowBatteryAlerts = it
                     },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
@@ -1354,6 +1362,8 @@ private fun SettingsTabContent(
     onTestModeChange: (Boolean) -> Unit,
     customOutputMenuEnabled: Boolean,
     onCustomOutputMenuChange: (Boolean) -> Unit,
+    lowBatteryAlertsEnabled: Boolean,
+    onLowBatteryAlertsChange: (Boolean) -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
@@ -1519,6 +1529,14 @@ private fun SettingsTabContent(
                     )
                 },
                 {
+                    ToggleRow(
+                        title = "Попередження про низький заряд",
+                        subtitle = "Показувати острівець на 15%, 10% і 5% заряду",
+                        checked = lowBatteryAlertsEnabled,
+                        onCheckedChange = onLowBatteryAlertsChange
+                    )
+                },
+                {
                     Column {
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
@@ -1602,6 +1620,15 @@ private fun SettingsTabContent(
                 subtitle = "Тематичне меню гучності та пристроїв замість системного",
                 checked = customOutputMenuEnabled,
                 onCheckedChange = onCustomOutputMenuChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Попередження про низький заряд",
+                subtitle = "Показувати острівець на 15%, 10% і 5% заряду",
+                checked = lowBatteryAlertsEnabled,
+                onCheckedChange = onLowBatteryAlertsChange
             )
 
             Spacer(Modifier.height(14.dp))
