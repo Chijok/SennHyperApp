@@ -98,5 +98,38 @@
                 <action android:name="com.sennheiser.hyperisland.ACTION_ANC_OFF" />
             </intent-filter>
         </receiver>
+
+        <activity
+            android:name=".qs.QuickControlPanelActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:theme="@style/Theme.SennheiserQuickPanel" />
+
+        <activity
+            android:name=".qs.CompanionLaunchActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.SennheiserQuickPanel">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".qs.HeadphoneQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_accentum_plus"
+            android:label="Навушники"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
     </application>
 </manifest>

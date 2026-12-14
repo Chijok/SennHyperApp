@@ -30,6 +30,7 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import com.sennheiser.hyperisland.qs.HeadphoneQuickTileService
 
 class HeadphoneMonitorService : Service() {
 
@@ -544,6 +545,7 @@ class HeadphoneMonitorService : Service() {
             lastUpdatedMs = System.currentTimeMillis()
         )
         HeadphoneStateStore.update(newState)
+        HeadphoneQuickTileService.requestUpdate(this)
         if (isAppInForeground) {
             ensureSennheiserLiveSession()
         }
@@ -589,6 +591,7 @@ class HeadphoneMonitorService : Service() {
 
     private fun handleAncModeChange(mode: AncMode) {
         HeadphoneStateStore.updateAncMode(mode, "Перемикання...")
+        HeadphoneQuickTileService.requestUpdate(this)
         val current = HeadphoneStateStore.state.value
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
             SennheiserAncController.applyAncMode(this, current.deviceAddress, mode, current.model) { _, message ->
@@ -607,6 +610,7 @@ class HeadphoneMonitorService : Service() {
     private fun handleSennheiserNoiseControlChange(mode: SennheiserNoiseMode, transparencyLevel: Int) {
         val clampedLevel = transparencyLevel.coerceIn(0, 100)
         HeadphoneStateStore.updateSennheiserNoiseControl(mode, clampedLevel, "Перемикання...")
+        HeadphoneQuickTileService.requestUpdate(this)
         val current = HeadphoneStateStore.state.value
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
             SennheiserAncController.applySennheiserNoiseControl(
@@ -726,6 +730,7 @@ class HeadphoneMonitorService : Service() {
         lastBroadcastCodecMac = ""
         lastBroadcastCodecName = ""
         HeadphoneStateStore.markDisconnected()
+        HeadphoneQuickTileService.requestUpdate(this)
         hyperIslandNotifier.dismiss()
         overlayManager.dismiss()
     }
