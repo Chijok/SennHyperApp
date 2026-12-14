@@ -62,7 +62,7 @@ class HeadphoneQuickTileService : TileService() {
         val model = if (rawState.isConnected && !rawState.isTestMode) {
             prefs.resolveModel(rawState.deviceName)
         } else {
-            prefs.resolveModel(rawState.deviceName.ifBlank { "ACCENTUM Plus" })
+            if (prefs.enableTestMode) prefs.resolveModel("ACCENTUM Plus") else prefs.resolveLastConnectedModel()
         }
 
         tile.icon = Icon.createWithResource(this, R.drawable.ic_accentum_plus)

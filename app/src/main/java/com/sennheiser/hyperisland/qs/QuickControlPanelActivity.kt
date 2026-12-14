@@ -235,8 +235,8 @@ private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
             subCardBorder = Color.Transparent,
             panelCornerDp = 26,
             subCardCornerDp = 18,
-            buttonBg = Color(0xFF009CDE),
-            buttonBorder = Color.Transparent,
+            buttonBg = Color(0xFF141518),
+            buttonBorder = Color(0xFF2E333C),
             buttonText = Color.White,
             buttonCornerDp = 14,
             volTrackBg = Color(0xFF23262D),
@@ -300,25 +300,35 @@ private fun QuickControlPanelScreen(
     val rawState by HeadphoneStateStore.state.collectAsState()
     val style = rememberQuickPanelStyle(uiTheme)
 
-    val resolvedModel = remember(rawState.deviceName, prefs.manualModelPref) {
-        prefs.resolveModel(rawState.deviceName.ifBlank { "ACCENTUM Plus" })
-    }
     val state = when {
-        rawState.isConnected && !rawState.isTestMode -> rawState.copy(model = resolvedModel)
-        prefs.enableTestMode -> HeadphoneState(
-            isConnected = true,
-            isTestMode = true,
-            deviceName = resolvedModel.displayName,
-            deviceAddress = "00:1B:66:XX:XX:XX",
-            model = resolvedModel,
-            batteryLevel = 80,
-            codecName = resolvedModel.defaultPreviewCodec,
-            ancMode = rawState.ancMode,
-            sennheiserNoiseMode = rawState.sennheiserNoiseMode,
-            sennheiserTransparencyLevel = rawState.sennheiserTransparencyLevel,
-            source = BatterySource.SIMULATED
-        )
-        else -> rawState.copy(model = resolvedModel)
+        rawState.isConnected && !rawState.isTestMode -> {
+            val liveModel = prefs.resolveModel(rawState.deviceName)
+            rawState.copy(model = liveModel)
+        }
+        prefs.enableTestMode -> {
+            val testModel = prefs.resolveModel("ACCENTUM Plus")
+            HeadphoneState(
+                isConnected = true,
+                isTestMode = true,
+                deviceName = testModel.displayName,
+                deviceAddress = "00:1B:66:XX:XX:XX",
+                model = testModel,
+                batteryLevel = 80,
+                codecName = testModel.defaultPreviewCodec,
+                ancMode = rawState.ancMode,
+                sennheiserNoiseMode = rawState.sennheiserNoiseMode,
+                sennheiserTransparencyLevel = rawState.sennheiserTransparencyLevel,
+                source = BatterySource.SIMULATED
+            )
+        }
+        else -> {
+            val lastModel = prefs.resolveLastConnectedModel()
+            val lastName = prefs.lastConnectedDeviceName.ifBlank { lastModel.displayName }
+            rawState.copy(
+                deviceName = lastName,
+                model = lastModel
+            )
+        }
     }
 
     val initialVol = remember { MediaPlaybackController.getMediaVolume(context) }
@@ -432,7 +442,7 @@ private fun QuickControlPanelScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = if (state.isConnected) state.deviceName.ifBlank { state.model.displayName } else state.model.displayName,
+                        text = state.deviceName.ifBlank { state.model.displayName },
                         color = Color.White,
                         fontSize = if (isOneUi) 19.sp else 18.sp,
                         lineHeight = 24.sp,
@@ -701,7 +711,7 @@ private fun QuickControlPanelScreen(
                     text = "Додаткові налаштування",
                     color = style.buttonText,
                     fontSize = 14.5.sp,
-                    fontWeight = if (isOneUi || isScp) FontWeight.SemiBold else FontWeight.Medium
+                    fontWeight = if (isOneUi) FontWeight.SemiBold else FontWeight.Medium
                 )
             }
         }

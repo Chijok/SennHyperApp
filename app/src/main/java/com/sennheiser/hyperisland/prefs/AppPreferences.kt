@@ -211,6 +211,29 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_STATS_BLOCK_ORDER, finalOrder.joinToString(",")).apply()
         }
 
+    var lastConnectedDeviceName: String
+        get() = prefs.getString(KEY_LAST_CONNECTED_DEVICE_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_CONNECTED_DEVICE_NAME, value).apply()
+
+    var lastConnectedModelPref: String
+        get() = prefs.getString(KEY_LAST_CONNECTED_MODEL_PREF, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_CONNECTED_MODEL_PREF, value).apply()
+
+    fun rememberLastConnectedDevice(deviceName: String, model: HeadphoneModel) {
+        prefs.edit()
+            .putString(KEY_LAST_CONNECTED_DEVICE_NAME, deviceName)
+            .putString(KEY_LAST_CONNECTED_MODEL_PREF, model.prefValue)
+            .apply()
+    }
+
+    fun resolveLastConnectedModel(): HeadphoneModel {
+        HeadphoneModel.fromPref(lastConnectedModelPref)?.let { return it }
+        if (lastConnectedDeviceName.isNotBlank()) {
+            return HeadphoneModel.detectFromName(lastConnectedDeviceName)
+        }
+        return resolveModel("ACCENTUM Plus")
+    }
+
     fun resolveModel(deviceName: String?): HeadphoneModel {
         return HeadphoneModel.fromPref(manualModelPref) ?: HeadphoneModel.detectFromName(deviceName)
     }
@@ -233,6 +256,8 @@ class AppPreferences(context: Context) {
     companion object {
         private const val PREFS_NAME = "sennheiser_hyper_island_prefs"
         private const val KEY_TARGET_MAC = "target_device_mac"
+        private const val KEY_LAST_CONNECTED_DEVICE_NAME = "last_connected_device_name"
+        private const val KEY_LAST_CONNECTED_MODEL_PREF = "last_connected_model_pref"
         private const val KEY_NAME_FILTER = "target_name_filter"
         private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
