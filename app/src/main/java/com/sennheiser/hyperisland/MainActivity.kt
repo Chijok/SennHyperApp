@@ -7,6 +7,7 @@ import android.content.Context
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
+import android.widget.Toast
 import android.graphics.drawable.Icon as AndroidIcon
 import android.content.pm.PackageManager
 import android.net.Uri
