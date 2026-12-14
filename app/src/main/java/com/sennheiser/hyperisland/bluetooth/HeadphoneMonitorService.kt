@@ -48,6 +48,8 @@ class HeadphoneMonitorService : Service() {
     private var liveAttemptedThisForeground: Boolean = false
     private val triggeredLowBatteryThresholds = mutableSetOf<Int>()
     private var lowBatteryAlertDeviceMac: String = ""
+    private var lastBroadcastCodecMac: String = ""
+    private var lastBroadcastCodecName: String = ""
     private var pendingCodecQueryRunnable: Runnable? = null
     private var pendingBatteryFallbackRunnable: Runnable? = null
 
@@ -120,7 +122,10 @@ class HeadphoneMonitorService : Service() {
 
             ACTION_CODEC_UPDATED -> {
                 val codec = intent.getStringExtra(EXTRA_CODEC_NAME).orEmpty()
+                val mac = intent.getStringExtra(EXTRA_CODEC_DEVICE_MAC).orEmpty()
                 if (codec.isNotBlank()) {
+                    lastBroadcastCodecMac = mac
+                    lastBroadcastCodecName = codec
                     HeadphoneStateStore.updateCodec(codec, "")
                     val cur = HeadphoneStateStore.state.value
                     if (cur.isConnected && !cur.isTestMode && autoDismissRunnable != null) {
@@ -512,6 +517,15 @@ class HeadphoneMonitorService : Service() {
         val sameRealDevice = !prev.isTestMode &&
             prev.deviceAddress.isNotBlank() &&
             prev.deviceAddress.equals(device.address, ignoreCase = true)
+        val cachedBroadcastCodec = if (
+            lastBroadcastCodecName.isNotBlank() &&
+            (lastBroadcastCodecMac.isBlank() || lastBroadcastCodecMac.equals(device.address, ignoreCase = true))
+        ) lastBroadcastCodecName else ""
+        val preservedCodec = when {
+            sameRealDevice && prev.codecName.isNotBlank() -> prev.codecName
+            cachedBroadcastCodec.isNotBlank() -> cachedBroadcastCodec
+            else -> ""
+        }
         val newState = HeadphoneState(
             isConnected = true,
             isTestMode = false,
@@ -519,8 +533,8 @@ class HeadphoneMonitorService : Service() {
             deviceAddress = device.address ?: "",
             model = resolvedModel,
             batteryLevel = batteryLevel,
-            codecName = if (sameRealDevice) prev.codecName else "",
-            codecStatusNote = if (sameRealDevice) prev.codecStatusNote else "",
+            codecName = preservedCodec,
+            codecStatusNote = if (preservedCodec.isNotBlank()) "" else if (sameRealDevice) prev.codecStatusNote else "",
             ancMode = prev.ancMode,
             sennheiserNoiseMode = prev.sennheiserNoiseMode,
             sennheiserTransparencyLevel = prev.sennheiserTransparencyLevel,
@@ -709,6 +723,8 @@ class HeadphoneMonitorService : Service() {
         lastConnectedMac = ""
         triggeredLowBatteryThresholds.clear()
         lowBatteryAlertDeviceMac = ""
+        lastBroadcastCodecMac = ""
+        lastBroadcastCodecName = ""
         HeadphoneStateStore.markDisconnected()
         hyperIslandNotifier.dismiss()
         overlayManager.dismiss()
@@ -754,6 +770,7 @@ class HeadphoneMonitorService : Service() {
         private const val EXTRA_SENNHEISER_NOISE_MODE = "extra_sennheiser_noise_mode"
         private const val EXTRA_SENNHEISER_TRANSPARENCY = "extra_sennheiser_transparency"
         private const val EXTRA_CODEC_NAME = "extra_codec_name"
+        private const val EXTRA_CODEC_DEVICE_MAC = "extra_codec_device_mac"
         private const val EXTRA_APP_FOREGROUND = "extra_app_foreground"
 
         fun startService(context: Context) {
@@ -792,9 +809,10 @@ class HeadphoneMonitorService : Service() {
             ContextCompat.startForegroundService(context, intent)
         }
 
-        fun notifyCodecChanged(context: Context, codecName: String) {
+        fun notifyCodecChanged(context: Context, deviceAddress: String?, codecName: String) {
             val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
                 action = ACTION_CODEC_UPDATED
+                putExtra(EXTRA_CODEC_DEVICE_MAC, deviceAddress.orEmpty())
                 putExtra(EXTRA_CODEC_NAME, codecName)
             }
             ContextCompat.startForegroundService(context, intent)
