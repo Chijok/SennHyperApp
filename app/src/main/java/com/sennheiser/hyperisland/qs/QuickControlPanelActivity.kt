@@ -37,11 +37,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HearingDisabled
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NoiseControlOff
-import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,23 +94,16 @@ import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class QuickControlPanelActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply {
-                    blurBehindRadius = 78
-                    dimAmount = 0.36f
-                }
-            }
-        }
-
         val prefs = AppPreferences(this)
         val systemInfo = SystemUiDetector.detect()
         val effectiveTheme = when (prefs.appUiTheme) {
@@ -122,6 +113,16 @@ class QuickControlPanelActivity : ComponentActivity() {
                 else -> AppUiTheme.MATERIAL_YOU
             }
             else -> prefs.appUiTheme
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply {
+                    blurBehindRadius = if (effectiveTheme == AppUiTheme.ONE_UI) 92 else 78
+                    dimAmount = if (effectiveTheme == AppUiTheme.ONE_UI) 0.30f else 0.36f
+                }
+            }
         }
 
         val colorScheme = if (effectiveTheme == AppUiTheme.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -174,6 +175,7 @@ class QuickControlPanelActivity : ComponentActivity() {
 
 private data class QuickPanelStyle(
     val uiTheme: AppUiTheme,
+    val floatingCardsLayout: Boolean,
     val accent: Color,
     val onAccent: Color,
     val panelBg: Color,
@@ -183,6 +185,7 @@ private data class QuickPanelStyle(
     val panelCornerDp: Int,
     val subCardCornerDp: Int,
     val buttonBg: Color,
+    val buttonBorder: Color,
     val buttonText: Color,
     val buttonCornerDp: Int,
     val volTrackBg: Color,
@@ -194,25 +197,29 @@ private data class QuickPanelStyle(
 private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
     val cs = MaterialTheme.colorScheme
     return when (uiTheme) {
+        // Samsung One UI floating frosted glass cards (inspired by One UI Buds overlay)
         AppUiTheme.ONE_UI -> QuickPanelStyle(
             uiTheme = uiTheme,
-            accent = Color(0xFF3E91FF),
-            onAccent = Color.White,
-            panelBg = Color(0xDC171920),
-            panelBorder = Color(0x28FFFFFF),
-            subCardBg = Color(0x1EFFFFFF),
-            subCardBorder = Color(0x16FFFFFF),
-            panelCornerDp = 30,
-            subCardCornerDp = 22,
-            buttonBg = Color(0x26FFFFFF),
+            floatingCardsLayout = true,
+            accent = Color.White,
+            onAccent = Color(0xFF1A1C1E),
+            panelBg = Color.Transparent,
+            panelBorder = Color.Transparent,
+            subCardBg = Color(0x73242529),
+            subCardBorder = Color(0x26FFFFFF),
+            panelCornerDp = 0,
+            subCardCornerDp = 28,
+            buttonBg = Color(0x73242529),
+            buttonBorder = Color(0x26FFFFFF),
             buttonText = Color.White,
-            buttonCornerDp = 24,
-            volTrackBg = Color(0x2AFFFFFF),
-            volFillBg = Color(0xFF3E91FF),
-            volIconTint = Color.White
+            buttonCornerDp = 26,
+            volTrackBg = Color(0x38FFFFFF),
+            volFillBg = Color(0xFFF0F2F6),
+            volIconTint = Color(0xFF1C1E22)
         )
         AppUiTheme.SMART_CONTROL -> QuickPanelStyle(
             uiTheme = uiTheme,
+            floatingCardsLayout = false,
             accent = Color(0xFF009CDE),
             onAccent = Color.White,
             panelBg = Color(0xF20B0D11),
@@ -222,6 +229,7 @@ private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
             panelCornerDp = 20,
             subCardCornerDp = 14,
             buttonBg = Color(0xFF1A212B),
+            buttonBorder = Color(0x73009CDE),
             buttonText = Color.White,
             buttonCornerDp = 12,
             volTrackBg = Color(0xFF222833),
@@ -233,6 +241,7 @@ private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
             val tintedCard = lerp(cs.surfaceVariant, cs.primaryContainer, 0.28f).copy(alpha = 0.72f)
             QuickPanelStyle(
                 uiTheme = uiTheme,
+                floatingCardsLayout = false,
                 accent = cs.primary,
                 onAccent = cs.onPrimary,
                 panelBg = tintedPanel,
@@ -242,6 +251,7 @@ private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
                 panelCornerDp = 32,
                 subCardCornerDp = 24,
                 buttonBg = cs.primaryContainer,
+                buttonBorder = Color.Transparent,
                 buttonText = cs.onPrimaryContainer,
                 buttonCornerDp = 24,
                 volTrackBg = cs.surfaceVariant.copy(alpha = 0.85f),
@@ -251,6 +261,7 @@ private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
         }
         else -> QuickPanelStyle(
             uiTheme = AppUiTheme.HYPER_OS,
+            floatingCardsLayout = false,
             accent = Color(0xFF2B7BFF),
             onAccent = Color.White,
             panelBg = Color(0xE61C1D22),
@@ -260,6 +271,7 @@ private fun rememberQuickPanelStyle(uiTheme: AppUiTheme): QuickPanelStyle {
             panelCornerDp = 34,
             subCardCornerDp = 20,
             buttonBg = Color(0xFF35373E),
+            buttonBorder = Color.Transparent,
             buttonText = Color.White,
             buttonCornerDp = 22,
             volTrackBg = Color(0xFF3E4048),
@@ -323,6 +335,7 @@ private fun QuickControlPanelScreen(
 
     val panelShape = RoundedCornerShape(style.panelCornerDp.dp)
     val subCardShape = RoundedCornerShape(style.subCardCornerDp.dp)
+    val isOneUi = style.uiTheme == AppUiTheme.ONE_UI
 
     Box(
         modifier = Modifier
@@ -332,29 +345,38 @@ private fun QuickControlPanelScreen(
                 indication = null,
                 onClick = onDismiss
             )
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (style.floatingCardsLayout) 18.dp else 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 342.dp)
+                .widthIn(max = if (style.floatingCardsLayout) 360.dp else 342.dp)
                 .scale(scale)
                 .alpha(alpha)
-                .clip(panelShape)
-                .background(style.panelBg)
-                .border(1.dp, style.panelBorder, panelShape)
+                .then(
+                    if (style.floatingCardsLayout) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .clip(panelShape)
+                            .background(style.panelBg)
+                            .border(1.dp, style.panelBorder, panelShape)
+                            .padding(horizontal = 18.dp, vertical = 20.dp)
+                    }
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {}
-                )
-                .padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (style.floatingCardsLayout) 13.dp else 14.dp)
         ) {
             // 1. Hero Header: Large Headphone Photo + Model Title + Connection Badge
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (style.floatingCardsLayout) 6.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -369,7 +391,9 @@ private fun QuickControlPanelScreen(
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        style.accent.copy(alpha = if (state.isConnected) 0.26f else 0.08f),
+                                        (if (isOneUi) Color.White else style.accent).copy(
+                                            alpha = if (state.isConnected) 0.22f else 0.08f
+                                        ),
                                         Color.Transparent
                                     )
                                 )
@@ -390,8 +414,8 @@ private fun QuickControlPanelScreen(
                     Text(
                         text = if (state.isConnected) state.deviceName.ifBlank { state.model.displayName } else state.model.displayName,
                         color = Color.White,
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
+                        fontSize = if (isOneUi) 19.sp else 18.sp,
+                        lineHeight = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -402,7 +426,7 @@ private fun QuickControlPanelScreen(
                     ) {
                         val dotColor = when {
                             state.isConnected && !state.isTestMode -> Color(0xFF34D399)
-                            state.isTestMode -> style.accent
+                            state.isTestMode -> if (isOneUi) Color(0xFF60A5FA) else style.accent
                             else -> Color(0xFF71717A)
                         }
                         Box(
@@ -417,7 +441,7 @@ private fun QuickControlPanelScreen(
                                 state.isTestMode -> "Тестовий режим"
                                 else -> "Відключено"
                             },
-                            color = Color.White.copy(alpha = 0.68f),
+                            color = Color.White.copy(alpha = 0.74f),
                             fontSize = 12.5.sp,
                             lineHeight = 16.sp
                         )
@@ -436,7 +460,7 @@ private fun QuickControlPanelScreen(
                             Modifier.border(0.8.dp, style.subCardBorder, subCardShape)
                         } else Modifier
                     )
-                    .padding(horizontal = 13.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Column 1: Battery % + inline battery icon on the same row
@@ -446,7 +470,7 @@ private fun QuickControlPanelScreen(
                 ) {
                     Text(
                         text = "Заряд",
-                        color = Color.White.copy(alpha = 0.58f),
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp
                     )
@@ -473,7 +497,7 @@ private fun QuickControlPanelScreen(
                         .padding(horizontal = 8.dp)
                         .width(1.dp)
                         .height(30.dp)
-                        .background(Color(0x1EFFFFFF))
+                        .background(Color(0x22FFFFFF))
                 )
 
                 // Column 2: Estimated hours left
@@ -483,7 +507,7 @@ private fun QuickControlPanelScreen(
                 ) {
                     Text(
                         text = "Залишок",
-                        color = Color.White.copy(alpha = 0.58f),
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp
                     )
@@ -503,7 +527,7 @@ private fun QuickControlPanelScreen(
                         .padding(horizontal = 8.dp)
                         .width(1.dp)
                         .height(30.dp)
-                        .background(Color(0x1EFFFFFF))
+                        .background(Color(0x22FFFFFF))
                 )
 
                 // Column 3: Active Codec (slightly wider so aptX Adaptive fits cleanly)
@@ -513,7 +537,7 @@ private fun QuickControlPanelScreen(
                 ) {
                     Text(
                         text = "Кодек",
-                        color = Color.White.copy(alpha = 0.58f),
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp
                     )
@@ -532,13 +556,15 @@ private fun QuickControlPanelScreen(
             // 3. Noise Control Section (Theme-adaptive buttons + Sennheiser bipolar slider)
             if (state.model.supportsAnc && state.isConnected) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Керування шумом",
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
+                    if (!style.floatingCardsLayout) {
+                        Text(
+                            text = "Керування шумом",
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 12.5.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
 
                     Column(
                         modifier = Modifier
@@ -550,7 +576,10 @@ private fun QuickControlPanelScreen(
                                     Modifier.border(0.8.dp, style.subCardBorder, subCardShape)
                                 } else Modifier
                             )
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                            .padding(
+                                horizontal = if (isOneUi) 14.dp else 12.dp,
+                                vertical = if (isOneUi) 16.dp else 14.dp
+                            ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (state.model.brand == HeadphoneBrand.SENNHEISER) {
@@ -567,44 +596,14 @@ private fun QuickControlPanelScreen(
                                 }
                             )
                         } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                ControlCenterModeButton(
-                                    label = "Прозорість",
-                                    icon = Icons.Rounded.SurroundSound,
-                                    selected = state.ancMode == AncMode.TRANSPARENCY,
-                                    style = style,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        HeadphoneMonitorService.notifyAncModeChanged(context, AncMode.TRANSPARENCY)
-                                    }
-                                )
-                                ControlCenterModeButton(
-                                    label = "Шумопо-\nглинання",
-                                    icon = Icons.Rounded.Hearing,
-                                    selected = state.ancMode == AncMode.ANC,
-                                    style = style,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        HeadphoneMonitorService.notifyAncModeChanged(context, AncMode.ANC)
-                                    }
-                                )
-                                ControlCenterModeButton(
-                                    label = "Вимк.",
-                                    icon = Icons.Rounded.NoiseControlOff,
-                                    selected = state.ancMode == AncMode.OFF,
-                                    style = style,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        HeadphoneMonitorService.notifyAncModeChanged(context, AncMode.OFF)
-                                    }
-                                )
-                            }
+                            QuickGenericAncRow(
+                                ancMode = state.ancMode,
+                                style = style,
+                                onSelect = { mode ->
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    HeadphoneMonitorService.notifyAncModeChanged(context, mode)
+                                }
+                            )
                         }
                     }
                 }
@@ -621,7 +620,7 @@ private fun QuickControlPanelScreen(
                             Modifier.border(0.8.dp, style.subCardBorder, subCardShape)
                         } else Modifier
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = if (isOneUi) 14.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -642,7 +641,7 @@ private fun QuickControlPanelScreen(
                     )
                     Text(
                         text = "$volumePct%",
-                        color = Color.White.copy(alpha = 0.64f),
+                        color = Color.White.copy(alpha = 0.68f),
                         fontSize = 13.5.sp,
                         lineHeight = 18.sp
                     )
@@ -657,12 +656,17 @@ private fun QuickControlPanelScreen(
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     }
                 }
-                val barRadius = if (style.uiTheme == AppUiTheme.SMART_CONTROL) 8.dp else 15.dp
+                val barHeight = if (isOneUi) 36.dp else 30.dp
+                val barRadius = when (style.uiTheme) {
+                    AppUiTheme.SMART_CONTROL -> 8.dp
+                    AppUiTheme.ONE_UI -> 18.dp
+                    else -> 15.dp
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(30.dp)
+                        .height(barHeight)
                         .clip(RoundedCornerShape(barRadius))
                         .background(style.volTrackBg)
                         .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
@@ -681,21 +685,34 @@ private fun QuickControlPanelScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(volumeFraction.coerceAtLeast(0.11f))
+                            .fillMaxWidth(volumeFraction.coerceAtLeast(0.12f))
                             .clip(RoundedCornerShape(barRadius))
-                            .background(style.volFillBg)
+                            .then(
+                                if (isOneUi) {
+                                    Modifier.background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color(0xFFD5DAE0),
+                                                Color(0xFFF6F8FB)
+                                            )
+                                        )
+                                    )
+                                } else {
+                                    Modifier.background(style.volFillBg)
+                                }
+                            )
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .padding(start = 10.dp),
+                            .padding(start = if (isOneUi) 12.dp else 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MusicNote,
                             contentDescription = null,
                             tint = style.volIconTint,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(if (isOneUi) 18.dp else 16.dp)
                         )
                     }
                 }
@@ -710,8 +727,8 @@ private fun QuickControlPanelScreen(
                     .clip(btnShape)
                     .background(style.buttonBg)
                     .then(
-                        if (style.uiTheme == AppUiTheme.SMART_CONTROL) {
-                            Modifier.border(1.dp, style.accent.copy(alpha = 0.45f), btnShape)
+                        if (style.buttonBorder != Color.Transparent) {
+                            Modifier.border(0.9.dp, style.buttonBorder, btnShape)
                         } else Modifier
                     )
                     .clickable {
@@ -724,9 +741,78 @@ private fun QuickControlPanelScreen(
                     text = "Додаткові налаштування",
                     color = style.buttonText,
                     fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = if (isOneUi) FontWeight.SemiBold else FontWeight.Medium
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickGenericAncRow(
+    ancMode: AncMode,
+    style: QuickPanelStyle,
+    onSelect: (AncMode) -> Unit
+) {
+    val isOneUi = style.uiTheme == AppUiTheme.ONE_UI
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // One UI signature horizontal connector bar running between the circular mode nodes
+        if (isOneUi) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 46.dp, vertical = 25.dp)
+                    .height(3.dp)
+                    .background(Color(0x3DFFFFFF))
+                    .align(Alignment.TopCenter)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ControlCenterModeButton(
+                label = "Прозорість",
+                selected = ancMode == AncMode.TRANSPARENCY,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AncMode.TRANSPARENCY) },
+                iconContent = { tint ->
+                    AncSilhouetteGlyph(
+                        mode = AncMode.TRANSPARENCY,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            )
+            ControlCenterModeButton(
+                label = "Шумопо-\nглинання",
+                selected = ancMode == AncMode.ANC,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AncMode.ANC) },
+                iconContent = { tint ->
+                    AncSilhouetteGlyph(
+                        mode = AncMode.ANC,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            )
+            ControlCenterModeButton(
+                label = "Вимк.",
+                selected = ancMode == AncMode.OFF,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AncMode.OFF) },
+                iconContent = { tint ->
+                    AncSilhouetteGlyph(
+                        mode = AncMode.OFF,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            )
         }
     }
 }
@@ -748,44 +834,61 @@ private fun QuickSennheiserNoiseSection(
     }
 
     val displayedMode = if (isDragging) SennheiserNoiseMode.CUSTOM else state.sennheiserNoiseMode
-    val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
-    val ancPct = if (displayedMode == SennheiserNoiseMode.OFF) 0 else ((50 - displayedLevel).coerceAtLeast(0) * 2)
-    val trPct = if (displayedMode == SennheiserNoiseMode.OFF) 0 else ((displayedLevel - 50).coerceAtLeast(0) * 2)
+    val isCustom = displayedMode == SennheiserNoiseMode.CUSTOM
+    val isOff = displayedMode == SennheiserNoiseMode.OFF
+    val isOneUi = style.uiTheme == AppUiTheme.ONE_UI
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ControlCenterModeButton(
-            label = "Адапт.",
-            icon = Icons.Rounded.AutoAwesome,
-            selected = displayedMode == SennheiserNoiseMode.ADAPTIVE,
-            style = style,
-            modifier = Modifier.weight(1f),
-            onClick = { onApply(SennheiserNoiseMode.ADAPTIVE, displayedLevel) }
-        )
-        ControlCenterModeButton(
-            label = "Власний",
-            icon = Icons.Rounded.Tune,
-            selected = displayedMode == SennheiserNoiseMode.CUSTOM,
-            style = style,
-            modifier = Modifier.weight(1f),
-            onClick = { onApply(SennheiserNoiseMode.CUSTOM, displayedLevel) }
-        )
-        ControlCenterModeButton(
-            label = "Вимк.",
-            icon = Icons.Rounded.HearingDisabled,
-            selected = displayedMode == SennheiserNoiseMode.OFF,
-            style = style,
-            modifier = Modifier.weight(1f),
-            onClick = { onApply(SennheiserNoiseMode.OFF, displayedLevel) }
-        )
+    val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
+    val ancPct = if (isCustom) ((50 - displayedLevel).coerceAtLeast(0) * 2) else 0
+    val trPct = if (isCustom) ((displayedLevel - 50).coerceAtLeast(0) * 2) else 0
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (isOneUi) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 46.dp, vertical = 25.dp)
+                    .height(3.dp)
+                    .background(Color(0x3DFFFFFF))
+                    .align(Alignment.TopCenter)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ControlCenterModeButton(
+                label = "Адапт.",
+                icon = Icons.Rounded.AutoAwesome,
+                selected = displayedMode == SennheiserNoiseMode.ADAPTIVE,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onApply(SennheiserNoiseMode.ADAPTIVE, displayedLevel) }
+            )
+            ControlCenterModeButton(
+                label = "Власний",
+                icon = Icons.Rounded.Tune,
+                selected = displayedMode == SennheiserNoiseMode.CUSTOM,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onApply(SennheiserNoiseMode.CUSTOM, displayedLevel) }
+            )
+            ControlCenterModeButton(
+                label = "Вимк.",
+                icon = Icons.Rounded.HearingDisabled,
+                selected = displayedMode == SennheiserNoiseMode.OFF,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onApply(SennheiserNoiseMode.OFF, displayedLevel) }
+            )
+        }
     }
 
-    // Theme-adapted Bipolar ANC <-> Transparency Slider
+    // Theme-adapted Bipolar ANC <-> Transparency Slider (active ONLY in CUSTOM mode; locked & dimmed in ADAPTIVE/OFF)
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (isCustom) 1f else 0.45f)
             .padding(horizontal = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -795,36 +898,37 @@ private fun QuickSennheiserNoiseSection(
         ) {
             Text(
                 text = "ANC $ancPct%",
-                color = if (ancPct > 0) style.accent else Color.White.copy(alpha = 0.54f),
+                color = if (isCustom && ancPct > 0) style.accent else Color.White.copy(alpha = 0.56f),
                 fontSize = 11.5.sp,
-                fontWeight = if (ancPct > 0) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (isCustom && ancPct > 0) FontWeight.SemiBold else FontWeight.Normal
             )
             Text(
                 text = "$trPct% Прозорість",
-                color = if (trPct > 0) style.accent else Color.White.copy(alpha = 0.54f),
+                color = if (isCustom && trPct > 0) style.accent else Color.White.copy(alpha = 0.56f),
                 fontSize = 11.5.sp,
-                fontWeight = if (trPct > 0) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (isCustom && trPct > 0) FontWeight.SemiBold else FontWeight.Normal
             )
         }
 
-        val frac = (sliderFloat / 100f).coerceIn(0f, 1f)
+        val frac = if (isOff) 0.5f else (sliderFloat / 100f).coerceIn(0f, 1f)
         val isM3E = style.uiTheme == AppUiTheme.MATERIAL_YOU
         val isScp = style.uiTheme == AppUiTheme.SMART_CONTROL
-        val isOneUi = style.uiTheme == AppUiTheme.ONE_UI
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
                 .onSizeChanged { sliderWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .pointerInput(Unit) {
+                .pointerInput(isCustom) {
+                    if (!isCustom) return@pointerInput
                     detectTapGestures { offset ->
                         val lvl = ((offset.x / sliderWidthPx).coerceIn(0f, 1f) * 100f).roundToInt()
                         sliderFloat = lvl.toFloat()
                         onApply(SennheiserNoiseMode.CUSTOM, lvl)
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(isCustom) {
+                    if (!isCustom) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragStart = { isDragging = true },
                         onDragEnd = {
@@ -849,14 +953,14 @@ private fun QuickSennheiserNoiseSection(
                 val thumbX = padX + usableW * frac
 
                 drawRoundRect(
-                    color = Color(0xFF42454E),
+                    color = if (isOneUi) Color(0x38FFFFFF) else Color(0xFF42454E),
                     topLeft = Offset(padX, cy - trackH / 2f),
                     size = Size(usableW, trackH),
                     cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
                 )
                 val activeLeft = minOf(centerX, thumbX)
                 val activeW = kotlin.math.abs(thumbX - centerX)
-                if (activeW > 1f && displayedMode != SennheiserNoiseMode.OFF) {
+                if (isCustom && activeW > 1f) {
                     drawRoundRect(
                         color = style.accent,
                         topLeft = Offset(activeLeft, cy - trackH / 2f),
@@ -864,35 +968,58 @@ private fun QuickSennheiserNoiseSection(
                         cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
                     )
                 }
-                drawCircle(color = Color(0x88FFFFFF), radius = 3.dp.toPx(), center = Offset(centerX, cy))
+                drawCircle(
+                    color = Color.White.copy(alpha = if (isCustom) 0.55f else 0.25f),
+                    radius = 3.dp.toPx(),
+                    center = Offset(centerX, cy)
+                )
 
-                val thumbTint = if (displayedMode == SennheiserNoiseMode.OFF) Color(0xFF6B7280) else style.accent
-                when {
-                    isM3E -> {
-                        val pillW = 5.dp.toPx()
-                        val pillH = 20.dp.toPx()
-                        drawRoundRect(
-                            color = thumbTint,
-                            topLeft = Offset(thumbX - pillW / 2f, cy - pillH / 2f),
-                            size = Size(pillW, pillH),
-                            cornerRadius = CornerRadius(pillW / 2f, pillW / 2f)
-                        )
-                    }
-                    isScp -> {
-                        drawCircle(color = thumbTint, radius = 8.dp.toPx(), center = Offset(thumbX, cy))
-                    }
-                    isOneUi -> {
-                        drawCircle(color = thumbTint.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = Offset(thumbX, cy))
-                        drawCircle(color = Color.White, radius = 7.5.dp.toPx(), center = Offset(thumbX, cy))
-                    }
-                    else -> {
-                        drawCircle(color = Color.White, radius = 8.dp.toPx(), center = Offset(thumbX, cy))
-                        drawCircle(
-                            color = thumbTint,
-                            radius = 8.dp.toPx(),
-                            center = Offset(thumbX, cy),
-                            style = Stroke(width = 2.dp.toPx())
-                        )
+                if (!isOff) {
+                    val mutedThumb = Color(0xFF8C929E)
+                    val thumbTint = if (isCustom) style.accent else mutedThumb
+                    when {
+                        isM3E -> {
+                            val pillW = 5.dp.toPx()
+                            val pillH = 20.dp.toPx()
+                            drawRoundRect(
+                                color = thumbTint,
+                                topLeft = Offset(thumbX - pillW / 2f, cy - pillH / 2f),
+                                size = Size(pillW, pillH),
+                                cornerRadius = CornerRadius(pillW / 2f, pillW / 2f)
+                            )
+                        }
+                        isScp -> {
+                            drawCircle(color = thumbTint, radius = 8.dp.toPx(), center = Offset(thumbX, cy))
+                        }
+                        isOneUi -> {
+                            if (isCustom) {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.24f),
+                                    radius = 11.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                            drawCircle(
+                                color = if (isCustom) Color.White else mutedThumb,
+                                radius = 7.5.dp.toPx(),
+                                center = Offset(thumbX, cy)
+                            )
+                        }
+                        else -> {
+                            drawCircle(
+                                color = if (isCustom) Color.White else mutedThumb,
+                                radius = 8.dp.toPx(),
+                                center = Offset(thumbX, cy)
+                            )
+                            if (isCustom) {
+                                drawCircle(
+                                    color = thumbTint,
+                                    radius = 8.dp.toPx(),
+                                    center = Offset(thumbX, cy),
+                                    style = Stroke(width = 2.dp.toPx())
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -909,6 +1036,32 @@ private fun ControlCenterModeButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    ControlCenterModeButton(
+        label = label,
+        selected = selected,
+        style = style,
+        modifier = modifier,
+        onClick = onClick,
+        iconContent = { tint ->
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    )
+}
+
+@Composable
+private fun ControlCenterModeButton(
+    label: String,
+    selected: Boolean,
+    style: QuickPanelStyle,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    iconContent: @Composable (tint: Color) -> Unit
+) {
     when (style.uiTheme) {
         AppUiTheme.SMART_CONTROL -> {
             val tileShape = RoundedCornerShape(10.dp)
@@ -921,12 +1074,7 @@ private fun ControlCenterModeButton(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp)
-                )
+                iconContent(Color.White)
                 Text(
                     text = label,
                     color = Color.White,
@@ -961,12 +1109,7 @@ private fun ControlCenterModeButton(
                         .background(if (selected) style.accent else Color.White.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (selected) style.onAccent else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    iconContent(if (selected) style.onAccent else Color.White.copy(alpha = 0.85f))
                 }
                 Text(
                     text = label,
@@ -981,35 +1124,31 @@ private fun ControlCenterModeButton(
             }
         }
         AppUiTheme.ONE_UI -> {
+            // Samsung One UI Buds-inspired circular node: crisp white active circle + dark icon; frosted grey inactive
             Column(
                 modifier = modifier
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onClick)
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(if (selected) style.accent else Color(0x26FFFFFF))
+                        .background(if (selected) Color.White else Color(0x45FFFFFF))
                         .then(
-                            if (selected) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                            if (!selected) Modifier.border(0.8.dp, Color(0x28FFFFFF), CircleShape)
                             else Modifier
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    iconContent(if (selected) Color(0xFF1A1C1E) else Color.White.copy(alpha = 0.68f))
                 }
                 Text(
                     text = label,
-                    color = if (selected) style.accent else Color.White.copy(alpha = 0.86f),
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -1046,12 +1185,7 @@ private fun ControlCenterModeButton(
                         .background(if (selected) style.accent else Color(0xFF3E4048)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    iconContent(Color.White)
                 }
                 Text(
                     text = label,
@@ -1063,6 +1197,84 @@ private fun ControlCenterModeButton(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Samsung One UI / HyperOS style person-silhouette ANC icons for non-Sennheiser headphones:
+ * - OFF: plain head + shoulders silhouette
+ * - TRANSPARENCY: head + shoulders with semicircular dotted ambient halo
+ * - ANC: head + shoulders with solid concentric sound-blocking shield arc
+ */
+@Composable
+private fun AncSilhouetteGlyph(
+    mode: AncMode,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+
+        // Person head
+        drawCircle(
+            color = tint,
+            radius = w * 0.145f,
+            center = Offset(cx, h * 0.48f)
+        )
+
+        // Person shoulders (clean rounded semi-ellipse)
+        val shoulderW = w * 0.52f
+        val shoulderH = h * 0.36f
+        drawArc(
+            color = tint,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(cx - shoulderW / 2f, h * 0.65f),
+            size = Size(shoulderW, shoulderH)
+        )
+
+        when (mode) {
+            AncMode.TRANSPARENCY -> {
+                // Dotted semicircular ambient sound halo around the head
+                val orbitR = w * 0.35f
+                val orbitCy = h * 0.50f
+                val dotR = w * 0.036f
+                val dotCount = 7
+                val startDeg = -195.0
+                val endDeg = 15.0
+                for (i in 0 until dotCount) {
+                    val deg = startDeg + (endDeg - startDeg) * i / (dotCount - 1)
+                    val rad = deg * PI / 180.0
+                    val dx = cx + (orbitR * cos(rad)).toFloat()
+                    val dy = orbitCy + (orbitR * sin(rad)).toFloat()
+                    drawCircle(
+                        color = tint,
+                        radius = dotR,
+                        center = Offset(dx, dy)
+                    )
+                }
+            }
+            AncMode.ANC -> {
+                // Solid protective noise-canceling arc around the head
+                val arcR = w * 0.34f
+                val arcCy = h * 0.50f
+                drawArc(
+                    color = tint,
+                    startAngle = 165f,
+                    sweepAngle = 210f,
+                    useCenter = false,
+                    topLeft = Offset(cx - arcR, arcCy - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = w * 0.078f, cap = StrokeCap.Round)
+                )
+            }
+            AncMode.OFF -> {
+                // Clean head + shoulders silhouette only
             }
         }
     }

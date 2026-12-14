@@ -105,6 +105,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Job
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -5822,8 +5823,8 @@ private fun SennheiserNoiseControlCard(
     val isAdaptive = displayedMode == SennheiserNoiseMode.ADAPTIVE
 
     val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
-    val ancPercent = if (isOff) 0 else ((50 - displayedLevel).coerceAtLeast(0) * 2)
-    val transparencyPercent = if (isOff) 0 else ((displayedLevel - 50).coerceAtLeast(0) * 2)
+    val ancPercent = if (isCustom) ((50 - displayedLevel).coerceAtLeast(0) * 2) else 0
+    val transparencyPercent = if (isCustom) ((displayedLevel - 50).coerceAtLeast(0) * 2) else 0
     val transparencyFrac = (sliderFloat / 100f).coerceIn(0f, 1f)
 
     // Smoothly animate right-side wave opening (ANC 100% -> flat beam; 100% Transp -> wide wave)
@@ -6108,8 +6109,10 @@ private fun SennheiserNoiseControlCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
+                    .alpha(if (isCustom) 1f else 0.45f)
                     .onSizeChanged { sz -> sliderWidthPx = sz.width.toFloat().coerceAtLeast(1f) }
-                    .pointerInput(Unit) {
+                    .pointerInput(isCustom) {
+                        if (!isCustom) return@pointerInput
                         detectTapGestures { offset ->
                             val padPx = 11.dp.toPx()
                             val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
@@ -6120,7 +6123,8 @@ private fun SennheiserNoiseControlCard(
                             onApply(SennheiserNoiseMode.CUSTOM, snapped)
                         }
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(isCustom) {
+                        if (!isCustom) return@pointerInput
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
                                 isDragging = true
