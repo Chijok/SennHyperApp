@@ -36,7 +36,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.HearingDisabled
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NoiseControlOff
+import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +73,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -1023,6 +1030,7 @@ private fun QuickGenericAncRow(
             ControlCenterModeButton(
                 label = "Прозорість",
                 glyph = NoiseGlyphKind.AMBIENT,
+                materialIcon = Icons.Rounded.SurroundSound,
                 selected = ancMode == AncMode.TRANSPARENCY,
                 style = style,
                 modifier = Modifier.weight(1f),
@@ -1031,6 +1039,7 @@ private fun QuickGenericAncRow(
             ControlCenterModeButton(
                 label = "Шумопо-\nглинання",
                 glyph = NoiseGlyphKind.ANC,
+                materialIcon = Icons.Rounded.Hearing,
                 selected = ancMode == AncMode.ANC,
                 style = style,
                 modifier = Modifier.weight(1f),
@@ -1039,6 +1048,7 @@ private fun QuickGenericAncRow(
             ControlCenterModeButton(
                 label = "Вимк.",
                 glyph = NoiseGlyphKind.OFF,
+                materialIcon = Icons.Rounded.NoiseControlOff,
                 selected = ancMode == AncMode.OFF,
                 style = style,
                 modifier = Modifier.weight(1f),
@@ -1084,6 +1094,7 @@ private fun QuickSennheiserNoiseSection(
             ControlCenterModeButton(
                 label = "Адапт.",
                 glyph = NoiseGlyphKind.ADAPTIVE,
+                materialIcon = Icons.Rounded.AutoAwesome,
                 selected = displayedMode == SennheiserNoiseMode.ADAPTIVE,
                 style = style,
                 modifier = Modifier.weight(1f),
@@ -1092,6 +1103,7 @@ private fun QuickSennheiserNoiseSection(
             ControlCenterModeButton(
                 label = "Власний",
                 glyph = NoiseGlyphKind.ANC,
+                materialIcon = Icons.Rounded.Tune,
                 selected = displayedMode == SennheiserNoiseMode.CUSTOM,
                 style = style,
                 modifier = Modifier.weight(1f),
@@ -1100,6 +1112,7 @@ private fun QuickSennheiserNoiseSection(
             ControlCenterModeButton(
                 label = "Вимк.",
                 glyph = NoiseGlyphKind.OFF,
+                materialIcon = Icons.Rounded.HearingDisabled,
                 selected = displayedMode == SennheiserNoiseMode.OFF,
                 style = style,
                 modifier = Modifier.weight(1f),
@@ -1255,6 +1268,7 @@ private fun QuickSennheiserNoiseSection(
 private fun ControlCenterModeButton(
     label: String,
     glyph: NoiseGlyphKind,
+    materialIcon: ImageVector,
     selected: Boolean,
     style: QuickPanelStyle,
     modifier: Modifier = Modifier,
@@ -1277,10 +1291,11 @@ private fun ControlCenterModeButton(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                NoiseSilhouetteGlyph(
-                    kind = glyph,
+                Icon(
+                    imageVector = materialIcon,
+                    contentDescription = label,
                     tint = if (selected) Color.White else Color.White.copy(alpha = 0.80f),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = label,
@@ -1316,10 +1331,11 @@ private fun ControlCenterModeButton(
                         .background(if (selected) style.accent else Color.White.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    NoiseSilhouetteGlyph(
-                        kind = glyph,
+                    Icon(
+                        imageVector = materialIcon,
+                        contentDescription = label,
                         tint = if (selected) style.onAccent else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Text(
@@ -1400,7 +1416,7 @@ private fun ControlCenterModeButton(
                         .background(if (selected) style.accent else Color(0xFF3E4048)),
                     contentAlignment = Alignment.Center
                 ) {
-                    NoiseSilhouetteGlyph(
+                    HyperOsNoiseSilhouetteGlyph(
                         kind = glyph,
                         tint = Color.White,
                         modifier = Modifier.size(22.dp)
@@ -1529,6 +1545,94 @@ private fun NoiseSilhouetteGlyph(
                     else -> Unit
                 }
             }
+        }
+    }
+}
+
+/**
+ * HyperOS Control Center style person-silhouette ANC icons:
+ * - OFF: plain head + rounded torso silhouette
+ * - AMBIENT: head + torso with dotted ambient halo around head
+ * - ANC: head + torso with solid noise-blocking halo around head
+ * - ADAPTIVE: drawn on the exact same HyperOS base with a split solid (left ANC) + dotted (right Ambient) halo
+ */
+@Composable
+private fun HyperOsNoiseSilhouetteGlyph(
+    kind: NoiseGlyphKind,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+
+        drawCircle(
+            color = tint,
+            radius = w * 0.145f,
+            center = Offset(cx, h * 0.48f)
+        )
+
+        val torsoW = w * 0.54f
+        val torsoH = h * 0.22f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(cx - torsoW / 2f, h * 0.67f),
+            size = Size(torsoW, torsoH),
+            cornerRadius = CornerRadius(torsoH / 2f, torsoH / 2f)
+        )
+
+        val orbitR = w * 0.34f
+        val orbitCy = h * 0.50f
+        when (kind) {
+            NoiseGlyphKind.AMBIENT -> {
+                val dotR = w * 0.036f
+                val dotCount = 7
+                val startDeg = -195.0
+                val endDeg = 15.0
+                for (i in 0 until dotCount) {
+                    val deg = startDeg + (endDeg - startDeg) * i / (dotCount - 1)
+                    val rad = deg * PI / 180.0
+                    drawCircle(
+                        color = tint,
+                        radius = dotR,
+                        center = Offset(cx + (orbitR * cos(rad)).toFloat(), orbitCy + (orbitR * sin(rad)).toFloat())
+                    )
+                }
+            }
+            NoiseGlyphKind.ANC -> {
+                drawArc(
+                    color = tint,
+                    startAngle = 165f,
+                    sweepAngle = 210f,
+                    useCenter = false,
+                    topLeft = Offset(cx - orbitR, orbitCy - orbitR),
+                    size = Size(orbitR * 2f, orbitR * 2f),
+                    style = Stroke(width = w * 0.082f, cap = StrokeCap.Round)
+                )
+            }
+            NoiseGlyphKind.ADAPTIVE -> {
+                drawArc(
+                    color = tint,
+                    startAngle = 165f,
+                    sweepAngle = 98f,
+                    useCenter = false,
+                    topLeft = Offset(cx - orbitR, orbitCy - orbitR),
+                    size = Size(orbitR * 2f, orbitR * 2f),
+                    style = Stroke(width = w * 0.082f, cap = StrokeCap.Round)
+                )
+                val dotR = w * 0.038f
+                val angles = doubleArrayOf(-72.0, -44.0, -16.0, 12.0)
+                for (deg in angles) {
+                    val rad = deg * PI / 180.0
+                    drawCircle(
+                        color = tint,
+                        radius = dotR,
+                        center = Offset(cx + (orbitR * cos(rad)).toFloat(), orbitCy + (orbitR * sin(rad)).toFloat())
+                    )
+                }
+            }
+            NoiseGlyphKind.OFF -> Unit
         }
     }
 }

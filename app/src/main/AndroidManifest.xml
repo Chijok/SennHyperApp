@@ -96,6 +96,7 @@
                 <action android:name="com.sennheiser.hyperisland.ACTION_ANC_ON" />
                 <action android:name="com.sennheiser.hyperisland.ACTION_ANC_TRANSPARENCY" />
                 <action android:name="com.sennheiser.hyperisland.ACTION_ANC_OFF" />
+                <action android:name="com.sennheiser.hyperisland.ACTION_ANC_EXPAND_TOGGLE" />
             </intent-filter>
         </receiver>
 

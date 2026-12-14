@@ -43,6 +43,8 @@ class HeadphoneMonitorService : Service() {
     private var autoDismissRunnable: Runnable? = null
     private var lastRealConnectMs: Long = 0L
     private var lastConnectedMac: String = ""
+    private var islandAncExpanded: Boolean = false
+    private var ancCollapseRunnable: Runnable? = null
     private var lastGaiaCodecQueryMs: Long = 0L
     private var lastSennNoiseQueryMs: Long = 0L
     private var isAppInForeground: Boolean = false
@@ -139,6 +141,10 @@ class HeadphoneMonitorService : Service() {
                 val modeName = intent.getStringExtra(EXTRA_ANC_MODE)
                 val mode = AncMode.entries.firstOrNull { it.name == modeName } ?: return START_STICKY
                 handleAncModeChange(mode)
+            }
+
+            ACTION_ANC_PICKER_TOGGLE -> {
+                handleAncPickerToggle()
             }
 
             ACTION_SENNHEISER_NOISE_CONTROL -> {
@@ -590,7 +596,34 @@ class HeadphoneMonitorService : Service() {
         return !isInitialConnect
     }
 
+    private fun handleAncPickerToggle() {
+        val current = HeadphoneStateStore.state.value
+        if (!current.isConnected || !current.model.supportsAnc) return
+        ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
+        ancCollapseRunnable = null
+        islandAncExpanded = !islandAncExpanded
+        if (islandAncExpanded) {
+            val collapse = Runnable {
+                islandAncExpanded = false
+                ancCollapseRunnable = null
+                val cur = HeadphoneStateStore.state.value
+                if (cur.isConnected && (autoDismissRunnable != null || cur.isTestMode)) {
+                    dispatchIsland(cur, expandIsland = false)
+                }
+            }
+            ancCollapseRunnable = collapse
+            mainHandler.postDelayed(collapse, 8_000L)
+        }
+        dispatchIsland(current, expandIsland = false)
+        if (autoDismissRunnable != null) {
+            scheduleAutoDismiss()
+        }
+    }
+
     private fun handleAncModeChange(mode: AncMode) {
+        ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
+        ancCollapseRunnable = null
+        islandAncExpanded = false
         HeadphoneStateStore.updateAncMode(mode, "Перемикання...")
         HeadphoneQuickTileService.requestUpdate(this)
         val current = HeadphoneStateStore.state.value
@@ -725,6 +758,9 @@ class HeadphoneMonitorService : Service() {
         cancelScheduledAutoDismiss()
         cancelPendingCodecQuery()
         cancelPendingBatteryFallback()
+        ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
+        ancCollapseRunnable = null
+        islandAncExpanded = false
         lastConnectedMac = ""
         triggeredLowBatteryThresholds.clear()
         lowBatteryAlertDeviceMac = ""
@@ -738,7 +774,11 @@ class HeadphoneMonitorService : Service() {
 
     private fun dispatchIsland(state: HeadphoneState, expandIsland: Boolean) {
         if (prefs.hasAnyNativeIslandMode) {
-            hyperIslandNotifier.showOrUpdate(state, expandIsland = expandIsland)
+            hyperIslandNotifier.showOrUpdate(
+                state = state,
+                expandIsland = expandIsland,
+                ancPickerExpanded = islandAncExpanded
+            )
         }
         if (prefs.enableOverlayFallback && expandIsland) {
             overlayManager.show(state)
@@ -763,6 +803,7 @@ class HeadphoneMonitorService : Service() {
         private const val ACTION_BATTERY_UPDATED = "com.sennheiser.hyperisland.ACTION_BATTERY_UPDATED"
         private const val ACTION_CODEC_UPDATED = "com.sennheiser.hyperisland.ACTION_CODEC_UPDATED"
         private const val ACTION_ANC_MODE_CHANGED = "com.sennheiser.hyperisland.ACTION_ANC_MODE_CHANGED"
+        private const val ACTION_ANC_PICKER_TOGGLE = "com.sennheiser.hyperisland.ACTION_ANC_PICKER_TOGGLE"
         private const val ACTION_SENNHEISER_NOISE_CONTROL = "com.sennheiser.hyperisland.ACTION_SENNHEISER_NOISE_CONTROL"
         private const val ACTION_QUERY_SENNHEISER_NOISE_CONTROL = "com.sennheiser.hyperisland.ACTION_QUERY_SENNHEISER_NOISE_CONTROL"
         private const val ACTION_APP_FOREGROUND = "com.sennheiser.hyperisland.ACTION_APP_FOREGROUND"
@@ -828,6 +869,13 @@ class HeadphoneMonitorService : Service() {
             val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
                 action = ACTION_ANC_MODE_CHANGED
                 putExtra(EXTRA_ANC_MODE, mode.name)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun notifyAncPickerToggle(context: Context) {
+            val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                action = ACTION_ANC_PICKER_TOGGLE
             }
             ContextCompat.startForegroundService(context, intent)
         }
