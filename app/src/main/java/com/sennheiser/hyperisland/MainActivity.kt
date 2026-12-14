@@ -4,7 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon as AndroidIcon
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.BlurMaskFilter
@@ -146,11 +149,13 @@ import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
 import kotlin.math.abs
 import kotlin.math.exp
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import com.sennheiser.hyperisland.qs.HeadphoneQuickTileService
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -1595,6 +1600,13 @@ private fun SettingsTabContent(
                     )
                 },
                 {
+                    SettingsNavRow(
+                        title = "Плитка в центрі керування",
+                        subtitle = "Додати швидкий перемикач навушників у шторку",
+                        onClick = { requestAddQuickSettingsTile(context) }
+                    )
+                },
+                {
                     Column {
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
@@ -1688,6 +1700,14 @@ private fun SettingsTabContent(
                 checked = lowBatteryAlertsEnabled,
                 onCheckedChange = onLowBatteryAlertsChange,
                 onLabelClick = onOpenLowBatteryConfig
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            SettingsNavRow(
+                title = "Плитка в центрі керування",
+                subtitle = "Додати швидкий перемикач навушників у шторку",
+                onClick = { requestAddQuickSettingsTile(context) }
             )
 
             Spacer(Modifier.height(14.dp))
@@ -5823,8 +5843,8 @@ private fun SennheiserNoiseControlCard(
     val isAdaptive = displayedMode == SennheiserNoiseMode.ADAPTIVE
 
     val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
-    val ancPercent = if (isCustom) ((50 - displayedLevel).coerceAtLeast(0) * 2) else 0
-    val transparencyPercent = if (isCustom) ((displayedLevel - 50).coerceAtLeast(0) * 2) else 0
+    val ancPercent = if (isOff) 0 else ((50 - displayedLevel).coerceAtLeast(0) * 2)
+    val transparencyPercent = if (isOff) 0 else ((displayedLevel - 50).coerceAtLeast(0) * 2)
     val transparencyFrac = (sliderFloat / 100f).coerceIn(0f, 1f)
 
     // Smoothly animate right-side wave opening (ANC 100% -> flat beam; 100% Transp -> wide wave)
@@ -6109,7 +6129,7 @@ private fun SennheiserNoiseControlCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .alpha(if (isCustom) 1f else 0.45f)
+                    .alpha(if (isOff) 0.50f else 1f)
                     .onSizeChanged { sz -> sliderWidthPx = sz.width.toFloat().coerceAtLeast(1f) }
                     .pointerInput(isCustom) {
                         if (!isCustom) return@pointerInput
@@ -6319,4 +6339,88 @@ private fun performSystemHaptic(context: Context, view: View, stronger: Boolean 
         view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
     } catch (_: Throwable) {
     }
+}
+
+@Composable
+private fun SettingsNavRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable {
+                performSystemHaptic(context, view, stronger = false)
+                onClick()
+            }
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 19.sp
+            )
+            Text(
+                text = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+private fun requestAddQuickSettingsTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val statusBarManager = context.getSystemService(StatusBarManager::class.java)
+        if (statusBarManager != null) {
+            runCatching {
+                statusBarManager.requestAddTileService(
+                    ComponentName(context, HeadphoneQuickTileService::class.java),
+                    "Навушники",
+                    AndroidIcon.createWithResource(context, R.drawable.ic_accentum_plus),
+                    context.mainExecutor
+                ) { resultCode ->
+                    when (resultCode) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
+                            Toast.makeText(context, "Плитку додано до центру керування", Toast.LENGTH_SHORT).show()
+                        }
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                            Toast.makeText(context, "Плитка вже є в центрі керування", Toast.LENGTH_SHORT).show()
+                        }
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
+                            // User cancelled the system dialog
+                        }
+                        else -> {
+                            Toast.makeText(
+                                context,
+                                "Відкрийте шторку → Редагувати → додайте плитку «Навушники»",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+                return
+            }
+        }
+    }
+    Toast.makeText(
+        context,
+        "Відкрийте шторку → Редагувати → додайте плитку «Навушники»",
+        Toast.LENGTH_LONG
+    ).show()
 }

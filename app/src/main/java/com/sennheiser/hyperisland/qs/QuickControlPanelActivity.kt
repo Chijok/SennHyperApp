@@ -839,8 +839,8 @@ private fun QuickSennheiserNoiseSection(
     val isOneUi = style.uiTheme == AppUiTheme.ONE_UI
 
     val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
-    val ancPct = if (isCustom) ((50 - displayedLevel).coerceAtLeast(0) * 2) else 0
-    val trPct = if (isCustom) ((displayedLevel - 50).coerceAtLeast(0) * 2) else 0
+    val ancPct = if (isOff) 0 else ((50 - displayedLevel).coerceAtLeast(0) * 2)
+    val trPct = if (isOff) 0 else ((displayedLevel - 50).coerceAtLeast(0) * 2)
 
     Box(modifier = Modifier.fillMaxWidth()) {
         if (isOneUi) {
@@ -888,7 +888,7 @@ private fun QuickSennheiserNoiseSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isCustom) 1f else 0.45f)
+            .alpha(if (isOff) 0.50f else 1f)
             .padding(horizontal = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
