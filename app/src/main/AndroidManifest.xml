@@ -103,15 +103,18 @@
             android:name=".qs.QuickControlPanelActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTask"
+            android:launchMode="singleInstance"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.SennheiserQuickPanel" />
 
         <activity
             android:name=".qs.CompanionLaunchActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:launchMode="singleInstance"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.SennheiserQuickPanel">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
