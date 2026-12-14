@@ -74,6 +74,11 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import android.view.WindowManager
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.NavigationBar
@@ -769,6 +774,7 @@ private fun SennHyperAppRoot(
 
     if (showLowBatteryDialog) {
         LowBatteryAlertConfigDialog(
+            uiTheme = effectiveTheme,
             stepMode = lowBatteryStepMode,
             modelUsesStep10ByDefault = previewModel.lowBatteryStep10Default,
             modelDisplayName = previewModel.displayName,
@@ -2760,6 +2766,7 @@ private fun ToggleRow(
 
 @Composable
 private fun LowBatteryAlertConfigDialog(
+    uiTheme: AppUiTheme,
     stepMode: String,
     modelUsesStep10ByDefault: Boolean,
     modelDisplayName: String,
@@ -2772,7 +2779,47 @@ private fun LowBatteryAlertConfigDialog(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
-    val accent = MaterialTheme.colorScheme.primary
+    val isOneUi = uiTheme == AppUiTheme.ONE_UI
+    val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+    val isM3E = uiTheme == AppUiTheme.MATERIAL_YOU
+    val isHyperSheet = !isOneUi && !isScp && !isM3E
+
+    val accent = when {
+        isScp -> Color(0xFF009CDE)
+        isOneUi -> Color(0xFF3E91FF)
+        isM3E -> MaterialTheme.colorScheme.primary
+        else -> Color(0xFF007BE5)
+    }
+    val cardShape = when {
+        isHyperSheet -> RoundedCornerShape(32.dp)
+        isScp -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(28.dp)
+    }
+    val cardBg = when {
+        isHyperSheet -> Color(0xE81E1F23)
+        isOneUi -> Color(0xEA1B1D24)
+        isScp -> Color(0xF00E1014)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val cardBorder = when {
+        isHyperSheet -> Color(0x18FFFFFF)
+        isOneUi -> Color(0x24FFFFFF)
+        isScp -> Color(0xFF232830)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
+    val chipCorner = when {
+        isOneUi -> 20.dp
+        isScp -> 10.dp
+        isM3E -> 16.dp
+        else -> 14.dp
+    }
+    val tileBg = when {
+        isHyperSheet -> Color(0xFF2B2C32)
+        isOneUi -> Color(0x22FFFFFF)
+        isScp -> Color(0xFF161A20)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+
     val effectiveStep = when (stepMode) {
         AppPreferences.STEP_MODE_5 -> 5
         AppPreferences.STEP_MODE_10 -> 10
@@ -2781,132 +2828,212 @@ private fun LowBatteryAlertConfigDialog(
     val allowedValues = if (effectiveStep == 10) AppPreferences.ALLOWED_THRESHOLDS_10 else AppPreferences.ALLOWED_THRESHOLDS_5
     val activeValues = if (effectiveStep == 10) thresholds10 else thresholds5
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Text(
-                text = "Сповіщення про низький заряд",
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Крок батареї",
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val modes = listOf(
-                        AppPreferences.STEP_MODE_AUTO to "Авто",
-                        AppPreferences.STEP_MODE_5 to "5%",
-                        AppPreferences.STEP_MODE_10 to "10%"
-                    )
-                    modes.forEach { (modeKey, label) ->
-                        val selected = stepMode == modeKey
-                        val shape = RoundedCornerShape(12.dp)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(shape)
-                                .background(if (selected) accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .border(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                                    shape = shape
-                                )
-                                .clickable {
-                                    performSystemHaptic(context, view, stronger = false)
-                                    onStepModeChange(modeKey)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = 72
+                        dimAmount = 0.34f
                     }
                 }
-                if (stepMode == AppPreferences.STEP_MODE_AUTO) {
-                    Text(
-                        text = if (modelUsesStep10ByDefault) {
-                            "Для $modelDisplayName обрано крок 10% (20%, 10% за замовчуванням)"
-                        } else {
-                            "Для $modelDisplayName обрано крок 5% (15%, 10%, 5% за замовчуванням)"
-                        },
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Text(
-                    text = "Показувати острівець при заряді",
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    allowedValues.forEach { pct ->
-                        val selected = pct in activeValues
-                        val shape = RoundedCornerShape(12.dp)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(shape)
-                                .background(if (selected) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                    shape = shape
-                                )
-                                .clickable {
-                                    performSystemHaptic(context, view, stronger = false)
-                                    val next = if (selected) {
-                                        if (activeValues.size > 1) activeValues - pct else activeValues
-                                    } else {
-                                        (activeValues + pct).distinct().sortedDescending()
-                                    }
-                                    if (effectiveStep == 10) onThresholds10Change(next)
-                                    else onThresholds5Change(next)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "$pct%",
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Готово", fontWeight = FontWeight.SemiBold)
             }
         }
-    )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isHyperSheet) 36.dp else 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isHyperSheet) Modifier.widthIn(max = 324.dp) else Modifier)
+                    .clip(cardShape)
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, cardShape)
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Низький заряд",
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Пороги появи острівця",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Color.White.copy(alpha = 0.62f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "$effectiveStep%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Крок батареї",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val modes = listOf(
+                            AppPreferences.STEP_MODE_AUTO to "Авто",
+                            AppPreferences.STEP_MODE_5 to "5%",
+                            AppPreferences.STEP_MODE_10 to "10%"
+                        )
+                        modes.forEach { (modeKey, label) ->
+                            val selected = stepMode == modeKey
+                            val shape = RoundedCornerShape(chipCorner)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(shape)
+                                    .background(
+                                        when {
+                                            selected && (isOneUi || isScp || isM3E) -> accent
+                                            selected -> accent.copy(alpha = 0.24f)
+                                            else -> tileBg
+                                        }
+                                    )
+                                    .then(
+                                        if (isHyperSheet) {
+                                            Modifier.border(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) accent else Color(0x22FFFFFF),
+                                                shape = shape
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clickable {
+                                        performSystemHaptic(context, view, stronger = false)
+                                        onStepModeChange(modeKey)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+                    if (stepMode == AppPreferences.STEP_MODE_AUTO) {
+                        Text(
+                            text = if (modelUsesStep10ByDefault) {
+                                "Для $modelDisplayName обрано крок 10% (20%, 10%)"
+                            } else {
+                                "Для $modelDisplayName обрано крок 5% (15%, 10%, 5%)"
+                            },
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            color = Color.White.copy(alpha = 0.56f)
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Показувати острівець при заряді",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        allowedValues.forEach { pct ->
+                            val selected = pct in activeValues
+                            val shape = RoundedCornerShape(chipCorner)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(shape)
+                                    .background(if (selected) accent else tileBg)
+                                    .clickable {
+                                        performSystemHaptic(context, view, stronger = false)
+                                        val next = if (selected) {
+                                            if (activeValues.size > 1) activeValues - pct else activeValues
+                                        } else {
+                                            (activeValues + pct).distinct().sortedDescending()
+                                        }
+                                        if (effectiveStep == 10) onThresholds10Change(next)
+                                        else onThresholds5Change(next)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$pct%",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.76f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(if (isScp) 10.dp else 21.dp))
+                        .background(if (isHyperSheet) Color(0xFF2E3037) else accent)
+                        .clickable {
+                            performSystemHaptic(context, view, stronger = false)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Готово",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

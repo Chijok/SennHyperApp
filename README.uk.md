@@ -8,7 +8,7 @@
 [![One UI](https://img.shields.io/badge/Samsung-One%20UI%208%20%2F%209-3E91FF.svg)](#вимоги)
 [![Live Updates](https://img.shields.io/badge/Android%2016%2B-Live%20Updates-6750A4.svg)](#вимоги)
 
-**SennHyperApp** — нативний Android-додаток на Kotlin та Jetpack Compose, який автоматично відображає рівень заряду, активний Bluetooth-кодек, керування шумозаглушенням (ANC) та адаптивний системний медіаплеєр для повнорозмірних навушників **Sennheiser**, **soundcore Space**, **Sony XM / CH** і **JBL** безпосередньо в **Xiaomi Hyper Island**, **Android 16/17 Live Updates**, **ColorOS / OxygenOS Live Alerts** та **Samsung One UI Now Bar**.
+**SennHyperApp** — нативний Android-додаток на Kotlin та Jetpack Compose, який автоматично відображає рівень заряду, активний Bluetooth-кодек, керування шумозаглушенням (ANC) та адаптивний системний медіаплеєр для повнорозмірних навушників **Sennheiser**, **soundcore Space**, **Sony XM / CH**, **JBL** та **Hoco** безпосередньо в **Xiaomi Hyper Island**, **Android 16/17 Live Updates**, **ColorOS / OxygenOS Live Alerts** та **Samsung One UI Now Bar**.
 
 ---
 
@@ -30,6 +30,7 @@
 - **soundcore Space:** Space One, Space One Pro, Space 2, Space 2 Pro, Space Q45
 - **Sony XM / CH:** WH-1000XM3, WH-1000XM4, WH-1000XM5, WH-1000XM6, WH-CH730N, WH-CH720N, WH-CH710N, WH-CH700N, WH-CH530, WH-CH520
 - **JBL Tour / Live / Tune:** Tour One M3, Tour One M2, Live 770NC, Live 670NC, Tune 780NC, Tune 770NC, Tune 730BT, Tune 720BT
+- **Hoco Over-Ear:** W35 Max, W35 Air, W35, W45, W55 Plus, W55, W65
 
 Додаток автоматично визначає модель за назвою Bluetooth-пристрою, підтримує ручний вибір із групуванням за брендами в розділі **Налаштування** та містить легкі прозорі `256×256` WebP-зображення для кожної моделі.
 
@@ -47,7 +48,7 @@
   - **Material Expressive**: акцентне тонування фону та плиток (`primaryContainer`), сегментовані групи плиток, монохромні акцентні іконки, хвилястий M3-плеєр та опціональний плавний плаваючий бар.
   - **Smart Control Plus**: чистий OLED-інтерфейс із контурними елементами та 6-шаровою анімованою акустичною хвилею плеєра.
 - **Батарея, активний кодек і керування ANC**
-  - Зчитує заряд через Bluetooth HFP (`ACTION_BATTERY_LEVEL_CHANGED` / `getBatteryLevel()`) із рознесеним у часі резервним читанням BLE GATT Battery Service (`0x180F` / `0x2A19`).
+  - Зчитує заряд через Bluetooth HFP (`ACTION_BATTERY_LEVEL_CHANGED` / `getBatteryLevel()`) із рознесеним у часі резервним читанням BLE GATT Battery Service (`0x180F` / `0x2A19`) та налаштовуваними **попередженнями про низький заряд** (крок 5% / 10% і власні пороги).
   - Визначає активний Bluetooth-кодек (`SBC`, `AAC`, `aptX`, `aptX LL`, `aptX HD`, `aptX Adaptive`, `aptX Lossless`, `LDAC`, `LHDC / LHDC V5`, `LC3`, `Opus`) через Android A2DP (`BluetoothCodecReader`) + прямий RFCOMM-запит для **Sennheiser (GAIA v3 `0x0800`)** та **Sony (MDR V1/V2 `COMMON_GET_STATUS 0x12 0x02`)** без root і Shizuku.
   - Перемикає **ANC / Прозорість / Вимк.** через нативні RFCOMM-протоколи для **Sennheiser** (GAIA v3), **soundcore** (`0x06 0x81`) та **Sony** (MDR V1/V2 `0x68 NCASM_SET_PARAM`), а також динамічно відкриває фірмовий додаток бренду (**Smart Control**, **soundcore**, **Sound Connect**, **JBL Headphones**).
     > **Примітка:** Одночасно тримати RFCOMM-з'єднання може лише один додаток. Для стабільної роботи кнопок ANC та читання кодеку закрийте офіційний фірмовий додаток навушників у фоні.
@@ -61,7 +62,8 @@
 
 **Смартфони:**
 - **Xiaomi 17T** — HyperOS 4.0.8
-- **Redmi Note 15 Pro** — HyperOS
+- **Redmi Note 15 Pro** — HyperOS 4.0.11
+- **Xiaomi 15T** — HyperOS 3.0.304
 - **Redmi Note 14 Pro+ 5G** — HyperOS 3.0.307
 - **Xiaomi 15** — порт ColorOS 16
 - **Samsung Galaxy A26** — One UI 9 (Android 17)
@@ -70,10 +72,11 @@
 - **Sennheiser ACCENTUM Plus**
 - **soundcore Space One Pro**
 - **Sony WH-CH520**
+- **Hoco W35 Max**
 
 ## Звіти про баги та тестування спільнотою
 
-Підтримка решти моделей (**soundcore Space**, **Sony XM / CH**, **JBL**) та робота **Live Updates / Live Alerts / Now Bar** на різних прошивках Android 16/17 реалізовані за специфікаціями протоколів, оскільки у нас немає фізичного доступу до кожного смартфона та кожної моделі навушників.
+Підтримка решти моделей (**soundcore Space**, **Sony XM / CH**, **JBL**, **Hoco**) та робота **Live Updates / Live Alerts / Now Bar** на різних прошивках Android 16/17 реалізовані за специфікаціями протоколів, оскільки у нас немає фізичного доступу до кожного смартфона та кожної моделі навушників.
 
 Якщо ви виявили будь-яку проблему з конкретними навушниками (заряд, кодек, перемикання ANC) або з роботою Live Updates / острівця — будь ласка, створіть звернення у [GitHub Issues](https://github.com/Chijok/SennHyperApp/issues), вказавши **модель смартфона та версію ОС**, **модель навушників** і короткий опис або скріншот.
 
@@ -137,7 +140,7 @@ gradle assembleDebug
 
 ## Відмова від відповідальності
 
-SennHyperApp є незалежним неофіційним open-source проєктом і не пов'язаний із компаніями Sonova Consumer Hearing GmbH (Sennheiser), Anker Innovations (soundcore), Sony Corporation, Harman International (JBL), Xiaomi Inc. або Samsung Electronics. Усі торговельні марки та назви продуктів належать їхнім правовласникам.
+SennHyperApp є незалежним неофіційним open-source проєктом і не пов'язаний із компаніями Sonova Consumer Hearing GmbH (Sennheiser), Anker Innovations (soundcore), Sony Corporation, Harman International (JBL), Hoco Technology, Xiaomi Inc. або Samsung Electronics. Усі торговельні марки та назви продуктів належать їхнім правовласникам.
 
 ## Автори та контриб'ютори
 
