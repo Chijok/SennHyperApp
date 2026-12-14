@@ -98,6 +98,12 @@ enum class HeadphoneBrand(
         groupTitle = "JBL Tour / Live / Tune",
         companionAppName = "JBL Headphones",
         companionPackages = listOf("jbl.stc.com")
+    ),
+    HOCO(
+        displayName = "Hoco",
+        groupTitle = "Hoco Over-Ear",
+        companionAppName = "",
+        companionPackages = emptyList()
     )
 }
 
@@ -109,7 +115,8 @@ enum class HeadphoneModel(
     val defaultPreviewCodec: String,
     @DrawableRes val imageRes: Int,
     val supportsAnc: Boolean = true,
-    val usesSonyMdrV1: Boolean = false
+    val usesSonyMdrV1: Boolean = false,
+    val lowBatteryStep10Default: Boolean = false
 ) {
     // Sennheiser
     ACCENTUM("accentum", HeadphoneBrand.SENNHEISER, "ACCENTUM", 50f, "aptX HD", R.drawable.img_model_accentum),
@@ -146,7 +153,16 @@ enum class HeadphoneModel(
     JBL_TUNE_780NC("jbl_tune_780nc", HeadphoneBrand.JBL, "Tune 780NC", 50f, "AAC", R.drawable.img_model_jbl_tune_770nc),
     JBL_TUNE_770NC("jbl_tune_770nc", HeadphoneBrand.JBL, "Tune 770NC", 44f, "AAC", R.drawable.img_model_jbl_tune_770nc),
     JBL_TUNE_730BT("jbl_tune_730bt", HeadphoneBrand.JBL, "Tune 730BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false),
-    JBL_TUNE_720BT("jbl_tune_720bt", HeadphoneBrand.JBL, "Tune 720BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false);
+    JBL_TUNE_720BT("jbl_tune_720bt", HeadphoneBrand.JBL, "Tune 720BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false),
+
+    // Hoco over-ear models (HFP 10%-step battery, hardware-only ANC)
+    HOCO_W35_MAX("hoco_w35_max", HeadphoneBrand.HOCO, "W35 Max", 90f, "AAC", R.drawable.img_model_hoco_w35_max, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W35_AIR("hoco_w35_air", HeadphoneBrand.HOCO, "W35 Air", 45f, "AAC", R.drawable.img_model_hoco_w35_air, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W35("hoco_w35", HeadphoneBrand.HOCO, "W35", 40f, "AAC", R.drawable.img_model_hoco_w35, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W45("hoco_w45", HeadphoneBrand.HOCO, "W45", 46f, "AAC", R.drawable.img_model_hoco_w45, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W55_PLUS("hoco_w55_plus", HeadphoneBrand.HOCO, "W55 Plus", 90f, "AAC", R.drawable.img_model_hoco_w55_plus, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W55("hoco_w55", HeadphoneBrand.HOCO, "W55", 90f, "AAC", R.drawable.img_model_hoco_w55, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W65("hoco_w65", HeadphoneBrand.HOCO, "W65", 45f, "AAC", R.drawable.img_model_hoco_w65, supportsAnc = false, lowBatteryStep10Default = true);
 
     fun fullTitle(rawDeviceName: String? = null): String {
         val base = rawDeviceName?.takeIf { it.isNotBlank() } ?: displayName
@@ -197,6 +213,16 @@ enum class HeadphoneModel(
                 compact.contains("tune770nc") || compact.contains("tune770") -> JBL_TUNE_770NC
                 compact.contains("tune730bt") || compact.contains("tune730") -> JBL_TUNE_730BT
                 compact.contains("tune720bt") || compact.contains("tune720") -> JBL_TUNE_720BT
+
+                // Hoco over-ear
+                compact.contains("w35max") -> HOCO_W35_MAX
+                compact.contains("w35air") -> HOCO_W35_AIR
+                (compact.contains("w35") && compact.contains("hoco")) || compact == "w35" -> HOCO_W35
+                (compact.contains("w45") && compact.contains("hoco")) || compact == "w45" -> HOCO_W45
+                compact.contains("w55plus") -> HOCO_W55_PLUS
+                (compact.contains("w55") && compact.contains("hoco")) || compact == "w55" -> HOCO_W55
+                (compact.contains("w65") && compact.contains("hoco")) || compact == "w65" -> HOCO_W65
+                compact.contains("hoco") -> HOCO_W35_MAX
 
                 // Sennheiser
                 lower.contains("momentum 5") || compact.contains("momentum5") -> MOMENTUM_5

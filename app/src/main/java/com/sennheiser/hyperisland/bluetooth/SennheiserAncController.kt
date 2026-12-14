@@ -350,6 +350,10 @@ object SennheiserAncController {
                 onResult(false, "Перемикайте ANC через JBL Headphones")
                 return
             }
+            HeadphoneBrand.HOCO -> {
+                onResult(false, "Керування ANC недоступне для Hoco")
+                return
+            }
             HeadphoneBrand.SENNHEISER -> {
                 val mappedMode = if (mode == AncMode.OFF) SennheiserNoiseMode.OFF else SennheiserNoiseMode.CUSTOM
                 val mappedLevel = if (mode == AncMode.TRANSPARENCY) 100 else 0

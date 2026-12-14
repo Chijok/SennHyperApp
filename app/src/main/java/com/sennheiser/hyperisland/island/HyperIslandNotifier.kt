@@ -392,15 +392,20 @@ class HyperIslandNotifier(private val context: Context) {
             }
         }
 
-        val companionIntent = buildCompanionAppLaunchIntent(state.model)
-        val companionPending = PendingIntent.getActivity(
-            context,
-            201,
-            companionIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        rv.setTextViewText(R.id.btn_open_smart_control, "${state.model.brand.companionAppName} ↗")
-        rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
+        if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+            val companionIntent = buildCompanionAppLaunchIntent(state.model)
+            val companionPending = PendingIntent.getActivity(
+                context,
+                201,
+                companionIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            rv.setViewVisibility(R.id.btn_open_smart_control, android.view.View.VISIBLE)
+            rv.setTextViewText(R.id.btn_open_smart_control, "${state.model.brand.companionAppName} ↗")
+            rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
+        } else {
+            rv.setViewVisibility(R.id.btn_open_smart_control, android.view.View.GONE)
+        }
 
         return rv
     }
@@ -627,8 +632,8 @@ class HyperIslandNotifier(private val context: Context) {
 
     companion object {
         fun openCompanionApp(context: Context, model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS) {
+            val primaryPkg = model.brand.companionPackages.firstOrNull() ?: return
             val pm = context.packageManager
-            val primaryPkg = model.brand.companionPackages.first()
             val intent = model.brand.companionPackages.firstNotNullOfOrNull { pkg ->
                 pm.getLaunchIntentForPackage(pkg)
             } ?: Intent(

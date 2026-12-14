@@ -74,6 +74,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -382,6 +384,10 @@ private fun SennHyperAppRoot(
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
     var lowBatteryAlertsEnabled by remember { mutableStateOf(prefs.enableLowBatteryAlerts) }
+    var lowBatteryStepMode by remember { mutableStateOf(prefs.lowBatteryStepMode) }
+    var lowBatteryThresholds5 by remember { mutableStateOf(prefs.lowBatteryThresholds5) }
+    var lowBatteryThresholds10 by remember { mutableStateOf(prefs.lowBatteryThresholds10) }
+    var showLowBatteryDialog by remember { mutableStateOf(false) }
     var showAudioOutputDialog by remember { mutableStateOf(false) }
     val rootMediaState by MediaPlaybackController.state.collectAsState()
     val rootView = LocalView.current
@@ -706,9 +712,26 @@ private fun SennHyperAppRoot(
                         prefs.enableCustomOutputMenu = it
                     },
                     lowBatteryAlertsEnabled = lowBatteryAlertsEnabled,
+                    lowBatterySummary = run {
+                        val effStep = when (lowBatteryStepMode) {
+                            AppPreferences.STEP_MODE_5 -> 5
+                            AppPreferences.STEP_MODE_10 -> 10
+                            else -> if (previewModel.lowBatteryStep10Default) 10 else 5
+                        }
+                        val activeVals = if (effStep == 10) lowBatteryThresholds10 else lowBatteryThresholds5
+                        val valsText = activeVals.joinToString(", ") { "$it%" }
+                        when (lowBatteryStepMode) {
+                            AppPreferences.STEP_MODE_5 -> "Крок 5% · $valsText"
+                            AppPreferences.STEP_MODE_10 -> "Крок 10% · $valsText"
+                            else -> "Авто ($effStep%) · $valsText"
+                        }
+                    },
                     onLowBatteryAlertsChange = {
                         lowBatteryAlertsEnabled = it
                         prefs.enableLowBatteryAlerts = it
+                    },
+                    onOpenLowBatteryConfig = {
+                        showLowBatteryDialog = true
                     },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
@@ -742,6 +765,29 @@ private fun SennHyperAppRoot(
             }
         }
         }
+    }
+
+    if (showLowBatteryDialog) {
+        LowBatteryAlertConfigDialog(
+            stepMode = lowBatteryStepMode,
+            modelUsesStep10ByDefault = previewModel.lowBatteryStep10Default,
+            modelDisplayName = previewModel.displayName,
+            thresholds5 = lowBatteryThresholds5,
+            thresholds10 = lowBatteryThresholds10,
+            onStepModeChange = { mode ->
+                lowBatteryStepMode = mode
+                prefs.lowBatteryStepMode = mode
+            },
+            onThresholds5Change = { list ->
+                lowBatteryThresholds5 = list
+                prefs.lowBatteryThresholds5 = list
+            },
+            onThresholds10Change = { list ->
+                lowBatteryThresholds10 = list
+                prefs.lowBatteryThresholds10 = list
+            },
+            onDismiss = { showLowBatteryDialog = false }
+        )
     }
 
     if (showAudioOutputDialog) {
@@ -1013,19 +1059,21 @@ private fun StatsTabContent(
                 }
 
                 "SMART_CONTROL" -> {
-                    OutlinedButton(
-                        onClick = {
-                            performSystemHaptic(context, view, stronger = true)
-                            HyperIslandNotifier.openCompanionApp(context, state.model)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                performSystemHaptic(context, view, stronger = true)
+                                HyperIslandNotifier.openCompanionApp(context, state.model)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
 
@@ -1265,7 +1313,7 @@ private fun AppearanceTabContent(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
                 title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Новий стиль (RemoteViews)",
-                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та ${previewModel.brand.companionAppName}",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else if (previewModel.brand.companionAppName.isNotBlank()) "Фото, кодек, ANC та ${previewModel.brand.companionAppName}" else "Фото, кодек та залишок часу",
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -1363,7 +1411,9 @@ private fun SettingsTabContent(
     customOutputMenuEnabled: Boolean,
     onCustomOutputMenuChange: (Boolean) -> Unit,
     lowBatteryAlertsEnabled: Boolean,
+    lowBatterySummary: String,
     onLowBatteryAlertsChange: (Boolean) -> Unit,
+    onOpenLowBatteryConfig: () -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
@@ -1531,9 +1581,10 @@ private fun SettingsTabContent(
                 {
                     ToggleRow(
                         title = "Попередження про низький заряд",
-                        subtitle = "Показувати острівець на 15%, 10% і 5% заряду",
+                        subtitle = lowBatterySummary,
                         checked = lowBatteryAlertsEnabled,
-                        onCheckedChange = onLowBatteryAlertsChange
+                        onCheckedChange = onLowBatteryAlertsChange,
+                        onLabelClick = onOpenLowBatteryConfig
                     )
                 },
                 {
@@ -1626,9 +1677,10 @@ private fun SettingsTabContent(
 
             ToggleRow(
                 title = "Попередження про низький заряд",
-                subtitle = "Показувати острівець на 15%, 10% і 5% заряду",
+                subtitle = lowBatterySummary,
                 checked = lowBatteryAlertsEnabled,
-                onCheckedChange = onLowBatteryAlertsChange
+                onCheckedChange = onLowBatteryAlertsChange,
+                onLabelClick = onOpenLowBatteryConfig
             )
 
             Spacer(Modifier.height(14.dp))
@@ -2109,15 +2161,17 @@ private fun ExpandedCardStyleVisual(
                             )
                             Spacer(Modifier.width(6.dp))
                         }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF1E2430)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("${model.brand.companionAppName} ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        if (model.brand.companionAppName.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1E2430)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("${model.brand.companionAppName} ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -2635,32 +2689,224 @@ private fun ToggleRow(
     subtitle: String,
     checked: Boolean,
     enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onLabelClick: (() -> Unit)? = null
 ) {
     val alpha = if (enabled) 1f else 0.48f
+    val context = LocalContext.current
+    val view = LocalView.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (onLabelClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = enabled) {
+                                performSystemHaptic(context, view, stronger = false)
+                                onLabelClick()
+                            }
+                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            if (onLabelClick != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "›",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f * alpha),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
+        if (onLabelClick != null) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 10.dp)
+                    .width(1.dp)
+                    .height(24.dp)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+            )
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
         ThemedSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
+}
+
+@Composable
+private fun LowBatteryAlertConfigDialog(
+    stepMode: String,
+    modelUsesStep10ByDefault: Boolean,
+    modelDisplayName: String,
+    thresholds5: List<Int>,
+    thresholds10: List<Int>,
+    onStepModeChange: (String) -> Unit,
+    onThresholds5Change: (List<Int>) -> Unit,
+    onThresholds10Change: (List<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val accent = MaterialTheme.colorScheme.primary
+    val effectiveStep = when (stepMode) {
+        AppPreferences.STEP_MODE_5 -> 5
+        AppPreferences.STEP_MODE_10 -> 10
+        else -> if (modelUsesStep10ByDefault) 10 else 5
+    }
+    val allowedValues = if (effectiveStep == 10) AppPreferences.ALLOWED_THRESHOLDS_10 else AppPreferences.ALLOWED_THRESHOLDS_5
+    val activeValues = if (effectiveStep == 10) thresholds10 else thresholds5
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = "Сповіщення про низький заряд",
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Крок батареї",
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val modes = listOf(
+                        AppPreferences.STEP_MODE_AUTO to "Авто",
+                        AppPreferences.STEP_MODE_5 to "5%",
+                        AppPreferences.STEP_MODE_10 to "10%"
+                    )
+                    modes.forEach { (modeKey, label) ->
+                        val selected = stepMode == modeKey
+                        val shape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(shape)
+                                .background(if (selected) accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                    shape = shape
+                                )
+                                .clickable {
+                                    performSystemHaptic(context, view, stronger = false)
+                                    onStepModeChange(modeKey)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (stepMode == AppPreferences.STEP_MODE_AUTO) {
+                    Text(
+                        text = if (modelUsesStep10ByDefault) {
+                            "Для $modelDisplayName обрано крок 10% (20%, 10% за замовчуванням)"
+                        } else {
+                            "Для $modelDisplayName обрано крок 5% (15%, 10%, 5% за замовчуванням)"
+                        },
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Text(
+                    text = "Показувати острівець при заряді",
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    allowedValues.forEach { pct ->
+                        val selected = pct in activeValues
+                        val shape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(shape)
+                                .background(if (selected) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                    shape = shape
+                                )
+                                .clickable {
+                                    performSystemHaptic(context, view, stronger = false)
+                                    val next = if (selected) {
+                                        if (activeValues.size > 1) activeValues - pct else activeValues
+                                    } else {
+                                        (activeValues + pct).distinct().sortedDescending()
+                                    }
+                                    if (effectiveStep == 10) onThresholds10Change(next)
+                                    else onThresholds5Change(next)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$pct%",
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Готово", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
 }
 
 @Composable
