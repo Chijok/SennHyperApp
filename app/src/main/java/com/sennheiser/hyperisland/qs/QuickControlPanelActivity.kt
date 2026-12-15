@@ -1551,12 +1551,12 @@ private fun NoiseSilhouetteGlyph(
 }
 
 /**
- * HyperOS Control Center style person-silhouette ANC icons:
- * - OFF: original HyperOS clean head + rounded dome shoulders silhouette
- * - AMBIENT: original HyperOS head + shoulders with dotted ambient halo
- * - ANC: original HyperOS head + shoulders with solid noise-blocking halo
- * - CUSTOM: HyperOS head + shoulders with split solid (left ANC) + dotted (right Ambient) halo
- * - ADAPTIVE: HyperOS head + left shoulder with 4 vertical soundwave bars (like One UI Adaptive)
+ * HyperOS Control Center style person-silhouette ANC icons (matching HeadphoneIconRenderer / HyperOS reference):
+ * - OFF: head + pill shoulders + muted translucent arc (alpha 0.45)
+ * - AMBIENT: head + pill shoulders + 11 tight dots arcing over head (158..382 deg)
+ * - ANC: head + pill shoulders + solid bright arc over head (158..382 deg)
+ * - CUSTOM: head + pill shoulders + split solid (left ANC) + 5 tight dots (right Ambient) halo
+ * - ADAPTIVE: head + left pill shoulder + 4 vertical soundwave bars on the right
  */
 @Composable
 private fun HyperOsNoiseSilhouetteGlyph(
@@ -1568,27 +1568,30 @@ private fun HyperOsNoiseSilhouetteGlyph(
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
+        val cy = h * 0.5f
 
         if (kind == NoiseGlyphKind.ADAPTIVE) {
-            // Head + left shoulder + 4 vertical soundwave bars on the right
+            val headCy = cy - h * 0.13f
+            val headR = w * 0.135f
             drawCircle(
                 color = tint,
-                radius = w * 0.148f,
-                center = Offset(cx, h * 0.34f)
+                radius = headR,
+                center = Offset(cx, headCy)
             )
-            val shoulderW = w * 0.56f
-            val shoulderH = h * 0.40f
-            drawArc(
+            // Left half of the rounded pill torso
+            val torsoTop = cy + h * 0.08f
+            val torsoH = h * 0.21f
+            val torsoW = w * 0.26f
+            drawRoundRect(
                 color = tint,
-                startAngle = 180f,
-                sweepAngle = 92f,
-                useCenter = true,
-                topLeft = Offset(cx - shoulderW / 2f, h * 0.54f),
-                size = Size(shoulderW, shoulderH)
+                topLeft = Offset(cx - w * 0.27f, torsoTop),
+                size = Size(torsoW, torsoH),
+                cornerRadius = CornerRadius(torsoH / 2f, torsoH / 2f)
             )
-            val barW = w * 0.060f
-            val barCenterY = h * 0.70f
-            val barXs = floatArrayOf(cx + w * 0.04f, cx + w * 0.135f, cx + w * 0.23f, cx + w * 0.32f)
+            // 4 vertical soundwave bars on the right
+            val barW = w * 0.056f
+            val barCenterY = torsoTop + torsoH * 0.46f
+            val barXs = floatArrayOf(cx + w * 0.04f, cx + w * 0.13f, cx + w * 0.22f, cx + w * 0.31f)
             val barHeights = floatArrayOf(h * 0.18f, h * 0.29f, h * 0.22f, h * 0.13f)
             for (i in barXs.indices) {
                 val bh = barHeights[i]
@@ -1602,71 +1605,89 @@ private fun HyperOsNoiseSilhouetteGlyph(
             return@Canvas
         }
 
-        // Original HyperOS Control Center person silhouette (head + full rounded shoulders dome)
+        // Exact HyperOS person head + rounded pill torso proportions
+        val headCy = cy - h * 0.06f
+        val headR = w * 0.135f
         drawCircle(
             color = tint,
-            radius = w * 0.148f,
-            center = Offset(cx, h * 0.47f)
-        )
-        val shoulderW = w * 0.56f
-        val shoulderH = h * 0.38f
-        drawArc(
-            color = tint,
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = true,
-            topLeft = Offset(cx - shoulderW / 2f, h * 0.64f),
-            size = Size(shoulderW, shoulderH)
+            radius = headR,
+            center = Offset(cx, headCy)
         )
 
-        val orbitR = w * 0.34f
-        val orbitCy = h * 0.49f
+        val shoulderTop = cy + h * 0.145f
+        val shoulderH = h * 0.19f
+        val shoulderHalfW = w * 0.24f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(cx - shoulderHalfW, shoulderTop),
+            size = Size(shoulderHalfW * 2f, shoulderH),
+            cornerRadius = CornerRadius(shoulderH / 2f, shoulderH / 2f)
+        )
+
+        val haloR = w * 0.235f
+        val haloTopLeft = Offset(cx - haloR, headCy - haloR)
+        val haloSize = Size(haloR * 2f, haloR * 2f)
+        val haloStroke = w * 0.055f
+
         when (kind) {
-            NoiseGlyphKind.AMBIENT -> {
-                val dotR = w * 0.036f
-                val dotCount = 7
-                val startDeg = -195.0
-                val endDeg = 15.0
-                for (i in 0 until dotCount) {
-                    val deg = startDeg + (endDeg - startDeg) * i / (dotCount - 1)
-                    val rad = deg * PI / 180.0
-                    drawCircle(
-                        color = tint,
-                        radius = dotR,
-                        center = Offset(cx + (orbitR * cos(rad)).toFloat(), orbitCy + (orbitR * sin(rad)).toFloat())
-                    )
-                }
-            }
             NoiseGlyphKind.ANC -> {
                 drawArc(
                     color = tint,
-                    startAngle = 165f,
-                    sweepAngle = 210f,
+                    startAngle = 158f,
+                    sweepAngle = 224f,
                     useCenter = false,
-                    topLeft = Offset(cx - orbitR, orbitCy - orbitR),
-                    size = Size(orbitR * 2f, orbitR * 2f),
-                    style = Stroke(width = w * 0.082f, cap = StrokeCap.Round)
+                    topLeft = haloTopLeft,
+                    size = haloSize,
+                    style = Stroke(width = haloStroke, cap = StrokeCap.Round)
                 )
             }
-            NoiseGlyphKind.CUSTOM -> {
-                // Split solid (left ANC) + dotted (right Ambient) halo
-                drawArc(
-                    color = tint,
-                    startAngle = 165f,
-                    sweepAngle = 98f,
-                    useCenter = false,
-                    topLeft = Offset(cx - orbitR, orbitCy - orbitR),
-                    size = Size(orbitR * 2f, orbitR * 2f),
-                    style = Stroke(width = w * 0.082f, cap = StrokeCap.Round)
-                )
-                val dotR = w * 0.038f
-                val angles = doubleArrayOf(-72.0, -44.0, -16.0, 12.0)
-                for (deg in angles) {
-                    val rad = deg * PI / 180.0
+            NoiseGlyphKind.AMBIENT -> {
+                val dotCount = 11
+                val dotR = w * 0.027f
+                val startDeg = 158.0
+                val sweepDeg = 224.0
+                for (i in 0 until dotCount) {
+                    val rad = (startDeg + sweepDeg * i / (dotCount - 1)) * PI / 180.0
                     drawCircle(
                         color = tint,
                         radius = dotR,
-                        center = Offset(cx + (orbitR * cos(rad)).toFloat(), orbitCy + (orbitR * sin(rad)).toFloat())
+                        center = Offset(cx + (haloR * cos(rad)).toFloat(), headCy + (haloR * sin(rad)).toFloat())
+                    )
+                }
+            }
+            NoiseGlyphKind.OFF -> {
+                drawArc(
+                    color = tint.copy(alpha = 0.45f),
+                    startAngle = 158f,
+                    sweepAngle = 224f,
+                    useCenter = false,
+                    topLeft = haloTopLeft,
+                    size = haloSize,
+                    style = Stroke(width = haloStroke, cap = StrokeCap.Round)
+                )
+            }
+            NoiseGlyphKind.CUSTOM -> {
+                // Left half: solid ANC arc
+                drawArc(
+                    color = tint,
+                    startAngle = 158f,
+                    sweepAngle = 104f,
+                    useCenter = false,
+                    topLeft = haloTopLeft,
+                    size = haloSize,
+                    style = Stroke(width = haloStroke, cap = StrokeCap.Round)
+                )
+                // Right half: 5 tight ambient dots
+                val dotCount = 5
+                val dotR = w * 0.028f
+                val startDeg = -72.0
+                val endDeg = 22.0
+                for (i in 0 until dotCount) {
+                    val rad = (startDeg + (endDeg - startDeg) * i / (dotCount - 1)) * PI / 180.0
+                    drawCircle(
+                        color = tint,
+                        radius = dotR,
+                        center = Offset(cx + (haloR * cos(rad)).toFloat(), headCy + (haloR * sin(rad)).toFloat())
                     )
                 }
             }

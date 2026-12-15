@@ -557,10 +557,12 @@ class HyperIslandNotifier(private val context: Context) {
             else -> subtitleText
         }
 
-        // baseInfo (type=1) with picFunction renders the headphone + battery ring cleanly WITHOUT the small app icon badge
-        val baseInfo = JSONObject().apply {
-            put("type", 1)
-            put("picFunction", PIC_HEADPHONE_CARD)
+        // iconTextInfo places the big headphone + battery ring cleanly on the LEFT without the small app icon badge
+        val iconTextInfo = JSONObject().apply {
+            put("animIconInfo", JSONObject().apply {
+                put("type", 0)
+                put("src", PIC_HEADPHONE_CARD)
+            })
             put("title", cardTitle)
             put("content", cardContent)
         }
@@ -600,7 +602,7 @@ class HyperIslandNotifier(private val context: Context) {
             put("aodTitle", if (!state.isConnected) "Відключено" else "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
             put("param_island", paramIsland)
-            put("baseInfo", baseInfo)
+            put("iconTextInfo", iconTextInfo)
             if (actionsArray.length() > 0) {
                 put("actions", actionsArray)
             }
