@@ -103,6 +103,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -120,6 +121,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
@@ -230,6 +232,9 @@ import com.sennheiser.hyperisland.media.MediaPlaybackState
 import kotlin.math.roundToInt
 
 private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
+private const val DEV_CHIJOK_URL = "https://github.com/Chijok"
+private const val DEV_COLLALAOO_URL = "https://github.com/Collalaoo"
+private const val KEEP_ANDROID_OPEN_URL = "https://keepandroidopen.org/uk/"
 
 private enum class AppTab(val label: String) {
     STATS("Статистика"),
@@ -502,38 +507,74 @@ private fun SennHyperAppRoot(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
         Column(Modifier.fillMaxSize()) {
-            // Shared pinned top header (stays stationary while pages swipe smoothly underneath)
-            Row(
+            // HyperOS-style 2-level collapsing top header: full left-aligned header at top -> compact centered tab title on scroll
+            val activeScrollState = when (activeTab) {
+                AppTab.STATS -> statsScrollState
+                AppTab.APPEARANCE -> appearanceScrollState
+                AppTab.SETTINGS -> settingsScrollState
+            }
+            val collapseRangePx = with(LocalDensity.current) { 56.dp.toPx() }
+            val collapseFraction by remember(activeScrollState) {
+                derivedStateOf { (activeScrollState.value / collapseRangePx).coerceIn(0f, 1f) }
+            }
+            val headerHeight = lerp(66.dp, 44.dp, collapseFraction)
+            val expandedAlpha = (1f - collapseFraction * 1.45f).coerceIn(0f, 1f)
+            val collapsedAlpha = ((collapseFraction - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val hPad = if (oneUi) OneUiDimens.PageMargin else 20.dp
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(headerHeight)
                     .background(bgColor)
-                    .padding(
-                        start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                        end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                        top = 14.dp,
-                        bottom = 10.dp
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "SennHyperApp",
-                        style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
-                        else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                if (expandedAlpha > 0.01f) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(horizontal = hPad)
+                            .alpha(expandedAlpha)
+                    ) {
+                        Text(
+                            text = "SennHyperApp",
+                            style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
+                            else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = activeTab.label,
+                            style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (collapsedAlpha > 0.01f) {
                     Text(
                         text = activeTab.label,
-                        style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
-                        color = accentColor
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = hPad)
+                            .alpha(collapsedAlpha)
                     )
                 }
-                Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.17.1") },
-                    fontSize = 12.sp,
-                    color = subtleText
-                )
+                if (collapseFraction > 0.05f) {
+                    HorizontalDivider(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .alpha(collapseFraction * 0.14f),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        thickness = 0.6.dp
+                    )
+                }
             }
 
         HorizontalPager(
@@ -1326,7 +1367,7 @@ private fun AppearanceTabContent(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
                 title = "Розширений",
-                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else if (previewModel.brand.companionAppName.isNotBlank()) "Фото, кодек, ANC та ${previewModel.brand.companionAppName}" else "Фото, кодек та залишок часу",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та кнопка додатку",
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -2005,26 +2046,238 @@ private fun SettingsTabContent(
         }
     }
 
-    // 6. About & GitHub Repository (no in-app changelog)
-    SectionCard(title = "Про додаток") {
+    // 6. Why Play Protect may flag the app (Keep Android Open)
+    SectionCard(title = "Чому додаток блокує Play Захист") {
+        Text(
+            text = "SennHyperApp — незалежний проєкт із відкритим кодом, що розповсюджується поза Google Play і не має дозволу на інтернет. Play Захист може показувати попередження через політику обов'язкової реєстрації розробників Android.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL))
-                    context.startActivity(intent)
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEEP_ANDROID_OPEN_URL)))
+                    }
                 }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp)
+                Text(
+                    text = "Keep Android Open",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "keepandroidopen.org/uk",
+                    color = accentColor,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
             }
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
         }
+    }
+
+    // 7. About, Version, Developers & GitHub Repository
+    val appVersionText = remember(context) {
+        "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.22.0")
+    }
+    SectionCard(title = "Про додаток") {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "SennHyperApp",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = appVersionText,
+                color = accentColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Розробники",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.Top
+            ) {
+                DeveloperAvatarItem(
+                    name = "Collalaoo",
+                    drawableRes = R.drawable.avatar_collalaoo,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_COLLALAOO_URL)))
+                        }
+                    }
+                )
+                DeveloperAvatarItem(
+                    name = "Chijok",
+                    drawableRes = R.drawable.avatar_chijok,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_CHIJOK_URL)))
+                        }
+                    }
+                )
+                GeminiAvatarItem(
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        Toast.makeText(context, "Gemini · AI-співавтор", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL)))
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun DeveloperAvatarItem(
+    name: String,
+    @androidx.annotation.DrawableRes drawableRes: Int,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .border(1.5.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = name,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun GeminiAvatarItem(
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF161B2E), Color(0xFF1E223A))
+                    )
+                )
+                .border(
+                    width = 1.5.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4E8CFF), Color(0xFF9B72FF), Color(0xFF38D9D9))
+                    ),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(28.dp)) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val star = Path().apply {
+                    moveTo(cx, h * 0.04f)
+                    cubicTo(cx, cy * 0.86f, cx * 1.14f, cy, w * 0.96f, cy)
+                    cubicTo(cx * 1.14f, cy, cx, cy * 1.14f, cx, h * 0.96f)
+                    cubicTo(cx, cy * 1.14f, cx * 0.86f, cy, w * 0.04f, cy)
+                    cubicTo(cx * 0.86f, cy, cx, cy * 0.86f, cx, h * 0.04f)
+                    close()
+                }
+                drawPath(
+                    path = star,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4E8CFF), Color(0xFF8B6BFF), Color(0xFF3FD6F5))
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Gemini",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 
