@@ -183,6 +183,7 @@ private enum class NoiseGlyphKind {
     OFF,
     AMBIENT,
     ADAPTIVE,
+    CUSTOM,
     ANC
 }
 
@@ -1102,7 +1103,7 @@ private fun QuickSennheiserNoiseSection(
             )
             ControlCenterModeButton(
                 label = "Власний",
-                glyph = NoiseGlyphKind.ANC,
+                glyph = NoiseGlyphKind.CUSTOM,
                 materialIcon = Icons.Rounded.Tune,
                 selected = displayedMode == SennheiserNoiseMode.CUSTOM,
                 style = style,
@@ -1529,7 +1530,7 @@ private fun NoiseSilhouetteGlyph(
                             )
                         }
                     }
-                    NoiseGlyphKind.ANC -> {
+                    NoiseGlyphKind.ANC, NoiseGlyphKind.CUSTOM -> {
                         val arcR = w * 0.34f
                         val arcCy = h * 0.50f
                         drawArc(
@@ -1551,10 +1552,11 @@ private fun NoiseSilhouetteGlyph(
 
 /**
  * HyperOS Control Center style person-silhouette ANC icons:
- * - OFF: plain head + rounded torso silhouette
- * - AMBIENT: head + torso with dotted ambient halo around head
- * - ANC: head + torso with solid noise-blocking halo around head
- * - ADAPTIVE: drawn on the exact same HyperOS base with a split solid (left ANC) + dotted (right Ambient) halo
+ * - OFF: original HyperOS clean head + rounded dome shoulders silhouette
+ * - AMBIENT: original HyperOS head + shoulders with dotted ambient halo
+ * - ANC: original HyperOS head + shoulders with solid noise-blocking halo
+ * - CUSTOM: HyperOS head + shoulders with split solid (left ANC) + dotted (right Ambient) halo
+ * - ADAPTIVE: HyperOS head + left shoulder with 4 vertical soundwave bars (like One UI Adaptive)
  */
 @Composable
 private fun HyperOsNoiseSilhouetteGlyph(
@@ -1567,23 +1569,58 @@ private fun HyperOsNoiseSilhouetteGlyph(
         val h = size.height
         val cx = w * 0.5f
 
+        if (kind == NoiseGlyphKind.ADAPTIVE) {
+            // Head + left shoulder + 4 vertical soundwave bars on the right
+            drawCircle(
+                color = tint,
+                radius = w * 0.148f,
+                center = Offset(cx, h * 0.34f)
+            )
+            val shoulderW = w * 0.56f
+            val shoulderH = h * 0.40f
+            drawArc(
+                color = tint,
+                startAngle = 180f,
+                sweepAngle = 92f,
+                useCenter = true,
+                topLeft = Offset(cx - shoulderW / 2f, h * 0.54f),
+                size = Size(shoulderW, shoulderH)
+            )
+            val barW = w * 0.060f
+            val barCenterY = h * 0.70f
+            val barXs = floatArrayOf(cx + w * 0.04f, cx + w * 0.135f, cx + w * 0.23f, cx + w * 0.32f)
+            val barHeights = floatArrayOf(h * 0.18f, h * 0.29f, h * 0.22f, h * 0.13f)
+            for (i in barXs.indices) {
+                val bh = barHeights[i]
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(barXs[i] - barW / 2f, barCenterY - bh / 2f),
+                    size = Size(barW, bh),
+                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                )
+            }
+            return@Canvas
+        }
+
+        // Original HyperOS Control Center person silhouette (head + full rounded shoulders dome)
         drawCircle(
             color = tint,
-            radius = w * 0.145f,
-            center = Offset(cx, h * 0.48f)
+            radius = w * 0.148f,
+            center = Offset(cx, h * 0.47f)
         )
-
-        val torsoW = w * 0.54f
-        val torsoH = h * 0.22f
-        drawRoundRect(
+        val shoulderW = w * 0.56f
+        val shoulderH = h * 0.38f
+        drawArc(
             color = tint,
-            topLeft = Offset(cx - torsoW / 2f, h * 0.67f),
-            size = Size(torsoW, torsoH),
-            cornerRadius = CornerRadius(torsoH / 2f, torsoH / 2f)
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(cx - shoulderW / 2f, h * 0.64f),
+            size = Size(shoulderW, shoulderH)
         )
 
         val orbitR = w * 0.34f
-        val orbitCy = h * 0.50f
+        val orbitCy = h * 0.49f
         when (kind) {
             NoiseGlyphKind.AMBIENT -> {
                 val dotR = w * 0.036f
@@ -1611,7 +1648,8 @@ private fun HyperOsNoiseSilhouetteGlyph(
                     style = Stroke(width = w * 0.082f, cap = StrokeCap.Round)
                 )
             }
-            NoiseGlyphKind.ADAPTIVE -> {
+            NoiseGlyphKind.CUSTOM -> {
+                // Split solid (left ANC) + dotted (right Ambient) halo
                 drawArc(
                     color = tint,
                     startAngle = 165f,
@@ -1632,7 +1670,7 @@ private fun HyperOsNoiseSilhouetteGlyph(
                     )
                 }
             }
-            NoiseGlyphKind.OFF -> Unit
+            else -> Unit
         }
     }
 }
