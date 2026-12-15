@@ -1325,7 +1325,7 @@ private fun AppearanceTabContent(
     SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Новий стиль (RemoteViews)",
+                title = "Розширений",
                 subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else if (previewModel.brand.companionAppName.isNotBlank()) "Фото, кодек, ANC та ${previewModel.brand.companionAppName}" else "Фото, кодек та залишок часу",
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
@@ -1339,7 +1339,7 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
+                title = "Компактний",
                 subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна картка · розкладна кнопка ANC",
                 isNewStyle = false,
                 isLiveUpdatesMode = isLiveUpdatesMode,
@@ -2062,12 +2062,28 @@ private fun ExpandedCardStyleVisual(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (selected) {
+                Spacer(Modifier.width(8.dp))
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
             }
         }
@@ -2154,51 +2170,122 @@ private fun ExpandedCardStyleVisual(
                     }
                 }
             } else if (isNewStyle) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val ancOnBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.ANC,
+                        isSelected = ancMode == AncMode.ANC,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancTransBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.TRANSPARENCY,
+                        isSelected = ancMode == AncMode.TRANSPARENCY,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancOffBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.OFF,
+                        isSelected = ancMode == AncMode.OFF,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                val thirdLine = listOfNotNull(
+                    ancMode.fullLabel.takeIf { model.supportsAnc },
+                    "≈ $estHours год"
+                ).joinToString(" · ")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
                             painter = painterResource(id = model.imageRes),
                             contentDescription = null,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Sennheiser ${model.displayName}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = model.fullTitle(model.displayName),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("$batteryLevel%", color = batteryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = codecName,
-                                    color = Color(0xFFCBD5E1),
-                                    fontSize = 9.sp,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF1F2633))
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    text = "$batteryLevel%",
+                                    color = batteryColor,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                if (codecName.isNotBlank()) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = codecName,
+                                        color = Color(0xFFD5DCE8),
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1A202B))
+                                            .border(0.8.dp, Color(0xFF394252), CircleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
+                            Text(
+                                text = thirdLine,
+                                color = Color(0xFF9AA4B5),
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        repeat(3) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (idx == 0) accentColor else Color(0xFF2A2F3B))
-                            )
-                            Spacer(Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (model.supportsAnc) {
+                            Image(bitmap = ancOnBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(bitmap = ancTransBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(bitmap = ancOffBmp, contentDescription = null, modifier = Modifier.size(30.dp))
                         }
                         if (model.brand.companionAppName.isNotBlank()) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1E2430)),
+                                    .height(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF171C25))
+                                    .border(0.8.dp, Color(0xFF343C4A), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("${model.brand.companionAppName} ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "${model.brand.companionAppName} ↗",
+                                    color = Color(0xFFEDF2F7),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
