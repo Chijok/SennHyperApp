@@ -2046,49 +2046,7 @@ private fun SettingsTabContent(
         }
     }
 
-    // 6. Why Play Protect may flag the app (Keep Android Open)
-    SectionCard(title = "Чому додаток блокує Play Захист") {
-        Text(
-            text = "SennHyperApp — незалежний проєкт із відкритим кодом, що розповсюджується поза Google Play і не має дозволу на інтернет. Play Захист може показувати попередження через політику обов'язкової реєстрації розробників Android.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.5.sp,
-            lineHeight = 18.sp
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable {
-                    performSystemHaptic(context, settingsView, stronger = false)
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEEP_ANDROID_OPEN_URL)))
-                    }
-                }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Keep Android Open",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "keepandroidopen.org/uk",
-                    color = accentColor,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
-                )
-            }
-            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-        }
-    }
-
-    // 7. About, Version, Developers & GitHub Repository
+    // 6. About, Version, Developers & GitHub Repository
     val appVersionText = remember(context) {
         "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.22.0")
     }
@@ -2131,17 +2089,6 @@ private fun SettingsTabContent(
                 verticalAlignment = Alignment.Top
             ) {
                 DeveloperAvatarItem(
-                    name = "Collalaoo",
-                    drawableRes = R.drawable.avatar_collalaoo,
-                    accentColor = accentColor,
-                    onClick = {
-                        performSystemHaptic(context, settingsView, stronger = false)
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_COLLALAOO_URL)))
-                        }
-                    }
-                )
-                DeveloperAvatarItem(
                     name = "Chijok",
                     drawableRes = R.drawable.avatar_chijok,
                     accentColor = accentColor,
@@ -2149,6 +2096,17 @@ private fun SettingsTabContent(
                         performSystemHaptic(context, settingsView, stronger = false)
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_CHIJOK_URL)))
+                        }
+                    }
+                )
+                DeveloperAvatarItem(
+                    name = "Collalaoo",
+                    drawableRes = R.drawable.avatar_collalaoo,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_COLLALAOO_URL)))
                         }
                     }
                 )
@@ -2178,6 +2136,48 @@ private fun SettingsTabContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
                 Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        }
+    }
+
+    // 7. Why Play Protect may flag the app (Keep Android Open)
+    SectionCard(title = "Чому додаток блокує Play Захист") {
+        Text(
+            text = "SennHyperApp — незалежний проєкт із відкритим кодом, що розповсюджується поза Google Play і не має дозволу на інтернет. Play Захист може показувати попередження через політику обов'язкової реєстрації розробників Android.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEEP_ANDROID_OPEN_URL)))
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Keep Android Open",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "keepandroidopen.org/uk",
+                    color = accentColor,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
             }
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
         }
