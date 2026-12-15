@@ -596,11 +596,28 @@ class HeadphoneMonitorService : Service() {
         return !isInitialConnect
     }
 
+    private fun repostIslandFresh(state: HeadphoneState) {
+        if (prefs.hasAnyNativeIslandMode) {
+            hyperIslandNotifier.dismiss()
+            mainHandler.postDelayed({
+                val latest = HeadphoneStateStore.state.value
+                if (latest.isConnected) {
+                    hyperIslandNotifier.showOrUpdate(
+                        state = latest,
+                        expandIsland = false,
+                        ancPickerExpanded = islandAncExpanded
+                    )
+                }
+            }, 65L)
+        }
+    }
+
     private fun handleAncPickerToggle() {
         val current = HeadphoneStateStore.state.value
         if (!current.isConnected || !current.model.supportsAnc) return
         ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
         ancCollapseRunnable = null
+        val wasExpanded = islandAncExpanded
         islandAncExpanded = !islandAncExpanded
         if (islandAncExpanded) {
             val collapse = Runnable {
@@ -608,19 +625,22 @@ class HeadphoneMonitorService : Service() {
                 ancCollapseRunnable = null
                 val cur = HeadphoneStateStore.state.value
                 if (cur.isConnected && (autoDismissRunnable != null || cur.isTestMode)) {
-                    dispatchIsland(cur, expandIsland = false)
+                    repostIslandFresh(cur)
                 }
             }
             ancCollapseRunnable = collapse
             mainHandler.postDelayed(collapse, 8_000L)
+            dispatchIsland(current, expandIsland = false)
+        } else if (wasExpanded) {
+            repostIslandFresh(current)
         }
-        dispatchIsland(current, expandIsland = false)
         if (autoDismissRunnable != null) {
             scheduleAutoDismiss()
         }
     }
 
     private fun handleAncModeChange(mode: AncMode) {
+        val wasExpanded = islandAncExpanded
         ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
         ancCollapseRunnable = null
         islandAncExpanded = false
@@ -636,7 +656,11 @@ class HeadphoneMonitorService : Service() {
         }
 
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
-            dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
+            if (wasExpanded) {
+                repostIslandFresh(HeadphoneStateStore.state.value)
+            } else {
+                dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
+            }
             scheduleAutoDismiss()
         }
     }

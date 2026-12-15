@@ -1375,7 +1375,7 @@ private fun ControlCenterModeButton(
                     NoiseSilhouetteGlyph(
                         kind = glyph,
                         tint = if (selected) Color(0xFF1A1C1E) else Color.White.copy(alpha = 0.68f),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
                 Text(
@@ -1402,12 +1402,12 @@ private fun ControlCenterModeButton(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(54.dp)
                         .then(
                             if (selected) {
                                 Modifier
                                     .clip(CircleShape)
-                                    .border(2.dp, style.accent, CircleShape)
+                                    .border(2.2.dp, style.accent, CircleShape)
                                     .padding(4.dp)
                             } else {
                                 Modifier.padding(4.dp)
@@ -1420,7 +1420,7 @@ private fun ControlCenterModeButton(
                     HyperOsNoiseSilhouetteGlyph(
                         kind = glyph,
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
                 Text(
@@ -1551,7 +1551,7 @@ private fun NoiseSilhouetteGlyph(
 }
 
 /**
- * HyperOS Control Center style person-silhouette ANC icons (matching HeadphoneIconRenderer / HyperOS reference):
+ * HyperOS Control Center style person-silhouette ANC icons (full-scale inside 32.dp box matching HyperOS reference):
  * - OFF: head + pill shoulders + muted translucent arc (alpha 0.45)
  * - AMBIENT: head + pill shoulders + 11 tight dots arcing over head (158..382 deg)
  * - ANC: head + pill shoulders + solid bright arc over head (158..382 deg)
@@ -1571,28 +1571,28 @@ private fun HyperOsNoiseSilhouetteGlyph(
         val cy = h * 0.5f
 
         if (kind == NoiseGlyphKind.ADAPTIVE) {
-            val headCy = cy - h * 0.13f
-            val headR = w * 0.135f
+            val headCy = cy - h * 0.16f
+            val headR = w * 0.185f
             drawCircle(
                 color = tint,
                 radius = headR,
                 center = Offset(cx, headCy)
             )
             // Left half of the rounded pill torso
-            val torsoTop = cy + h * 0.08f
-            val torsoH = h * 0.21f
-            val torsoW = w * 0.26f
+            val torsoTop = cy + h * 0.10f
+            val torsoH = h * 0.27f
+            val torsoW = w * 0.34f
             drawRoundRect(
                 color = tint,
-                topLeft = Offset(cx - w * 0.27f, torsoTop),
+                topLeft = Offset(cx - w * 0.35f, torsoTop),
                 size = Size(torsoW, torsoH),
                 cornerRadius = CornerRadius(torsoH / 2f, torsoH / 2f)
             )
             // 4 vertical soundwave bars on the right
-            val barW = w * 0.056f
+            val barW = w * 0.072f
             val barCenterY = torsoTop + torsoH * 0.46f
-            val barXs = floatArrayOf(cx + w * 0.04f, cx + w * 0.13f, cx + w * 0.22f, cx + w * 0.31f)
-            val barHeights = floatArrayOf(h * 0.18f, h * 0.29f, h * 0.22f, h * 0.13f)
+            val barXs = floatArrayOf(cx + w * 0.05f, cx + w * 0.165f, cx + w * 0.28f, cx + w * 0.39f)
+            val barHeights = floatArrayOf(h * 0.23f, h * 0.36f, h * 0.28f, h * 0.17f)
             for (i in barXs.indices) {
                 val bh = barHeights[i]
                 drawRoundRect(
@@ -1605,18 +1605,18 @@ private fun HyperOsNoiseSilhouetteGlyph(
             return@Canvas
         }
 
-        // Exact HyperOS person head + rounded pill torso proportions
-        val headCy = cy - h * 0.06f
-        val headR = w * 0.135f
+        // Exact HyperOS person head + rounded pill torso proportions scaled to fill 32.dp boldly
+        val headCy = cy - h * 0.07f
+        val headR = w * 0.185f
         drawCircle(
             color = tint,
             radius = headR,
             center = Offset(cx, headCy)
         )
 
-        val shoulderTop = cy + h * 0.145f
-        val shoulderH = h * 0.19f
-        val shoulderHalfW = w * 0.24f
+        val shoulderTop = cy + h * 0.185f
+        val shoulderH = h * 0.255f
+        val shoulderHalfW = w * 0.33f
         drawRoundRect(
             color = tint,
             topLeft = Offset(cx - shoulderHalfW, shoulderTop),
@@ -1624,10 +1624,10 @@ private fun HyperOsNoiseSilhouetteGlyph(
             cornerRadius = CornerRadius(shoulderH / 2f, shoulderH / 2f)
         )
 
-        val haloR = w * 0.235f
+        val haloR = w * 0.325f
         val haloTopLeft = Offset(cx - haloR, headCy - haloR)
         val haloSize = Size(haloR * 2f, haloR * 2f)
-        val haloStroke = w * 0.055f
+        val haloStroke = w * 0.076f
 
         when (kind) {
             NoiseGlyphKind.ANC -> {
@@ -1643,7 +1643,7 @@ private fun HyperOsNoiseSilhouetteGlyph(
             }
             NoiseGlyphKind.AMBIENT -> {
                 val dotCount = 11
-                val dotR = w * 0.027f
+                val dotR = w * 0.037f
                 val startDeg = 158.0
                 val sweepDeg = 224.0
                 for (i in 0 until dotCount) {
@@ -1667,7 +1667,6 @@ private fun HyperOsNoiseSilhouetteGlyph(
                 )
             }
             NoiseGlyphKind.CUSTOM -> {
-                // Left half: solid ANC arc
                 drawArc(
                     color = tint,
                     startAngle = 158f,
@@ -1677,9 +1676,8 @@ private fun HyperOsNoiseSilhouetteGlyph(
                     size = haloSize,
                     style = Stroke(width = haloStroke, cap = StrokeCap.Round)
                 )
-                // Right half: 5 tight ambient dots
                 val dotCount = 5
-                val dotR = w * 0.028f
+                val dotR = w * 0.038f
                 val startDeg = -72.0
                 val endDeg = 22.0
                 for (i in 0 until dotCount) {
