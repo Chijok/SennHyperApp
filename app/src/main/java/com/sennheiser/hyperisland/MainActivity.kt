@@ -2221,8 +2221,8 @@ private fun ExpandedCardStyleVisual(
                 val singleAncBmp = remember(ancMode, activeAccentInt) {
                     HeadphoneIconRenderer.createAncButtonBitmap(
                         mode = ancMode,
-                        selected = ancMode != AncMode.OFF,
-                        accentColor = activeAccentInt
+                        isSelected = ancMode != AncMode.OFF,
+                        activeAccentColor = activeAccentInt
                     ).asImageBitmap()
                 }
                 val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
