@@ -604,24 +604,34 @@ class HeadphoneMonitorService : Service() {
         pendingRepostRunnable = null
     }
 
-    private fun repostIslandFresh(state: HeadphoneState, floatExpanded: Boolean) {
-        if (prefs.hasAnyNativeIslandMode) {
+    private fun collapseAncPickerInPlace(state: HeadphoneState) {
+        if (prefs.enableNativeHyperIsland && !prefs.enableCustomExpandedCard) {
             cancelPendingRepost()
-            hyperIslandNotifier.cancelForFreshLayout()
+            // Step 1 (in-place, no cancel): omit actions for one 60ms frame so HyperOS switches
+            // Focus layout resource and re-measures iconTextInfo at full width without closing the island.
+            hyperIslandNotifier.showOrUpdate(
+                state = state,
+                expandIsland = false,
+                ancPickerExpanded = false,
+                omitActionsForRelayout = true
+            )
+            // Step 2 (in-place, 60ms later): restore the single toggle button on the freshly measured layout.
             val task = Runnable {
                 pendingRepostRunnable = null
                 val latest = HeadphoneStateStore.state.value
-                if (latest.isConnected) {
+                if (latest.isConnected && !islandAncExpanded) {
                     hyperIslandNotifier.showOrUpdate(
                         state = latest,
-                        expandIsland = floatExpanded,
-                        ancPickerExpanded = islandAncExpanded,
-                        floatExpanded = floatExpanded
+                        expandIsland = false,
+                        ancPickerExpanded = false,
+                        omitActionsForRelayout = false
                     )
                 }
             }
             pendingRepostRunnable = task
-            mainHandler.postDelayed(task, 80L)
+            mainHandler.postDelayed(task, 60L)
+        } else {
+            dispatchIsland(state, expandIsland = false)
         }
     }
 
@@ -638,14 +648,14 @@ class HeadphoneMonitorService : Service() {
                 ancCollapseRunnable = null
                 val cur = HeadphoneStateStore.state.value
                 if (cur.isConnected && (autoDismissRunnable != null || cur.isTestMode)) {
-                    repostIslandFresh(cur, floatExpanded = false)
+                    collapseAncPickerInPlace(cur)
                 }
             }
             ancCollapseRunnable = collapse
             mainHandler.postDelayed(collapse, 8_000L)
             dispatchIsland(current, expandIsland = false)
         } else if (wasExpanded) {
-            repostIslandFresh(current, floatExpanded = true)
+            collapseAncPickerInPlace(current)
         }
         if (autoDismissRunnable != null) {
             scheduleAutoDismiss()
@@ -670,7 +680,7 @@ class HeadphoneMonitorService : Service() {
 
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
             if (wasExpanded) {
-                repostIslandFresh(HeadphoneStateStore.state.value, floatExpanded = true)
+                collapseAncPickerInPlace(HeadphoneStateStore.state.value)
             } else {
                 dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
             }

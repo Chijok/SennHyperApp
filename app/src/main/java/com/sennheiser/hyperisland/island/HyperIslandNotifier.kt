@@ -75,7 +75,7 @@ class HyperIslandNotifier(private val context: Context) {
         state: HeadphoneState,
         expandIsland: Boolean,
         ancPickerExpanded: Boolean = false,
-        floatExpanded: Boolean = false
+        omitActionsForRelayout: Boolean = false
     ) {
         cancelPendingDismiss()
         val displayMode = prefs.batteryDisplayMode
@@ -100,7 +100,7 @@ class HyperIslandNotifier(private val context: Context) {
             displayMode = displayMode,
             activeAccentHex = activeAccentHex,
             ancPickerExpanded = ancPickerExpanded,
-            floatExpanded = floatExpanded
+            omitActionsForRelayout = omitActionsForRelayout
         )
 
         val pillLeftBitmap = if (!state.isConnected) {
@@ -457,11 +457,6 @@ class HyperIslandNotifier(private val context: Context) {
         pendingCancelRunnable = null
     }
 
-    fun cancelForFreshLayout() {
-        cancelPendingDismiss()
-        notificationManager.cancel(NOTIFICATION_ID)
-    }
-
     fun dismiss() {
         cancelPendingDismiss()
         try {
@@ -518,7 +513,7 @@ class HyperIslandNotifier(private val context: Context) {
         displayMode: BatteryDisplayMode,
         activeAccentHex: String,
         ancPickerExpanded: Boolean,
-        floatExpanded: Boolean = false
+        omitActionsForRelayout: Boolean = false
     ): String {
         val picLeftInfo = JSONObject().apply {
             put("type", 1)
@@ -593,7 +588,7 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         val actionsArray = JSONArray().apply {
-            if (state.isConnected && state.model.supportsAnc) {
+            if (state.isConnected && state.model.supportsAnc && !omitActionsForRelayout) {
                 if (showExpandedAncPicker) {
                     put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
                     put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
@@ -617,7 +612,7 @@ class HyperIslandNotifier(private val context: Context) {
             put("protocol", 1)
             put("business", "iot")
             put("islandFirstFloat", false)
-            put("enableFloat", floatExpanded)
+            put("enableFloat", false)
             put("updatable", true)
             put("reopen", "reopen")
             put("timeout", if (state.isTestMode) 1 else 720)
