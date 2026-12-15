@@ -36,6 +36,7 @@ class HyperIslandNotifier(private val context: Context) {
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val prefs = AppPreferences(context)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingCancelRunnable: Runnable? = null
 
     init {
         ensureChannel()
@@ -70,7 +71,13 @@ class HyperIslandNotifier(private val context: Context) {
         notificationManager.createNotificationChannel(liveUpdatesChannel)
     }
 
-    fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean, ancPickerExpanded: Boolean = false) {
+    fun showOrUpdate(
+        state: HeadphoneState,
+        expandIsland: Boolean,
+        ancPickerExpanded: Boolean = false,
+        floatExpanded: Boolean = false
+    ) {
+        cancelPendingDismiss()
         val displayMode = prefs.batteryDisplayMode
         val colorTheme = prefs.batteryColorTheme
         val activeAccent = HeadphoneIconRenderer.resolveAppAccentColor(context, prefs.appUiTheme)
@@ -92,7 +99,8 @@ class HyperIslandNotifier(private val context: Context) {
             subtitleText = subtitleText,
             displayMode = displayMode,
             activeAccentHex = activeAccentHex,
-            ancPickerExpanded = ancPickerExpanded
+            ancPickerExpanded = ancPickerExpanded,
+            floatExpanded = floatExpanded
         )
 
         val pillLeftBitmap = if (!state.isConnected) {
@@ -444,7 +452,18 @@ class HyperIslandNotifier(private val context: Context) {
         }
     }
 
+    private fun cancelPendingDismiss() {
+        pendingCancelRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingCancelRunnable = null
+    }
+
+    fun cancelForFreshLayout() {
+        cancelPendingDismiss()
+        notificationManager.cancel(NOTIFICATION_ID)
+    }
+
     fun dismiss() {
+        cancelPendingDismiss()
         try {
             val cancelJson = JSONObject().apply {
                 put("param_v2", JSONObject().apply {
@@ -469,7 +488,12 @@ class HyperIslandNotifier(private val context: Context) {
         } catch (_: Throwable) {
         }
         notificationManager.cancel(NOTIFICATION_ID)
-        mainHandler.postDelayed({ notificationManager.cancel(NOTIFICATION_ID) }, 180L)
+        val task = Runnable {
+            pendingCancelRunnable = null
+            notificationManager.cancel(NOTIFICATION_ID)
+        }
+        pendingCancelRunnable = task
+        mainHandler.postDelayed(task, 180L)
     }
 
     private fun buildAncIntent(broadcastAction: String): Intent {
@@ -493,7 +517,8 @@ class HyperIslandNotifier(private val context: Context) {
         subtitleText: String,
         displayMode: BatteryDisplayMode,
         activeAccentHex: String,
-        ancPickerExpanded: Boolean
+        ancPickerExpanded: Boolean,
+        floatExpanded: Boolean = false
     ): String {
         val picLeftInfo = JSONObject().apply {
             put("type", 1)
@@ -592,7 +617,7 @@ class HyperIslandNotifier(private val context: Context) {
             put("protocol", 1)
             put("business", "iot")
             put("islandFirstFloat", false)
-            put("enableFloat", false)
+            put("enableFloat", floatExpanded)
             put("updatable", true)
             put("reopen", "reopen")
             put("timeout", if (state.isTestMode) 1 else 720)

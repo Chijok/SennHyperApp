@@ -45,6 +45,7 @@ class HeadphoneMonitorService : Service() {
     private var lastConnectedMac: String = ""
     private var islandAncExpanded: Boolean = false
     private var ancCollapseRunnable: Runnable? = null
+    private var pendingRepostRunnable: Runnable? = null
     private var lastGaiaCodecQueryMs: Long = 0L
     private var lastSennNoiseQueryMs: Long = 0L
     private var isAppInForeground: Boolean = false
@@ -221,6 +222,7 @@ class HeadphoneMonitorService : Service() {
 
             ACTION_DISMISS_TEST -> {
                 cancelScheduledAutoDismiss()
+                cancelPendingRepost()
                 hyperIslandNotifier.dismiss()
                 overlayManager.dismiss()
                 // Restore real connected state if headphones are currently connected
@@ -232,6 +234,7 @@ class HeadphoneMonitorService : Service() {
 
     override fun onDestroy() {
         cancelScheduledAutoDismiss()
+        cancelPendingRepost()
         cancelPendingCodecQuery()
         cancelPendingBatteryFallback()
         dynamicReceiver?.let {
@@ -596,19 +599,29 @@ class HeadphoneMonitorService : Service() {
         return !isInitialConnect
     }
 
-    private fun repostIslandFresh(state: HeadphoneState) {
+    private fun cancelPendingRepost() {
+        pendingRepostRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRepostRunnable = null
+    }
+
+    private fun repostIslandFresh(state: HeadphoneState, floatExpanded: Boolean) {
         if (prefs.hasAnyNativeIslandMode) {
-            hyperIslandNotifier.dismiss()
-            mainHandler.postDelayed({
+            cancelPendingRepost()
+            hyperIslandNotifier.cancelForFreshLayout()
+            val task = Runnable {
+                pendingRepostRunnable = null
                 val latest = HeadphoneStateStore.state.value
                 if (latest.isConnected) {
                     hyperIslandNotifier.showOrUpdate(
                         state = latest,
-                        expandIsland = false,
-                        ancPickerExpanded = islandAncExpanded
+                        expandIsland = floatExpanded,
+                        ancPickerExpanded = islandAncExpanded,
+                        floatExpanded = floatExpanded
                     )
                 }
-            }, 65L)
+            }
+            pendingRepostRunnable = task
+            mainHandler.postDelayed(task, 80L)
         }
     }
 
@@ -625,14 +638,14 @@ class HeadphoneMonitorService : Service() {
                 ancCollapseRunnable = null
                 val cur = HeadphoneStateStore.state.value
                 if (cur.isConnected && (autoDismissRunnable != null || cur.isTestMode)) {
-                    repostIslandFresh(cur)
+                    repostIslandFresh(cur, floatExpanded = false)
                 }
             }
             ancCollapseRunnable = collapse
             mainHandler.postDelayed(collapse, 8_000L)
             dispatchIsland(current, expandIsland = false)
         } else if (wasExpanded) {
-            repostIslandFresh(current)
+            repostIslandFresh(current, floatExpanded = true)
         }
         if (autoDismissRunnable != null) {
             scheduleAutoDismiss()
@@ -657,7 +670,7 @@ class HeadphoneMonitorService : Service() {
 
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
             if (wasExpanded) {
-                repostIslandFresh(HeadphoneStateStore.state.value)
+                repostIslandFresh(HeadphoneStateStore.state.value, floatExpanded = true)
             } else {
                 dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
             }
@@ -780,6 +793,7 @@ class HeadphoneMonitorService : Service() {
     private fun handleDeviceDisconnected() {
         SennheiserAncController.stopLiveSession()
         cancelScheduledAutoDismiss()
+        cancelPendingRepost()
         cancelPendingCodecQuery()
         cancelPendingBatteryFallback()
         ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -797,6 +811,7 @@ class HeadphoneMonitorService : Service() {
     }
 
     private fun dispatchIsland(state: HeadphoneState, expandIsland: Boolean) {
+        cancelPendingRepost()
         if (prefs.hasAnyNativeIslandMode) {
             hyperIslandNotifier.showOrUpdate(
                 state = state,
