@@ -1340,7 +1340,7 @@ private fun AppearanceTabContent(
             )
             ExpandedCardStyleVisual(
                 title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
-                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна системна картка + кнопки ANC",
+                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна картка · розкладна кнопка ANC",
                 isNewStyle = false,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -2204,36 +2204,80 @@ private fun ExpandedCardStyleVisual(
                     }
                 }
             } else {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val headphoneRingBmp = remember(model, batteryLevel, colorTheme) {
+                    HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                        context = previewContext,
+                        model = model,
+                        batteryPercentForRing = batteryLevel,
+                        colorTheme = colorTheme,
+                        sizePx = 144
+                    ).asImageBitmap()
+                }
+                val singleAncBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = ancMode,
+                        selected = ancMode != AncMode.OFF,
+                        accentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                val secondLine = buildString {
+                    append("≈ $estHours год")
+                    if (codecName.isNotBlank()) {
+                        append(" · ")
+                        append(codecName)
+                    } else if (model.supportsAnc) {
+                        append(" · ")
+                        append(ancMode.shortLabel)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Image(
-                            painter = painterResource(id = model.imageRes),
+                            bitmap = headphoneRingBmp,
                             contentDescription = null,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, batteryColor, CircleShape)
-                                .padding(3.dp)
+                            modifier = Modifier.size(38.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("${model.displayName} · $batteryLevel%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(if (model.supportsAnc) "${ancMode.fullLabel} · $codecName" else codecName, color = Color(0xFF94A3B8), fontSize = 10.sp)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        repeat(3) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (idx == 0) accentColor else Color(0xFF2A2F3B))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${model.displayName} · $batteryLevel%",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = secondLine,
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    if (model.supportsAnc) {
+                        Spacer(Modifier.width(10.dp))
+                        Image(
+                            bitmap = singleAncBmp,
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp)
+                        )
                     }
                 }
             }

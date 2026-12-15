@@ -41,6 +41,7 @@ class HeadphoneMonitorService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var autoDismissRunnable: Runnable? = null
+    private var autoDismissAtMs: Long = 0L
     private var lastRealConnectMs: Long = 0L
     private var lastConnectedMac: String = ""
     private var islandAncExpanded: Boolean = false
@@ -249,11 +250,13 @@ class HeadphoneMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun scheduleAutoDismiss() {
+    private fun scheduleAutoDismiss(delayMsOverride: Long? = null) {
         cancelScheduledAutoDismiss()
-        val delayMs = prefs.islandAutoHideSeconds.coerceIn(3, 60) * 1000L
+        val delayMs = delayMsOverride ?: (prefs.islandAutoHideSeconds.coerceIn(3, 60) * 1000L)
+        autoDismissAtMs = System.currentTimeMillis() + delayMs
         val runnable = Runnable {
             autoDismissRunnable = null
+            autoDismissAtMs = 0L
             val current = HeadphoneStateStore.state.value
             hyperIslandNotifier.dismiss()
             overlayManager.dismiss()
@@ -265,9 +268,21 @@ class HeadphoneMonitorService : Service() {
         mainHandler.postDelayed(runnable, delayMs)
     }
 
+    private fun extendAutoDismiss(extraMs: Long = 10_000L) {
+        val now = System.currentTimeMillis()
+        val remainingMs = if (autoDismissRunnable != null && autoDismissAtMs > now) {
+            autoDismissAtMs - now
+        } else {
+            0L
+        }
+        val extendedMs = (remainingMs + extraMs).coerceIn(extraMs, 120_000L)
+        scheduleAutoDismiss(delayMsOverride = extendedMs)
+    }
+
     private fun cancelScheduledAutoDismiss() {
         autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         autoDismissRunnable = null
+        autoDismissAtMs = 0L
     }
 
     private fun cancelPendingCodecQuery() {
@@ -657,8 +672,8 @@ class HeadphoneMonitorService : Service() {
         } else if (wasExpanded) {
             collapseAncPickerInPlace(current)
         }
-        if (autoDismissRunnable != null) {
-            scheduleAutoDismiss()
+        if (islandAncExpanded && (autoDismissRunnable != null || current.isTestMode)) {
+            extendAutoDismiss(10_000L)
         }
     }
 
@@ -681,10 +696,13 @@ class HeadphoneMonitorService : Service() {
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
             if (wasExpanded) {
                 collapseAncPickerInPlace(HeadphoneStateStore.state.value)
+                if (autoDismissRunnable == null) {
+                    scheduleAutoDismiss()
+                }
             } else {
                 dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
+                extendAutoDismiss(10_000L)
             }
-            scheduleAutoDismiss()
         }
     }
 

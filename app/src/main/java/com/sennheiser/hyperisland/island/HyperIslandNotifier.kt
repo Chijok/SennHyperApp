@@ -678,7 +678,7 @@ class HyperIslandNotifier(private val context: Context) {
             put("updatable", true)
             put("isShowNotification", true)
             put("islandFirstFloat", false)
-            put("timeout", maxOf(prefs.islandAutoHideSeconds * 1000L + 5_000L, 15_000L))
+            put("timeout", maxOf(prefs.islandAutoHideSeconds * 1000L + 60_000L, 120_000L))
             put("reopen", true)
             put("aodTitle", "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
