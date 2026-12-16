@@ -1,0 +1,15 @@
+SennHyperApp відображає рівень заряду, активний Bluetooth-кодек, керування шумозаглушенням (ANC) та адаптивний медіаплеєр для повнорозмірних навушників у Xiaomi Hyper Island, Android 16/17 Live Updates, ColorOS / OxygenOS Live Alerts та Samsung One UI Now Bar.
+
+Підтримувані навушники:
+- Sennheiser: ACCENTUM, ACCENTUM Plus, MOMENTUM 4, MOMENTUM 5
+- soundcore Space: Space One, Space One Pro, Space 2, Space 2 Pro, Space Q45
+- Sony: WH-1000XM4, WH-1000XM5, WH-1000XM6, WH-CH520, WH-CH720N, ULT WEAR
+- JBL: Tune 720BT, Tune 760NC, Tune 770NC, Live 660NC, Live 770NC, Tour One M2/M3
+- Hoco: W35, W35 Air, W35 Max, W46, W55, W55 Plus, W65
+
+Можливості:
+- Точний заряд батареї, орієнтовний залишок часу роботи та сповіщення про низький заряд
+- Визначення активного Bluetooth-кодеку (aptX Adaptive, aptX HD, aptX, LDAC, AAC, SBC)
+- Перемикання режимів ANC / Прозорість / Адаптивний (підтримка GAIA v3 для Sennheiser)
+- Плитка в Центрі керування та панель швидкого керування у 4 темах оформлення
+- Повністю офлайн: без дозволу на інтернет, без аналітики та реклами

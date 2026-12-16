@@ -59,7 +59,7 @@ object LiveUpdatesCompat {
         runCatching { context.startActivity(fallback) }
     }
 
-    fun formatCriticalText(mode: BatteryDisplayMode, state: HeadphoneState): String {
+    fun formatCriticalText(context: Context, mode: BatteryDisplayMode, state: HeadphoneState): String {
         if (!state.isConnected) return "✕"
         val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
         return when (mode) {
@@ -80,6 +80,7 @@ object LiveUpdatesCompat {
     }
 
     fun apply(
+        context: Context,
         builder: Notification.Builder,
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
@@ -118,7 +119,7 @@ object LiveUpdatesCompat {
             applyPlatformPromotion(builder, criticalText)
         } else {
             val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
-            criticalText = formatCriticalText(displayMode, state)
+            criticalText = formatCriticalText(context, displayMode, state)
 
             if (useCompactStyle) {
                 // Compact Live Update: truly 1-line body (no redundant ANC text since buttons already show active dot)

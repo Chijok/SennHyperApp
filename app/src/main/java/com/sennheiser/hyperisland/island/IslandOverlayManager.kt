@@ -24,6 +24,7 @@ import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import com.sennheiser.hyperisland.R
 
 class IslandOverlayManager(private val context: Context) {
 

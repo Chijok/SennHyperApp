@@ -264,6 +264,7 @@ class HyperIslandNotifier(private val context: Context) {
                 sizePx = 128
             )
             LiveUpdatesCompat.apply(
+                context = context,
                 builder = builder,
                 state = state,
                 enableLiveUpdates = useLiveUpdates,

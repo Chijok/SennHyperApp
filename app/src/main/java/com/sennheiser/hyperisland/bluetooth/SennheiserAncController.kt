@@ -157,7 +157,7 @@ object SennheiserAncController {
                         onAdaptive = { ad -> curAdaptive = ad },
                         onLevel = { lv -> curLevel = lv },
                         onCodec = { code ->
-                            val (label, note) = mapGaiaCodecByte(code)
+                            val (label, note) = mapGaiaCodecByte(context, code)
                             if (label.isNotBlank() || note.isNotBlank()) {
                                 mainHandler.post { onCodecUpdate(label, note) }
                             }
@@ -768,7 +768,7 @@ object SennheiserAncController {
                 }
 
                 if (parsedCode != null) {
-                    val (label, note) = mapGaiaCodecByte(parsedCode)
+                    val (label, note) = mapGaiaCodecByte(context, parsedCode)
                     Log.d(TAG, "GAIA v3 0x0800 codec byte=0x${parsedCode.toString(16)} -> $label ($note)")
                     mainHandler.post { onResult(label, note) }
                 } else {
@@ -806,7 +806,7 @@ object SennheiserAncController {
         return null
     }
 
-    private fun mapGaiaCodecByte(code: Int): Pair<String, String> {
+    private fun mapGaiaCodecByte(context: Context, code: Int): Pair<String, String> {
         return when (code) {
             0x00 -> "SBC" to ""
             0x01 -> "AAC" to ""
@@ -1154,7 +1154,7 @@ object SennheiserAncController {
                 try { socket?.close() } catch (_: Throwable) {}
 
                 if (parsedCodecByte != null) {
-                    val (label, note) = mapSonyCodecByte(parsedCodecByte!!)
+                    val (label, note) = mapSonyCodecByte(context, parsedCodecByte!!)
                     Log.d(TAG, "Sony MDR codec byte=0x${parsedCodecByte!!.toString(16)} -> $label ($note)")
                     mainHandler.post { onResult(label, note) }
                 } else {
@@ -1214,7 +1214,7 @@ object SennheiserAncController {
         return result
     }
 
-    private fun mapSonyCodecByte(code: Int): Pair<String, String> {
+    private fun mapSonyCodecByte(context: Context, code: Int): Pair<String, String> {
         return when (code) {
             0x00 -> "" to context.getString(R.string.status_idle_audio)
             0x01 -> "SBC" to ""
