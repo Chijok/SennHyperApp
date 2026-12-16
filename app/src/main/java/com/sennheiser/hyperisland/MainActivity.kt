@@ -4,7 +4,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.widget.Toast
+import android.graphics.drawable.Icon as AndroidIcon
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.BlurMaskFilter
@@ -74,6 +78,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import android.view.WindowManager
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -92,12 +103,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Job
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -108,6 +121,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
@@ -137,7 +151,14 @@ import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Refresh
+import kotlin.math.abs
+import kotlin.math.exp
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import com.sennheiser.hyperisland.qs.HeadphoneQuickTileService
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -173,6 +194,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -202,6 +224,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.Dp
 import com.sennheiser.hyperisland.media.AudioOutputSwitcherDialog
 import com.sennheiser.hyperisland.media.MediaCustomAction
@@ -210,6 +233,9 @@ import com.sennheiser.hyperisland.media.MediaPlaybackState
 import kotlin.math.roundToInt
 
 private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
+private const val DEV_CHIJOK_URL = "https://github.com/Chijok"
+private const val DEV_COLLALAOO_URL = "https://github.com/Collalaoo"
+private const val KEEP_ANDROID_OPEN_URL = "https://keepandroidopen.org/uk/"
 
 private enum class AppTab(val label: String) {
     STATS("Статистика"),
@@ -286,7 +312,17 @@ class MainActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
             == PackageManager.PERMISSION_GRANTED
         ) {
+            HeadphoneMonitorService.setAppForeground(this, true)
             HeadphoneMonitorService.syncConnectedState(this)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            HeadphoneMonitorService.setAppForeground(this, false)
         }
     }
 
@@ -365,6 +401,11 @@ private fun SennHyperAppRoot(
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
+    var lowBatteryAlertsEnabled by remember { mutableStateOf(prefs.enableLowBatteryAlerts) }
+    var lowBatteryStepMode by remember { mutableStateOf(prefs.lowBatteryStepMode) }
+    var lowBatteryThresholds5 by remember { mutableStateOf(prefs.lowBatteryThresholds5) }
+    var lowBatteryThresholds10 by remember { mutableStateOf(prefs.lowBatteryThresholds10) }
+    var showLowBatteryDialog by remember { mutableStateOf(false) }
     var showAudioOutputDialog by remember { mutableStateOf(false) }
     val rootMediaState by MediaPlaybackController.state.collectAsState()
     val rootView = LocalView.current
@@ -467,38 +508,74 @@ private fun SennHyperAppRoot(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
         Column(Modifier.fillMaxSize()) {
-            // Shared pinned top header (stays stationary while pages swipe smoothly underneath)
-            Row(
+            // HyperOS-style 2-level collapsing top header: full left-aligned header at top -> compact centered tab title on scroll
+            val activeScrollState = when (activeTab) {
+                AppTab.STATS -> statsScrollState
+                AppTab.APPEARANCE -> appearanceScrollState
+                AppTab.SETTINGS -> settingsScrollState
+            }
+            val collapseRangePx = with(LocalDensity.current) { 56.dp.toPx() }
+            val collapseFraction by remember(activeScrollState) {
+                derivedStateOf { (activeScrollState.value / collapseRangePx).coerceIn(0f, 1f) }
+            }
+            val headerHeight = lerp(66.dp, 44.dp, collapseFraction)
+            val expandedAlpha = (1f - collapseFraction * 1.45f).coerceIn(0f, 1f)
+            val collapsedAlpha = ((collapseFraction - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val hPad = if (oneUi) OneUiDimens.PageMargin else 20.dp
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(headerHeight)
                     .background(bgColor)
-                    .padding(
-                        start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                        end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                        top = 14.dp,
-                        bottom = 10.dp
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "SennHyperApp",
-                        style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
-                        else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                if (expandedAlpha > 0.01f) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(horizontal = hPad)
+                            .alpha(expandedAlpha)
+                    ) {
+                        Text(
+                            text = "SennHyperApp",
+                            style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
+                            else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = activeTab.label,
+                            style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (collapsedAlpha > 0.01f) {
                     Text(
                         text = activeTab.label,
-                        style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
-                        color = accentColor
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = hPad)
+                            .alpha(collapsedAlpha)
                     )
                 }
-                Text(
-                    text = remember(context) { "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.17.1") },
-                    fontSize = 12.sp,
-                    color = subtleText
-                )
+                if (collapseFraction > 0.05f) {
+                    HorizontalDivider(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .alpha(collapseFraction * 0.14f),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        thickness = 0.6.dp
+                    )
+                }
             }
 
         HorizontalPager(
@@ -541,6 +618,8 @@ private fun SennHyperAppRoot(
                             batteryLevel = previewLevel,
                             codecName = previewModel.defaultPreviewCodec,
                             ancMode = state.ancMode,
+                            sennheiserNoiseMode = state.sennheiserNoiseMode,
+                            sennheiserTransparencyLevel = state.sennheiserTransparencyLevel,
                             source = BatterySource.SIMULATED,
                             lastUpdatedMs = System.currentTimeMillis()
                         )
@@ -686,6 +765,28 @@ private fun SennHyperAppRoot(
                         customOutputMenuEnabled = it
                         prefs.enableCustomOutputMenu = it
                     },
+                    lowBatteryAlertsEnabled = lowBatteryAlertsEnabled,
+                    lowBatterySummary = run {
+                        val effStep = when (lowBatteryStepMode) {
+                            AppPreferences.STEP_MODE_5 -> 5
+                            AppPreferences.STEP_MODE_10 -> 10
+                            else -> if (previewModel.lowBatteryStep10Default) 10 else 5
+                        }
+                        val activeVals = if (effStep == 10) lowBatteryThresholds10 else lowBatteryThresholds5
+                        val valsText = activeVals.joinToString(", ") { "$it%" }
+                        when (lowBatteryStepMode) {
+                            AppPreferences.STEP_MODE_5 -> "Крок 5% · $valsText"
+                            AppPreferences.STEP_MODE_10 -> "Крок 10% · $valsText"
+                            else -> "Авто ($effStep%) · $valsText"
+                        }
+                    },
+                    onLowBatteryAlertsChange = {
+                        lowBatteryAlertsEnabled = it
+                        prefs.enableLowBatteryAlerts = it
+                    },
+                    onOpenLowBatteryConfig = {
+                        showLowBatteryDialog = true
+                    },
                     autoHideSeconds = autoHideSeconds,
                     onAutoHideChange = {
                         autoHideSeconds = it
@@ -718,6 +819,30 @@ private fun SennHyperAppRoot(
             }
         }
         }
+    }
+
+    if (showLowBatteryDialog) {
+        LowBatteryAlertConfigDialog(
+            uiTheme = effectiveTheme,
+            stepMode = lowBatteryStepMode,
+            modelUsesStep10ByDefault = previewModel.lowBatteryStep10Default,
+            modelDisplayName = previewModel.displayName,
+            thresholds5 = lowBatteryThresholds5,
+            thresholds10 = lowBatteryThresholds10,
+            onStepModeChange = { mode ->
+                lowBatteryStepMode = mode
+                prefs.lowBatteryStepMode = mode
+            },
+            onThresholds5Change = { list ->
+                lowBatteryThresholds5 = list
+                prefs.lowBatteryThresholds5 = list
+            },
+            onThresholds10Change = { list ->
+                lowBatteryThresholds10 = list
+                prefs.lowBatteryThresholds10 = list
+            },
+            onDismiss = { showLowBatteryDialog = false }
+        )
     }
 
     if (showAudioOutputDialog) {
@@ -957,6 +1082,13 @@ private fun StatsTabContent(
                     val modelVal = if (state.isConnected) state.model.displayName else "—"
                     val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
                     val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    val rfcommVal = when {
+                        !state.isConnected -> "—"
+                        state.isTestMode -> "Тестовий режим"
+                        state.rfcommStatus.isNotBlank() -> state.rfcommStatus
+                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> "Очікування"
+                        else -> "За запитом"
+                    }
                     if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
                         ExpressiveSegmentedGroup(
                             title = "Стан підключення",
@@ -965,7 +1097,8 @@ private fun StatsTabContent(
                                 { StatRow("Модель", modelVal) },
                                 { StatRow("Заряд", battVal) },
                                 { StatRow("Кодек", codecVal) },
-                                { StatRow("Джерело заряду", state.source.label) }
+                                { StatRow("Джерело заряду", state.source.label) },
+                                { StatRow("RFCOMM", rfcommVal) }
                             )
                         )
                     } else {
@@ -975,51 +1108,69 @@ private fun StatsTabContent(
                             StatRow("Заряд", battVal)
                             StatRow("Кодек", codecVal)
                             StatRow("Джерело заряду", state.source.label)
+                            StatRow("RFCOMM", rfcommVal)
                         }
                     }
                 }
 
                 "SMART_CONTROL" -> {
-                    OutlinedButton(
-                        onClick = {
-                            performSystemHaptic(context, view, stronger = true)
-                            HyperIslandNotifier.openCompanionApp(context, state.model)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                performSystemHaptic(context, view, stronger = true)
+                                HyperIslandNotifier.openCompanionApp(context, state.model)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
 
                 "ANC" -> {
-                    SectionCard(title = "Керування ANC") {
-                        if (!state.model.supportsAnc) {
-                            Text(
-                                text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.sp
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AncMode.entries.forEach { mode ->
-                                    ThemedChip(
-                                        selected = state.ancMode == mode,
-                                        onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                                        label = mode.shortLabel,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                    if (state.isConnected && state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
+                        SennheiserNoiseControlCard(
+                            state = state,
+                            onApply = { noiseMode, transparencyLevel ->
+                                HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
+                                    context,
+                                    noiseMode,
+                                    transparencyLevel
+                                )
+                            },
+                            onRefresh = {
+                                HeadphoneMonitorService.querySennheiserNoiseControl(context)
+                            }
+                        )
+                    } else {
+                        SectionCard(title = "Керування ANC") {
+                            if (!state.model.supportsAnc) {
+                                Text(
+                                    text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AncMode.entries.forEach { mode ->
+                                        ThemedChip(
+                                            selected = state.ancMode == mode,
+                                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                                            label = mode.shortLabel,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
-
                         }
                     }
                 }
@@ -1216,8 +1367,8 @@ private fun AppearanceTabContent(
     SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Розширений (Live Updates)" else "Новий стиль (RemoteViews)",
-                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та ${previewModel.brand.companionAppName}",
+                title = "Розширений",
+                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та кнопка додатку",
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -1230,8 +1381,8 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = if (isLiveUpdatesMode) "Компактний (Live Updates)" else "Старий стиль (HyperOS Шаблон)",
-                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна системна картка + кнопки ANC",
+                title = "Компактний",
+                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна картка · розкладна кнопка ANC",
                 isNewStyle = false,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -1314,6 +1465,10 @@ private fun SettingsTabContent(
     onTestModeChange: (Boolean) -> Unit,
     customOutputMenuEnabled: Boolean,
     onCustomOutputMenuChange: (Boolean) -> Unit,
+    lowBatteryAlertsEnabled: Boolean,
+    lowBatterySummary: String,
+    onLowBatteryAlertsChange: (Boolean) -> Unit,
+    onOpenLowBatteryConfig: () -> Unit,
     autoHideSeconds: Float,
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
@@ -1479,6 +1634,22 @@ private fun SettingsTabContent(
                     )
                 },
                 {
+                    ToggleRow(
+                        title = "Попередження про низький заряд",
+                        subtitle = lowBatterySummary,
+                        checked = lowBatteryAlertsEnabled,
+                        onCheckedChange = onLowBatteryAlertsChange,
+                        onLabelClick = onOpenLowBatteryConfig
+                    )
+                },
+                {
+                    SettingsNavRow(
+                        title = "Плитка в центрі керування",
+                        subtitle = "Додати швидкий перемикач навушників у шторку",
+                        onClick = { requestAddQuickSettingsTile(context) }
+                    )
+                },
+                {
                     Column {
                         Text(
                             text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
@@ -1562,6 +1733,24 @@ private fun SettingsTabContent(
                 subtitle = "Тематичне меню гучності та пристроїв замість системного",
                 checked = customOutputMenuEnabled,
                 onCheckedChange = onCustomOutputMenuChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Попередження про низький заряд",
+                subtitle = lowBatterySummary,
+                checked = lowBatteryAlertsEnabled,
+                onCheckedChange = onLowBatteryAlertsChange,
+                onLabelClick = onOpenLowBatteryConfig
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            SettingsNavRow(
+                title = "Плитка в центрі керування",
+                subtitle = "Додати швидкий перемикач навушників у шторку",
+                onClick = { requestAddQuickSettingsTile(context) }
             )
 
             Spacer(Modifier.height(14.dp))
@@ -1858,26 +2047,238 @@ private fun SettingsTabContent(
         }
     }
 
-    // 6. About & GitHub Repository (no in-app changelog)
+    // 6. About, Version, Developers & GitHub Repository
+    val appVersionText = remember(context) {
+        "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.22.0")
+    }
     SectionCard(title = "Про додаток") {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "SennHyperApp",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = appVersionText,
+                color = accentColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Розробники",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.Top
+            ) {
+                DeveloperAvatarItem(
+                    name = "Chijok",
+                    drawableRes = R.drawable.avatar_chijok,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_CHIJOK_URL)))
+                        }
+                    }
+                )
+                DeveloperAvatarItem(
+                    name = "Collalaoo",
+                    drawableRes = R.drawable.avatar_collalaoo,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_COLLALAOO_URL)))
+                        }
+                    }
+                )
+                GeminiAvatarItem(
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        Toast.makeText(context, "Gemini · AI-співавтор", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL))
-                    context.startActivity(intent)
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL)))
+                    }
                 }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp)
+                Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp, lineHeight = 16.sp)
             }
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
         }
+    }
+
+    // 7. Why Play Protect may flag the app (Keep Android Open)
+    SectionCard(title = "Чому додаток блокує Play Захист") {
+        Text(
+            text = "SennHyperApp — незалежний проєкт із відкритим кодом, що розповсюджується поза Google Play і не має дозволу на інтернет. Play Захист може показувати попередження через політику обов'язкової реєстрації розробників Android.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEEP_ANDROID_OPEN_URL)))
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Keep Android Open",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "keepandroidopen.org/uk",
+                    color = accentColor,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun DeveloperAvatarItem(
+    name: String,
+    @androidx.annotation.DrawableRes drawableRes: Int,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .border(1.5.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = name,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun GeminiAvatarItem(
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF161B2E), Color(0xFF1E223A))
+                    )
+                )
+                .border(
+                    width = 1.5.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4E8CFF), Color(0xFF9B72FF), Color(0xFF38D9D9))
+                    ),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(28.dp)) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val star = Path().apply {
+                    moveTo(cx, h * 0.04f)
+                    cubicTo(cx, cy * 0.86f, cx * 1.14f, cy, w * 0.96f, cy)
+                    cubicTo(cx * 1.14f, cy, cx, cy * 1.14f, cx, h * 0.96f)
+                    cubicTo(cx, cy * 1.14f, cx * 0.86f, cy, w * 0.04f, cy)
+                    cubicTo(cx * 0.86f, cy, cx, cy * 0.86f, cx, h * 0.04f)
+                    close()
+                }
+                drawPath(
+                    path = star,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4E8CFF), Color(0xFF8B6BFF), Color(0xFF3FD6F5))
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Gemini",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 
@@ -1915,12 +2316,28 @@ private fun ExpandedCardStyleVisual(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (selected) {
+                Spacer(Modifier.width(8.dp))
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
             }
         }
@@ -2007,84 +2424,201 @@ private fun ExpandedCardStyleVisual(
                     }
                 }
             } else if (isNewStyle) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val ancOnBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.ANC,
+                        isSelected = ancMode == AncMode.ANC,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancTransBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.TRANSPARENCY,
+                        isSelected = ancMode == AncMode.TRANSPARENCY,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancOffBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.OFF,
+                        isSelected = ancMode == AncMode.OFF,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                val thirdLine = listOfNotNull(
+                    ancMode.fullLabel.takeIf { model.supportsAnc },
+                    "≈ $estHours год"
+                ).joinToString(" · ")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
                             painter = painterResource(id = model.imageRes),
                             contentDescription = null,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Sennheiser ${model.displayName}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = model.fullTitle(model.displayName),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("$batteryLevel%", color = batteryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = codecName,
-                                    color = Color(0xFFCBD5E1),
-                                    fontSize = 9.sp,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF1F2633))
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    text = "$batteryLevel%",
+                                    color = batteryColor,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (codecName.isNotBlank()) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = codecName,
+                                        color = Color(0xFFD5DCE8),
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1A202B))
+                                            .border(0.8.dp, Color(0xFF394252), CircleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = thirdLine,
+                                color = Color(0xFF9AA4B5),
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (model.supportsAnc) {
+                            Image(bitmap = ancOnBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(bitmap = ancTransBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(bitmap = ancOffBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                        }
+                        if (model.brand.companionAppName.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF171C25))
+                                    .border(0.8.dp, Color(0xFF343C4A), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${model.brand.companionAppName} ↗",
+                                    color = Color(0xFFEDF2F7),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        repeat(3) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (idx == 0) accentColor else Color(0xFF2A2F3B))
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF1E2430)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("${model.brand.companionAppName} ↗", color = Color(0xFFE2E8F0), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
                 }
             } else {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val headphoneRingBmp = remember(model, batteryLevel, colorTheme) {
+                    HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                        context = previewContext,
+                        model = model,
+                        batteryPercentForRing = batteryLevel,
+                        colorTheme = colorTheme,
+                        sizePx = 144
+                    ).asImageBitmap()
+                }
+                val singleAncBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = ancMode,
+                        isSelected = ancMode != AncMode.OFF,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                val secondLine = buildString {
+                    append("≈ $estHours год")
+                    if (codecName.isNotBlank()) {
+                        append(" · ")
+                        append(codecName)
+                    } else if (model.supportsAnc) {
+                        append(" · ")
+                        append(ancMode.shortLabel)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Image(
-                            painter = painterResource(id = model.imageRes),
+                            bitmap = headphoneRingBmp,
                             contentDescription = null,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, batteryColor, CircleShape)
-                                .padding(3.dp)
+                            modifier = Modifier.size(38.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("${model.displayName} · $batteryLevel%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(if (model.supportsAnc) "${ancMode.fullLabel} · $codecName" else codecName, color = Color(0xFF94A3B8), fontSize = 10.sp)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        repeat(3) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (idx == 0) accentColor else Color(0xFF2A2F3B))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${model.displayName} · $batteryLevel%",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = secondLine,
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    if (model.supportsAnc) {
+                        Spacer(Modifier.width(10.dp))
+                        Image(
+                            bitmap = singleAncBmp,
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp)
+                        )
                     }
                 }
             }
@@ -2428,7 +2962,7 @@ private fun HyperIslandPreview(
                         "Навушники не підключено"
                     } else {
                         listOfNotNull(
-                            state.ancMode.shortLabel.takeIf { state.model.supportsAnc },
+                            state.ancDisplayShortLabel.takeIf { state.model.supportsAnc },
                             codecLabel.takeIf { it.isNotBlank() },
                             if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
                         ).joinToString(" · ")
@@ -2568,31 +3102,344 @@ private fun ToggleRow(
     subtitle: String,
     checked: Boolean,
     enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onLabelClick: (() -> Unit)? = null
 ) {
     val alpha = if (enabled) 1f else 0.48f
+    val context = LocalContext.current
+    val view = LocalView.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (onLabelClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = enabled) {
+                                performSystemHaptic(context, view, stronger = false)
+                                onLabelClick()
+                            }
+                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            if (onLabelClick != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "›",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f * alpha),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
+        if (onLabelClick != null) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 10.dp)
+                    .width(1.dp)
+                    .height(24.dp)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+            )
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
         ThemedSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun LowBatteryAlertConfigDialog(
+    uiTheme: AppUiTheme,
+    stepMode: String,
+    modelUsesStep10ByDefault: Boolean,
+    modelDisplayName: String,
+    thresholds5: List<Int>,
+    thresholds10: List<Int>,
+    onStepModeChange: (String) -> Unit,
+    onThresholds5Change: (List<Int>) -> Unit,
+    onThresholds10Change: (List<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val isOneUi = uiTheme == AppUiTheme.ONE_UI
+    val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+    val isM3E = uiTheme == AppUiTheme.MATERIAL_YOU
+    val isHyperSheet = !isOneUi && !isScp && !isM3E
+
+    val accent = when {
+        isScp -> Color(0xFF009CDE)
+        isOneUi -> Color(0xFF3E91FF)
+        isM3E -> MaterialTheme.colorScheme.primary
+        else -> Color(0xFF007BE5)
+    }
+    val cardShape = when {
+        isHyperSheet -> RoundedCornerShape(32.dp)
+        isScp -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(28.dp)
+    }
+    val cardBg = when {
+        isHyperSheet -> Color(0xE81E1F23)
+        isOneUi -> Color(0xEA1B1D24)
+        isScp -> Color(0xF00E1014)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val cardBorder = when {
+        isHyperSheet -> Color(0x18FFFFFF)
+        isOneUi -> Color(0x24FFFFFF)
+        isScp -> Color(0xFF232830)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
+    val chipCorner = when {
+        isOneUi -> 20.dp
+        isScp -> 10.dp
+        isM3E -> 16.dp
+        else -> 14.dp
+    }
+    val tileBg = when {
+        isHyperSheet -> Color(0xFF2B2C32)
+        isOneUi -> Color(0x22FFFFFF)
+        isScp -> Color(0xFF161A20)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+
+    val effectiveStep = when (stepMode) {
+        AppPreferences.STEP_MODE_5 -> 5
+        AppPreferences.STEP_MODE_10 -> 10
+        else -> if (modelUsesStep10ByDefault) 10 else 5
+    }
+    val allowedValues = if (effectiveStep == 10) AppPreferences.ALLOWED_THRESHOLDS_10 else AppPreferences.ALLOWED_THRESHOLDS_5
+    val activeValues = if (effectiveStep == 10) thresholds10 else thresholds5
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = 72
+                        dimAmount = 0.34f
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isHyperSheet) 36.dp else 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isHyperSheet) Modifier.widthIn(max = 324.dp) else Modifier)
+                    .clip(cardShape)
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, cardShape)
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Низький заряд",
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Пороги появи острівця",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Color.White.copy(alpha = 0.62f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "$effectiveStep%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Крок батареї",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val modes = listOf(
+                            AppPreferences.STEP_MODE_AUTO to "Авто",
+                            AppPreferences.STEP_MODE_5 to "5%",
+                            AppPreferences.STEP_MODE_10 to "10%"
+                        )
+                        modes.forEach { (modeKey, label) ->
+                            val selected = stepMode == modeKey
+                            val shape = RoundedCornerShape(chipCorner)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(shape)
+                                    .background(
+                                        when {
+                                            selected && (isOneUi || isScp || isM3E) -> accent
+                                            selected -> accent.copy(alpha = 0.24f)
+                                            else -> tileBg
+                                        }
+                                    )
+                                    .then(
+                                        if (isHyperSheet) {
+                                            Modifier.border(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) accent else Color(0x22FFFFFF),
+                                                shape = shape
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clickable {
+                                        performSystemHaptic(context, view, stronger = false)
+                                        onStepModeChange(modeKey)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+                    if (stepMode == AppPreferences.STEP_MODE_AUTO) {
+                        Text(
+                            text = if (modelUsesStep10ByDefault) {
+                                "Для $modelDisplayName обрано крок 10% (20%, 10%)"
+                            } else {
+                                "Для $modelDisplayName обрано крок 5% (15%, 10%, 5%)"
+                            },
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            color = Color.White.copy(alpha = 0.56f)
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Показувати острівець при заряді",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        allowedValues.forEach { pct ->
+                            val selected = pct in activeValues
+                            val shape = RoundedCornerShape(chipCorner)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(shape)
+                                    .background(if (selected) accent else tileBg)
+                                    .clickable {
+                                        performSystemHaptic(context, view, stronger = false)
+                                        val next = if (selected) {
+                                            if (activeValues.size > 1) activeValues - pct else activeValues
+                                        } else {
+                                            (activeValues + pct).distinct().sortedDescending()
+                                        }
+                                        if (effectiveStep == 10) onThresholds10Change(next)
+                                        else onThresholds5Change(next)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$pct%",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.76f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(if (isScp) 10.dp else 21.dp))
+                        .background(if (isHyperSheet) Color(0xFF2E3037) else accent)
+                        .clickable {
+                            performSystemHaptic(context, view, stronger = false)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Готово",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -3828,7 +4675,12 @@ private fun OneUiMediaPlayerCard(
                 bitmap = media.artwork.asImageBitmap(),
                 contentDescription = titleText,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.openSourceApp(context)
+                    }
             )
             Box(
                 modifier = Modifier
@@ -4220,33 +5072,46 @@ private fun HyperOsMediaPlayerCard(
     onOpenOutputSwitcher: () -> Unit
 ) {
     val mediaView = LocalView.current
-    val c1 = remember(media.artworkColors) {
-        media.artworkColors.getOrNull(0)?.let { Color(it) } ?: Color(0xFF7B2CBF)
+    val c1 = remember(media.artworkColors, media.artwork != null) {
+        media.artworkColors.getOrNull(0)?.let { Color(it) }
+            ?: if (media.artwork != null) Color(0xFF6E7685) else Color(0xFF7B2CBF)
     }
-    val c2 = remember(media.artworkColors) {
-        media.artworkColors.getOrNull(1)?.let { Color(it) } ?: Color(0xFF267AF7)
+    val c2 = remember(media.artworkColors, media.artwork != null) {
+        media.artworkColors.getOrNull(1)?.let { Color(it) }
+            ?: if (media.artwork != null) Color(0xFF4B5260) else Color(0xFF267AF7)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "hyperMediaGlow")
-    val glowShift by infiniteTransition.animateFloat(
+    val orb1Shift by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "glowShift"
+        label = "orb1Shift"
+    )
+    val orb2Shift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb2Shift"
     )
     val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.36f,
-        targetValue = 0.62f,
+        initialValue = 0.84f,
+        targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glowPulse"
     )
-    val activeAlpha = if (media.isPlaying) pulse else 0.28f
+    // Adapt glow intensity to album artwork brightness (dark covers stay moody, bright covers glow richly)
+    val brightnessScale = (0.36f + media.artworkBrightness * 0.64f).coerceIn(0.38f, 0.94f)
+    val activeAlpha = if (media.isPlaying) brightnessScale * pulse else brightnessScale * 0.50f
 
     val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
     val artistText = media.artist.ifBlank {
@@ -4261,36 +5126,55 @@ private fun HyperOsMediaPlayerCard(
             .clip(shape)
             .background(Color(0xFF050507))
     ) {
-        // Bottom-edge ambient color wash matching Xiaomi HyperOS player
+        // Native HyperOS bottom-half ambient glow: strictly <= 50% height with 2 floating horizontal light sources
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            val x1 = w * (0.22f + 0.50f * glowShift)
-            val x2 = w * (0.82f - 0.50f * glowShift)
+            val x1 = w * (0.14f + 0.72f * orb1Shift)
+            val x2 = w * (0.86f - 0.72f * orb2Shift)
+            // Soft bottom lip base gradient (zero tint above 54% height)
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.78f to c1.copy(alpha = activeAlpha * 0.55f),
-                        1.0f to c1.copy(alpha = activeAlpha * 0.95f)
+                        0.54f to Color.Transparent,
+                        0.80f to c1.copy(alpha = activeAlpha * 0.28f),
+                        1.0f to c1.copy(alpha = activeAlpha * 0.58f)
                     )
                 )
             )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(c2.copy(alpha = activeAlpha * 0.65f), Color.Transparent),
-                    center = Offset(x1, h * 1.04f),
-                    radius = w * 0.60f
+            // Floating bottom light source #1 (wide horizontally, tightly capped vertically <= 50% card height)
+            scale(scaleX = 1.65f, scaleY = 0.62f, pivot = Offset(x1, h * 1.04f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c1.copy(alpha = activeAlpha * 0.92f),
+                            c1.copy(alpha = activeAlpha * 0.42f),
+                            Color.Transparent
+                        ),
+                        center = Offset(x1, h * 1.04f),
+                        radius = h * 0.80f
+                    ),
+                    radius = h * 0.80f,
+                    center = Offset(x1, h * 1.04f)
                 )
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(c1.copy(alpha = activeAlpha * 0.50f), Color.Transparent),
-                    center = Offset(x2, h * 1.02f),
-                    radius = w * 0.55f
+            }
+            // Floating bottom light source #2 (counter-drifting secondary hue)
+            scale(scaleX = 1.55f, scaleY = 0.58f, pivot = Offset(x2, h * 1.04f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c2.copy(alpha = activeAlpha * 0.82f),
+                            c2.copy(alpha = activeAlpha * 0.34f),
+                            Color.Transparent
+                        ),
+                        center = Offset(x2, h * 1.04f),
+                        radius = h * 0.74f
+                    ),
+                    radius = h * 0.74f,
+                    center = Offset(x2, h * 1.04f)
                 )
-            )
+            }
         }
 
         Column(
@@ -4306,7 +5190,11 @@ private fun HyperOsMediaPlayerCard(
                     modifier = Modifier
                         .size(50.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1E1F24)),
+                        .background(Color(0xFF1E1F24))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.openSourceApp(context)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (media.artwork != null) {
@@ -4325,23 +5213,16 @@ private fun HyperOsMediaPlayerCard(
                         )
                     }
                     if (media.sourceAppMonochromeIcon != null) {
-                        Box(
+                        Image(
+                            bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(Color.White),
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(3.dp)
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x66000000)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(Color.White),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
+                                .size(14.dp)
+                        )
                     } else if (media.sourceAppIcon != null) {
                         Image(
                             bitmap = media.sourceAppIcon.asImageBitmap(),
@@ -4650,6 +5531,10 @@ private fun MaterialYouMediaPlayerCard(
             .fillMaxWidth()
             .clip(cardShape)
             .background(surfaceTint)
+            .clickable {
+                performSystemHaptic(context, mediaView, stronger = false)
+                MediaPlaybackController.openSourceApp(context)
+            }
     ) {
         if (media.artwork != null) {
             Image(
@@ -5080,7 +5965,11 @@ private fun SmartControlMediaPlayerCard(
                         .size(50.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF1A1E24))
-                        .border(1.dp, Color(0xFF2B313B), RoundedCornerShape(10.dp)),
+                        .border(1.dp, Color(0xFF2B313B), RoundedCornerShape(10.dp))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.openSourceApp(context)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (media.artwork != null) {
@@ -5348,6 +6237,489 @@ private fun SmartControlMediaPlayerCard(
     }
 }
 
+@Composable
+private fun SennheiserNoiseControlCard(
+    state: HeadphoneState,
+    onApply: (SennheiserNoiseMode, Int) -> Unit,
+    onRefresh: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    val isOneUi = uiTheme == AppUiTheme.ONE_UI
+    val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+    val isM3E = uiTheme == AppUiTheme.MATERIAL_YOU
+    val isHyperOs = !isOneUi && !isScp && !isM3E
+
+    val accentColor = when {
+        isScp -> Color(0xFF009CDE)
+        isOneUi -> Color(0xFF3E91FF)
+        isM3E -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val onAccentColor = if (isM3E) MaterialTheme.colorScheme.onPrimary else Color.White
+
+    var sliderFloat by remember { mutableFloatStateOf(state.sennheiserTransparencyLevel.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetentBucket by remember { mutableIntStateOf(-1) }
+    var sliderWidthPx by remember { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(state.sennheiserTransparencyLevel, isDragging) {
+        if (!isDragging) {
+            sliderFloat = state.sennheiserTransparencyLevel.toFloat()
+        }
+    }
+
+    val displayedMode = if (isDragging) SennheiserNoiseMode.CUSTOM else state.sennheiserNoiseMode
+    val isOff = displayedMode == SennheiserNoiseMode.OFF
+    val isCustom = displayedMode == SennheiserNoiseMode.CUSTOM
+    val isAdaptive = displayedMode == SennheiserNoiseMode.ADAPTIVE
+
+    val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
+    val ancPercent = if (isOff) 0 else ((50 - displayedLevel).coerceAtLeast(0) * 2)
+    val transparencyPercent = if (isOff) 0 else ((displayedLevel - 50).coerceAtLeast(0) * 2)
+    val transparencyFrac = (sliderFloat / 100f).coerceIn(0f, 1f)
+
+    // Smoothly animate right-side wave opening (ANC 100% -> flat beam; 100% Transp -> wide wave)
+    val targetRightSpread = when (displayedMode) {
+        SennheiserNoiseMode.OFF -> 0.72f
+        SennheiserNoiseMode.ADAPTIVE -> 0.56f
+        SennheiserNoiseMode.CUSTOM -> 0.06f + 0.76f * transparencyFrac
+    }
+    val rightSpread by animateFloatAsState(
+        targetValue = targetRightSpread,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "sennRightSpread"
+    )
+
+    val targetOffBlend = if (isOff) 1f else 0f
+    val offBlend by animateFloatAsState(
+        targetValue = targetOffBlend,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "sennOffBlend"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "sennWaveAnim")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sennWavePhase"
+    )
+
+    // Theme-harmonized acoustic ribbon colors
+    val cyanBright = when {
+        isM3E -> accentColor
+        isScp -> Color(0xFF00B4FF)
+        else -> lerp(Color(0xFF00B4FF), accentColor, 0.35f)
+    }
+    val cyanDeep = when {
+        isM3E -> lerp(accentColor, Color.Black, 0.45f)
+        isScp -> Color(0xFF005C99)
+        else -> lerp(Color(0xFF005C99), accentColor, 0.35f)
+    }
+    val offBright = Color(0xFFB8BEC8)
+    val offDeep = Color(0xFF454B54)
+
+    val activeBright = lerp(cyanBright, offBright, offBlend)
+    val activeDeep = lerp(cyanDeep, offDeep, offBlend)
+
+    SectionCard(title = "Керування шумом") {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = if (isOff) MaterialTheme.colorScheme.onSurfaceVariant else accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Керування навколишнім звуком",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+
+                if (state.isConnected && !state.isTestMode) {
+                    IconButton(
+                        onClick = {
+                            performSystemHaptic(context, view, stronger = false)
+                            onRefresh()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Синхронізувати стан",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // 3-way mode selector adapted to each UI theme:
+            // - HyperOS: 14dp rounded outline chip with tinted blue fill + 1.5dp accent border
+            // - One UI: fully rounded pill (CircleShape) with soft fill / solid blue active fill
+            // - Smart Control Plus (SCP): original 8dp solid blue active button, borderless inactive
+            // - M3 Expressive: morphing corner pill (20dp active / 12dp inactive) with M3E dynamic primary
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SennheiserNoiseMode.entries.forEach { mode ->
+                    val selected = displayedMode == mode
+                    val cornerDp by animateDpAsState(
+                        targetValue = when {
+                            isOneUi -> 22.dp
+                            isScp -> 8.dp
+                            isM3E -> if (selected) 20.dp else 12.dp
+                            else -> 14.dp // HyperOS
+                        },
+                        animationSpec = tween(200),
+                        label = "sennSegCorner"
+                    )
+                    val targetBg = when {
+                        isHyperOs -> if (selected) accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.03f)
+                        isOneUi -> if (selected) accentColor else Color.White.copy(alpha = 0.08f)
+                        isScp -> if (selected) accentColor else Color.Transparent
+                        else -> if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    }
+                    val targetBorder = when {
+                        isHyperOs -> if (selected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+                        else -> Color.Transparent
+                    }
+                    val targetBorderWidth = if (isHyperOs) (if (selected) 1.5.dp else 1.dp) else 0.dp
+                    val targetText = when {
+                        isHyperOs -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                        isOneUi -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
+                        isScp -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                        else -> if (selected) onAccentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    val bgColor by animateColorAsState(targetValue = targetBg, animationSpec = tween(200), label = "sennSegBg")
+                    val borderColor by animateColorAsState(targetValue = targetBorder, animationSpec = tween(200), label = "sennSegBorder")
+                    val textColor by animateColorAsState(targetValue = targetText, animationSpec = tween(200), label = "sennSegText")
+                    val segShape = RoundedCornerShape(cornerDp)
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(segShape)
+                            .background(bgColor)
+                            .then(
+                                if (targetBorderWidth > 0.dp) Modifier.border(targetBorderWidth, borderColor, segShape)
+                                else Modifier
+                            )
+                            .clickable {
+                                performSystemHaptic(context, view, stronger = false)
+                                onApply(mode, displayedLevel)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            color = textColor,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Smart Control Plus style acoustic wave ribbon
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(108.dp)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val cy = h / 2f
+
+                    // Subtle vertical center axis
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.16f),
+                        start = Offset(w / 2f, 2.dp.toPx()),
+                        end = Offset(w / 2f, h - 2.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+
+                    val maxHalfHeight = h * 0.40f
+                    val strandCount = 13
+                    val halfCount = strandCount / 2
+                    val steps = 64
+
+                    for (idx in -halfCount..halfCount) {
+                        val u = idx.toFloat() / halfCount.toFloat()
+                        val absU = abs(u)
+                        val strandColor = lerp(activeDeep, activeBright, absU)
+                            .copy(alpha = 0.26f + 0.70f * absU)
+                        val strokeW = (0.85f + 0.65f * absU).dp.toPx()
+
+                        val path = Path()
+                        for (s in 0..steps) {
+                            val t = s.toFloat() / steps.toFloat()
+                            val x = t * w
+
+                            val centerDist = (t - 0.50f) / 0.18f
+                            val pinch = 1f - 0.88f * exp((-centerDist * centerDist).toDouble()).toFloat()
+                            val leftEnv = (0.78f + 0.22f * sin(t * 2.0 * PI * 1.4).toFloat()) * pinch
+                            val rightEnv = if (t >= 0.50f) {
+                                val rightT = ((t - 0.50f) / 0.50f).coerceIn(0f, 1f)
+                                val smoothOpen = rightT * rightT * (3f - 2f * rightT)
+                                0.08f + rightSpread * smoothOpen
+                            } else {
+                                leftEnv
+                            }
+                            val activeEnv = if (t < 0.50f) leftEnv else rightEnv
+
+                            val offCrest1 = exp(-(((t - 0.14f) / 0.16f) * ((t - 0.14f) / 0.16f)).toDouble()).toFloat()
+                            val offCrest2 = exp(-(((t - 0.51f) / 0.14f) * ((t - 0.51f) / 0.14f)).toDouble()).toFloat()
+                            val offCrest3 = exp(-(((t - 0.80f) / 0.18f) * ((t - 0.80f) / 0.18f)).toDouble()).toFloat()
+                            val offEnv = (0.14f + 0.72f * offCrest1 + 0.86f * offCrest2 + 0.52f * offCrest3).coerceAtMost(1.0f)
+
+                            val env = activeEnv * (1f - offBlend) + offEnv * offBlend
+                            val rippleAmp = when {
+                                isOff -> 0.025f
+                                isAdaptive -> 0.055f
+                                else -> 0.035f
+                            }
+                            val ripple = rippleAmp * sin(
+                                (t * 2.0 * PI * 1.5).toFloat() + wavePhase + u * 0.5f
+                            )
+                            val y = cy + u * maxHalfHeight * (env + ripple)
+                            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
+                            color = strandColor,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Bipolar readout: ANC 100% | 0% Прозорість <-> ANC 0% | 0% Прозорість <-> ANC 0% | 100% Прозорість
+            val mutedText = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ANC $ancPercent%",
+                    color = if (isCustom && ancPercent > 0) accentColor else mutedText,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (isCustom && ancPercent > 0) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = 16.sp
+                )
+                Text(
+                    text = "$transparencyPercent% Прозорість",
+                    color = if (isCustom && transparencyPercent > 0) accentColor else mutedText,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (isCustom && transparencyPercent > 0) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = 16.sp
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Theme-adapted thin bipolar slider:
+            // - Thin track across all themes, active accent fill from center dot outward
+            // - HyperOS: crisp white circular thumb with accent ring
+            // - One UI: soft large white thumb with outer halo
+            // - SCP: original solid Sennheiser blue circular thumb
+            // - M3E: expressive vertical pill thumb in M3 dynamic primary color
+            val displayedSliderFrac = if (isOff) 0.5f else transparencyFrac
+            val mutedThumb = Color(0xFF8C929E)
+            val centerDotColor = if (isCustom) accentColor else mutedThumb
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .alpha(if (isOff) 0.50f else 1f)
+                    .onSizeChanged { sz -> sliderWidthPx = sz.width.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(isCustom) {
+                        if (!isCustom) return@pointerInput
+                        detectTapGestures { offset ->
+                            val padPx = 11.dp.toPx()
+                            val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
+                            val raw = (((offset.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
+                            val snapped = if (abs(raw - 50f) <= 4f) 50 else raw.roundToInt().coerceIn(0, 100)
+                            sliderFloat = snapped.toFloat()
+                            performSystemHaptic(context, view, stronger = false)
+                            onApply(SennheiserNoiseMode.CUSTOM, snapped)
+                        }
+                    }
+                    .pointerInput(isCustom) {
+                        if (!isCustom) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isDragging = true
+                                val padPx = 11.dp.toPx()
+                                val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
+                                sliderFloat = (((offset.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val padPx = 11.dp.toPx()
+                                val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
+                                val raw = (((change.position.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
+                                sliderFloat = raw
+                                val bucket = when {
+                                    raw <= 2f -> 0
+                                    abs(raw - 50f) <= 3.5f -> 1
+                                    raw >= 98f -> 2
+                                    else -> -1
+                                }
+                                if (bucket != -1 && bucket != lastDetentBucket) {
+                                    performSystemHaptic(context, view, stronger = false)
+                                }
+                                lastDetentBucket = bucket
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                val snapped = if (abs(sliderFloat - 50f) <= 4f) {
+                                    50
+                                } else {
+                                    sliderFloat.roundToInt().coerceIn(0, 100)
+                                }
+                                sliderFloat = snapped.toFloat()
+                                lastDetentBucket = -1
+                                performSystemHaptic(context, view, stronger = false)
+                                onApply(SennheiserNoiseMode.CUSTOM, snapped)
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                lastDetentBucket = -1
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val padPx = 11.dp.toPx()
+                    val leftX = padPx
+                    val rightX = size.width - padPx
+                    val centerX = (leftX + rightX) / 2f
+                    val cy = size.height / 2f
+                    val thumbX = leftX + (rightX - leftX) * displayedSliderFrac
+
+                    // Thin base track
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.20f),
+                        start = Offset(leftX, cy),
+                        end = Offset(rightX, cy),
+                        strokeWidth = 2.5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    // Active accent fill from center dot outward toward thumb
+                    if (isCustom && abs(thumbX - centerX) > 1f) {
+                        drawLine(
+                            color = accentColor,
+                            start = Offset(centerX, cy),
+                            end = Offset(thumbX, cy),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Center detent dot
+                    drawCircle(
+                        color = centerDotColor,
+                        radius = 3.5.dp.toPx(),
+                        center = Offset(centerX, cy)
+                    )
+
+                    // Theme-specific thumb
+                    if (!isOff) {
+                        when {
+                            isM3E -> {
+                                // M3 Expressive vertical rounded handle
+                                val barW = 4.dp.toPx()
+                                val barH = 22.dp.toPx()
+                                drawRoundRect(
+                                    color = if (isCustom) accentColor else mutedThumb,
+                                    topLeft = Offset(thumbX - barW / 2f, cy - barH / 2f),
+                                    size = Size(barW, barH),
+                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                )
+                            }
+                            isOneUi -> {
+                                // One UI soft halo + crisp white circular thumb
+                                if (isCustom) {
+                                    drawCircle(
+                                        color = accentColor.copy(alpha = 0.26f),
+                                        radius = 12.dp.toPx(),
+                                        center = Offset(thumbX, cy)
+                                    )
+                                }
+                                drawCircle(
+                                    color = if (isCustom) Color.White else mutedThumb,
+                                    radius = 8.5.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                            isHyperOs -> {
+                                // HyperOS white circular thumb with thin accent border
+                                drawCircle(
+                                    color = if (isCustom) Color.White else mutedThumb,
+                                    radius = 8.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                                if (isCustom) {
+                                    drawCircle(
+                                        color = accentColor,
+                                        radius = 8.dp.toPx(),
+                                        center = Offset(thumbX, cy),
+                                        style = Stroke(width = 2.dp.toPx())
+                                    )
+                                }
+                            }
+                            else -> {
+                                // Smart Control Plus original solid blue circular thumb
+                                drawCircle(
+                                    color = if (isCustom) accentColor else mutedThumb,
+                                    radius = 8.5.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+
+        }
+    }
+}
+
 /**
  * Fires gentle linear-motor haptic feedback synced with Android & Xiaomi HyperOS system settings:
  * - Respects Settings.System.HAPTIC_FEEDBACK_ENABLED (disabled -> silent).
@@ -5400,4 +6772,88 @@ private fun performSystemHaptic(context: Context, view: View, stronger: Boolean 
         view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
     } catch (_: Throwable) {
     }
+}
+
+@Composable
+private fun SettingsNavRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable {
+                performSystemHaptic(context, view, stronger = false)
+                onClick()
+            }
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 19.sp
+            )
+            Text(
+                text = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+private fun requestAddQuickSettingsTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val statusBarManager = context.getSystemService(StatusBarManager::class.java)
+        if (statusBarManager != null) {
+            runCatching {
+                statusBarManager.requestAddTileService(
+                    ComponentName(context, HeadphoneQuickTileService::class.java),
+                    "Навушники",
+                    AndroidIcon.createWithResource(context, R.drawable.ic_accentum_plus),
+                    context.mainExecutor
+                ) { resultCode ->
+                    when (resultCode) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
+                            Toast.makeText(context, "Плитку додано до центру керування", Toast.LENGTH_SHORT).show()
+                        }
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                            Toast.makeText(context, "Плитка вже є в центрі керування", Toast.LENGTH_SHORT).show()
+                        }
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
+                            // User cancelled the system dialog
+                        }
+                        else -> {
+                            Toast.makeText(
+                                context,
+                                "Відкрийте шторку → Редагувати → додайте плитку «Навушники»",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+                return
+            }
+        }
+    }
+    Toast.makeText(
+        context,
+        "Відкрийте шторку → Редагувати → додайте плитку «Навушники»",
+        Toast.LENGTH_LONG
+    ).show()
 }

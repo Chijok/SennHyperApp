@@ -97,6 +97,56 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_CUSTOM_OUTPUT_MENU, false)
         set(value) = prefs.edit().putBoolean(KEY_CUSTOM_OUTPUT_MENU, value).apply()
 
+    var enableLowBatteryAlerts: Boolean
+        get() = prefs.getBoolean(KEY_LOW_BATTERY_ALERTS, true)
+        set(value) = prefs.edit().putBoolean(KEY_LOW_BATTERY_ALERTS, value).apply()
+
+    /** "auto", "5", or "10" */
+    var lowBatteryStepMode: String
+        get() = prefs.getString(KEY_LOW_BATTERY_STEP_MODE, STEP_MODE_AUTO)
+            ?.takeIf { it == STEP_MODE_AUTO || it == STEP_MODE_5 || it == STEP_MODE_10 }
+            ?: STEP_MODE_AUTO
+        set(value) {
+            val clean = if (value == STEP_MODE_5 || value == STEP_MODE_10) value else STEP_MODE_AUTO
+            prefs.edit().putString(KEY_LOW_BATTERY_STEP_MODE, clean).apply()
+        }
+
+    var lowBatteryThresholds5: List<Int>
+        get() = parseThresholds(prefs.getString(KEY_LOW_BATTERY_THRESHOLDS_5, null), DEFAULT_THRESHOLDS_5, ALLOWED_THRESHOLDS_5)
+        set(value) {
+            val clean = value.filter { it in ALLOWED_THRESHOLDS_5 }.distinct().sortedDescending()
+            val finalList = clean.ifEmpty { DEFAULT_THRESHOLDS_5 }
+            prefs.edit().putString(KEY_LOW_BATTERY_THRESHOLDS_5, finalList.joinToString(",")).apply()
+        }
+
+    var lowBatteryThresholds10: List<Int>
+        get() = parseThresholds(prefs.getString(KEY_LOW_BATTERY_THRESHOLDS_10, null), DEFAULT_THRESHOLDS_10, ALLOWED_THRESHOLDS_10)
+        set(value) {
+            val clean = value.filter { it in ALLOWED_THRESHOLDS_10 }.distinct().sortedDescending()
+            val finalList = clean.ifEmpty { DEFAULT_THRESHOLDS_10 }
+            prefs.edit().putString(KEY_LOW_BATTERY_THRESHOLDS_10, finalList.joinToString(",")).apply()
+        }
+
+    fun resolveLowBatteryStep(model: HeadphoneModel): Int = when (lowBatteryStepMode) {
+        STEP_MODE_5 -> 5
+        STEP_MODE_10 -> 10
+        else -> if (model.lowBatteryStep10Default) 10 else 5
+    }
+
+    fun resolveLowBatteryThresholds(model: HeadphoneModel): List<Int> {
+        return if (resolveLowBatteryStep(model) == 10) lowBatteryThresholds10 else lowBatteryThresholds5
+    }
+
+    private fun parseThresholds(raw: String?, fallback: List<Int>, allowed: List<Int>): List<Int> {
+        if (raw.isNullOrBlank()) return fallback
+        val parsed = raw.split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in allowed }
+            .distinct()
+            .sortedDescending()
+        return parsed.ifEmpty { fallback }
+    }
+
     var enableLiveUpdates: Boolean
         get() = prefs.getBoolean(KEY_LIVE_UPDATES, !defaultSystemInfo.isHyperOs && !defaultSystemInfo.isOneUi)
         set(value) {
@@ -161,6 +211,29 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_STATS_BLOCK_ORDER, finalOrder.joinToString(",")).apply()
         }
 
+    var lastConnectedDeviceName: String
+        get() = prefs.getString(KEY_LAST_CONNECTED_DEVICE_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_CONNECTED_DEVICE_NAME, value).apply()
+
+    var lastConnectedModelPref: String
+        get() = prefs.getString(KEY_LAST_CONNECTED_MODEL_PREF, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_CONNECTED_MODEL_PREF, value).apply()
+
+    fun rememberLastConnectedDevice(deviceName: String, model: HeadphoneModel) {
+        prefs.edit()
+            .putString(KEY_LAST_CONNECTED_DEVICE_NAME, deviceName)
+            .putString(KEY_LAST_CONNECTED_MODEL_PREF, model.prefValue)
+            .apply()
+    }
+
+    fun resolveLastConnectedModel(): HeadphoneModel {
+        HeadphoneModel.fromPref(lastConnectedModelPref)?.let { return it }
+        if (lastConnectedDeviceName.isNotBlank()) {
+            return HeadphoneModel.detectFromName(lastConnectedDeviceName)
+        }
+        return resolveModel("ACCENTUM Plus")
+    }
+
     fun resolveModel(deviceName: String?): HeadphoneModel {
         return HeadphoneModel.fromPref(manualModelPref) ?: HeadphoneModel.detectFromName(deviceName)
     }
@@ -183,12 +256,25 @@ class AppPreferences(context: Context) {
     companion object {
         private const val PREFS_NAME = "sennheiser_hyper_island_prefs"
         private const val KEY_TARGET_MAC = "target_device_mac"
+        private const val KEY_LAST_CONNECTED_DEVICE_NAME = "last_connected_device_name"
+        private const val KEY_LAST_CONNECTED_MODEL_PREF = "last_connected_model_pref"
         private const val KEY_NAME_FILTER = "target_name_filter"
         private const val KEY_NATIVE_ISLAND = "enable_native_hyper_island"
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_TEST_MODE = "enable_test_mode"
         private const val KEY_CUSTOM_OUTPUT_MENU = "enable_custom_output_menu"
+        private const val KEY_LOW_BATTERY_ALERTS = "enable_low_battery_alerts"
+        private const val KEY_LOW_BATTERY_STEP_MODE = "low_battery_step_mode"
+        private const val KEY_LOW_BATTERY_THRESHOLDS_5 = "low_battery_thresholds_5"
+        private const val KEY_LOW_BATTERY_THRESHOLDS_10 = "low_battery_thresholds_10"
+        const val STEP_MODE_AUTO = "auto"
+        const val STEP_MODE_5 = "5"
+        const val STEP_MODE_10 = "10"
+        val ALLOWED_THRESHOLDS_5 = listOf(25, 20, 15, 10, 5)
+        val ALLOWED_THRESHOLDS_10 = listOf(30, 20, 10)
+        val DEFAULT_THRESHOLDS_5 = listOf(15, 10, 5)
+        val DEFAULT_THRESHOLDS_10 = listOf(20, 10)
         private const val KEY_HYPEROS_FLOATING_BAR = "enable_hyperos_floating_bar"
         private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
@@ -204,8 +290,9 @@ class AppPreferences(context: Context) {
         private val LEGACY_DEFAULT_FILTERS = setOf(
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser",
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space Q45,Space A40,soundcore,WH-1000XM,WF-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
-            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH"
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720"
         )
-        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720"
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco"
     }
 }

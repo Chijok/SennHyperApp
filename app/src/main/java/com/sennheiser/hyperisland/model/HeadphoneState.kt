@@ -20,6 +20,12 @@ enum class AncMode(val shortLabel: String, val fullLabel: String) {
     OFF("Вимк", "ANC вимкнено")
 }
 
+enum class SennheiserNoiseMode(val label: String) {
+    ADAPTIVE("Адапт."),
+    CUSTOM("Власний"),
+    OFF("Вимк")
+}
+
 /** Theme of the SennHyperApp interface itself. */
 enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
     AUTO("auto", "Авто", "HyperOS, One UI або Material Expressive"),
@@ -92,6 +98,12 @@ enum class HeadphoneBrand(
         groupTitle = "JBL Tour / Live / Tune",
         companionAppName = "JBL Headphones",
         companionPackages = listOf("jbl.stc.com")
+    ),
+    HOCO(
+        displayName = "Hoco",
+        groupTitle = "Hoco Over-Ear",
+        companionAppName = "",
+        companionPackages = emptyList()
     )
 }
 
@@ -103,7 +115,8 @@ enum class HeadphoneModel(
     val defaultPreviewCodec: String,
     @DrawableRes val imageRes: Int,
     val supportsAnc: Boolean = true,
-    val usesSonyMdrV1: Boolean = false
+    val usesSonyMdrV1: Boolean = false,
+    val lowBatteryStep10Default: Boolean = false
 ) {
     // Sennheiser
     ACCENTUM("accentum", HeadphoneBrand.SENNHEISER, "ACCENTUM", 50f, "aptX HD", R.drawable.img_model_accentum),
@@ -140,7 +153,16 @@ enum class HeadphoneModel(
     JBL_TUNE_780NC("jbl_tune_780nc", HeadphoneBrand.JBL, "Tune 780NC", 50f, "AAC", R.drawable.img_model_jbl_tune_770nc),
     JBL_TUNE_770NC("jbl_tune_770nc", HeadphoneBrand.JBL, "Tune 770NC", 44f, "AAC", R.drawable.img_model_jbl_tune_770nc),
     JBL_TUNE_730BT("jbl_tune_730bt", HeadphoneBrand.JBL, "Tune 730BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false),
-    JBL_TUNE_720BT("jbl_tune_720bt", HeadphoneBrand.JBL, "Tune 720BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false);
+    JBL_TUNE_720BT("jbl_tune_720bt", HeadphoneBrand.JBL, "Tune 720BT", 76f, "AAC", R.drawable.img_model_jbl_tune_720bt, supportsAnc = false),
+
+    // Hoco over-ear models (HFP 10%-step battery, hardware-only ANC)
+    HOCO_W35_MAX("hoco_w35_max", HeadphoneBrand.HOCO, "W35 Max", 90f, "AAC", R.drawable.img_model_hoco_w35_max, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W35_AIR("hoco_w35_air", HeadphoneBrand.HOCO, "W35 Air", 45f, "AAC", R.drawable.img_model_hoco_w35_air, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W35("hoco_w35", HeadphoneBrand.HOCO, "W35", 40f, "AAC", R.drawable.img_model_hoco_w35, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W45("hoco_w45", HeadphoneBrand.HOCO, "W45", 46f, "AAC", R.drawable.img_model_hoco_w45, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W55_PLUS("hoco_w55_plus", HeadphoneBrand.HOCO, "W55 Plus", 90f, "AAC", R.drawable.img_model_hoco_w55_plus, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W55("hoco_w55", HeadphoneBrand.HOCO, "W55", 90f, "AAC", R.drawable.img_model_hoco_w55, supportsAnc = false, lowBatteryStep10Default = true),
+    HOCO_W65("hoco_w65", HeadphoneBrand.HOCO, "W65", 45f, "AAC", R.drawable.img_model_hoco_w65, supportsAnc = false, lowBatteryStep10Default = true);
 
     fun fullTitle(rawDeviceName: String? = null): String {
         val base = rawDeviceName?.takeIf { it.isNotBlank() } ?: displayName
@@ -192,6 +214,16 @@ enum class HeadphoneModel(
                 compact.contains("tune730bt") || compact.contains("tune730") -> JBL_TUNE_730BT
                 compact.contains("tune720bt") || compact.contains("tune720") -> JBL_TUNE_720BT
 
+                // Hoco over-ear
+                compact.contains("w35max") -> HOCO_W35_MAX
+                compact.contains("w35air") -> HOCO_W35_AIR
+                (compact.contains("w35") && compact.contains("hoco")) || compact == "w35" -> HOCO_W35
+                (compact.contains("w45") && compact.contains("hoco")) || compact == "w45" -> HOCO_W45
+                compact.contains("w55plus") -> HOCO_W55_PLUS
+                (compact.contains("w55") && compact.contains("hoco")) || compact == "w55" -> HOCO_W55
+                (compact.contains("w65") && compact.contains("hoco")) || compact == "w65" -> HOCO_W65
+                compact.contains("hoco") -> HOCO_W35_MAX
+
                 // Sennheiser
                 lower.contains("momentum 5") || compact.contains("momentum5") -> MOMENTUM_5
                 lower.contains("momentum 4") || compact.contains("momentum4") || lower.contains("momentum") -> MOMENTUM_4
@@ -213,7 +245,10 @@ data class HeadphoneState(
     val codecName: String = "",
     val codecStatusNote: String = "",
     val ancMode: AncMode = AncMode.ANC,
+    val sennheiserNoiseMode: SennheiserNoiseMode = SennheiserNoiseMode.CUSTOM,
+    val sennheiserTransparencyLevel: Int = 0,
     val lastAncStatus: String = "",
+    val rfcommStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L
 ) {
@@ -224,6 +259,49 @@ data class HeadphoneState(
                 .coerceAtLeast(if (batteryLevel > 0) 1 else 0)
         } else {
             0
+        }
+
+    val ancDisplayFullLabel: String
+        get() {
+            if (!model.supportsAnc) return ""
+            if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) return ancMode.fullLabel
+            val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
+            val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+            val trPct = (lvl - 50).coerceAtLeast(0) * 2
+            return when (sennheiserNoiseMode) {
+                SennheiserNoiseMode.OFF -> "ANC вимкнено"
+                SennheiserNoiseMode.ADAPTIVE -> when {
+                    trPct > 0 -> "Адапт. · Проз. $trPct%"
+                    ancPct > 0 -> "Адапт. · ANC $ancPct%"
+                    else -> "Адаптивний ANC"
+                }
+                SennheiserNoiseMode.CUSTOM -> when {
+                    trPct > 0 -> "Прозорість $trPct%"
+                    ancPct > 0 -> "ANC $ancPct%"
+                    else -> "ANC 0% · Проз. 0%"
+                }
+            }
+        }
+
+    val ancDisplayShortLabel: String
+        get() {
+            if (!model.supportsAnc) return ""
+            if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) return ancMode.shortLabel
+            val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
+            val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+            val trPct = (lvl - 50).coerceAtLeast(0) * 2
+            return when (sennheiserNoiseMode) {
+                SennheiserNoiseMode.OFF -> "Вимк"
+                SennheiserNoiseMode.ADAPTIVE -> when {
+                    trPct > 0 -> "Адапт. · Проз."
+                    else -> "Адапт."
+                }
+                SennheiserNoiseMode.CUSTOM -> when {
+                    trPct > 0 -> "Проз. $trPct%"
+                    ancPct > 0 -> "ANC $ancPct%"
+                    else -> "ANC 0%"
+                }
+            }
         }
 }
 
@@ -244,8 +322,45 @@ object HeadphoneStateStore {
     }
 
     fun updateAncMode(mode: AncMode, statusText: String = "") {
-        _state.value = _state.value.copy(
+        val current = _state.value
+        val nextNoiseMode = when (mode) {
+            AncMode.OFF -> SennheiserNoiseMode.OFF
+            AncMode.ANC -> SennheiserNoiseMode.CUSTOM
+            AncMode.TRANSPARENCY -> SennheiserNoiseMode.CUSTOM
+        }
+        val nextTransparency = when (mode) {
+            AncMode.ANC -> 0
+            AncMode.TRANSPARENCY -> 100
+            AncMode.OFF -> current.sennheiserTransparencyLevel
+        }
+        _state.value = current.copy(
             ancMode = mode,
+            sennheiserNoiseMode = nextNoiseMode,
+            sennheiserTransparencyLevel = nextTransparency,
+            lastAncStatus = statusText,
+            lastUpdatedMs = System.currentTimeMillis()
+        )
+    }
+
+    fun updateSennheiserNoiseControl(
+        noiseMode: SennheiserNoiseMode,
+        transparencyLevel: Int,
+        statusText: String = ""
+    ) {
+        val clampedLevel = transparencyLevel.coerceIn(0, 100)
+        val mappedAncMode = when (noiseMode) {
+            SennheiserNoiseMode.OFF -> AncMode.OFF
+            SennheiserNoiseMode.ADAPTIVE -> if (clampedLevel > 50) AncMode.TRANSPARENCY else AncMode.ANC
+            SennheiserNoiseMode.CUSTOM -> when {
+                clampedLevel > 50 -> AncMode.TRANSPARENCY
+                clampedLevel < 50 -> AncMode.ANC
+                else -> AncMode.OFF
+            }
+        }
+        _state.value = _state.value.copy(
+            ancMode = mappedAncMode,
+            sennheiserNoiseMode = noiseMode,
+            sennheiserTransparencyLevel = clampedLevel,
             lastAncStatus = statusText,
             lastUpdatedMs = System.currentTimeMillis()
         )
@@ -255,6 +370,10 @@ object HeadphoneStateStore {
         _state.value = _state.value.copy(lastAncStatus = statusText)
     }
 
+    fun updateRfcommStatus(statusText: String) {
+        _state.value = _state.value.copy(rfcommStatus = statusText)
+    }
+
     fun markDisconnected() {
         val current = _state.value
         _state.value = current.copy(
@@ -262,6 +381,7 @@ object HeadphoneStateStore {
             isTestMode = false,
             codecName = "",
             codecStatusNote = "",
+            rfcommStatus = "",
             lastUpdatedMs = System.currentTimeMillis()
         )
     }

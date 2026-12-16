@@ -36,6 +36,7 @@ class HyperIslandNotifier(private val context: Context) {
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val prefs = AppPreferences(context)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingCancelRunnable: Runnable? = null
 
     init {
         ensureChannel()
@@ -70,7 +71,13 @@ class HyperIslandNotifier(private val context: Context) {
         notificationManager.createNotificationChannel(liveUpdatesChannel)
     }
 
-    fun showOrUpdate(state: HeadphoneState, expandIsland: Boolean) {
+    fun showOrUpdate(
+        state: HeadphoneState,
+        expandIsland: Boolean,
+        ancPickerExpanded: Boolean = false,
+        omitActionsForRelayout: Boolean = false
+    ) {
+        cancelPendingDismiss()
         val displayMode = prefs.batteryDisplayMode
         val colorTheme = prefs.batteryColorTheme
         val activeAccent = HeadphoneIconRenderer.resolveAppAccentColor(context, prefs.appUiTheme)
@@ -81,7 +88,7 @@ class HyperIslandNotifier(private val context: Context) {
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val subtitleText = listOfNotNull(
-            state.ancMode.fullLabel.takeIf { state.model.supportsAnc },
+            state.ancDisplayFullLabel.takeIf { state.model.supportsAnc },
             state.codecName.takeIf { it.isNotBlank() },
             if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
         ).joinToString(" · ")
@@ -91,7 +98,9 @@ class HyperIslandNotifier(private val context: Context) {
             batteryText = batteryText,
             subtitleText = subtitleText,
             displayMode = displayMode,
-            activeAccentHex = activeAccentHex
+            activeAccentHex = activeAccentHex,
+            ancPickerExpanded = ancPickerExpanded,
+            omitActionsForRelayout = omitActionsForRelayout
         )
 
         val pillLeftBitmap = if (!state.isConnected) {
@@ -149,6 +158,12 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(PIC_ANC_ON, Icon.createWithBitmap(ancOnBmp))
             putParcelable(PIC_ANC_TRANSPARENCY, Icon.createWithBitmap(ancTransBmp))
             putParcelable(PIC_ANC_OFF, Icon.createWithBitmap(ancOffBmp))
+            val currentAncBmp = when (state.ancMode) {
+                AncMode.ANC -> ancOnBmp
+                AncMode.TRANSPARENCY -> ancTransBmp
+                AncMode.OFF -> ancOffBmp
+            }
+            putParcelable(PIC_ANC_CURRENT, Icon.createWithBitmap(currentAncBmp))
         }
 
         val ancOnPending = buildAncPendingIntent(101, AncActionReceiver.ACTION_ANC_ON)
@@ -164,10 +179,23 @@ class HyperIslandNotifier(private val context: Context) {
         val ancTransAction = Notification.Action.Builder(Icon.createWithBitmap(ancTransBmp), ancTransLabel, ancTransPending).build()
         val ancOffAction = Notification.Action.Builder(Icon.createWithBitmap(ancOffBmp), ancOffLabel, ancOffPending).build()
 
+        val ancTogglePending = buildAncPendingIntent(104, AncActionReceiver.ACTION_ANC_EXPAND_TOGGLE)
+        val currentAncBmpForAction = when (state.ancMode) {
+            AncMode.ANC -> ancOnBmp
+            AncMode.TRANSPARENCY -> ancTransBmp
+            AncMode.OFF -> ancOffBmp
+        }
+        val ancToggleAction = Notification.Action.Builder(
+            Icon.createWithBitmap(currentAncBmpForAction),
+            state.ancMode.shortLabel,
+            ancTogglePending
+        ).build()
+
         val focusActionsBundle = Bundle().apply {
             putParcelable(ACTION_KEY_ANC_ON, ancOnAction)
             putParcelable(ACTION_KEY_ANC_TRANSPARENCY, ancTransAction)
             putParcelable(ACTION_KEY_ANC_OFF, ancOffAction)
+            putParcelable(ACTION_KEY_ANC_TOGGLE, ancToggleAction)
         }
 
         val fullModelTitle = if (!state.isConnected) "Відключено" else state.model.fullTitle(state.deviceName)
@@ -184,7 +212,7 @@ class HyperIslandNotifier(private val context: Context) {
                 }
                 if (state.model.supportsAnc) {
                     if (isNotEmpty()) append(" · ")
-                    append(state.ancMode.fullLabel)
+                    append(state.ancDisplayFullLabel)
                 }
                 if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
             }
@@ -369,7 +397,7 @@ class HyperIslandNotifier(private val context: Context) {
             }
 
             val ancSubtitle = listOfNotNull(
-                state.ancMode.fullLabel.takeIf { state.model.supportsAnc },
+                state.ancDisplayFullLabel.takeIf { state.model.supportsAnc },
                 if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
             ).joinToString(" · ")
             rv.setTextViewText(R.id.tv_island_anc_label, ancSubtitle)
@@ -392,15 +420,20 @@ class HyperIslandNotifier(private val context: Context) {
             }
         }
 
-        val companionIntent = buildCompanionAppLaunchIntent(state.model)
-        val companionPending = PendingIntent.getActivity(
-            context,
-            201,
-            companionIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        rv.setTextViewText(R.id.btn_open_smart_control, "${state.model.brand.companionAppName} ↗")
-        rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
+        if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+            val companionIntent = buildCompanionAppLaunchIntent(state.model)
+            val companionPending = PendingIntent.getActivity(
+                context,
+                201,
+                companionIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            rv.setViewVisibility(R.id.btn_open_smart_control, android.view.View.VISIBLE)
+            rv.setTextViewText(R.id.btn_open_smart_control, "${state.model.brand.companionAppName} ↗")
+            rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
+        } else {
+            rv.setViewVisibility(R.id.btn_open_smart_control, android.view.View.GONE)
+        }
 
         return rv
     }
@@ -419,7 +452,13 @@ class HyperIslandNotifier(private val context: Context) {
         }
     }
 
+    private fun cancelPendingDismiss() {
+        pendingCancelRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingCancelRunnable = null
+    }
+
     fun dismiss() {
+        cancelPendingDismiss()
         try {
             val cancelJson = JSONObject().apply {
                 put("param_v2", JSONObject().apply {
@@ -444,7 +483,12 @@ class HyperIslandNotifier(private val context: Context) {
         } catch (_: Throwable) {
         }
         notificationManager.cancel(NOTIFICATION_ID)
-        mainHandler.postDelayed({ notificationManager.cancel(NOTIFICATION_ID) }, 180L)
+        val task = Runnable {
+            pendingCancelRunnable = null
+            notificationManager.cancel(NOTIFICATION_ID)
+        }
+        pendingCancelRunnable = task
+        mainHandler.postDelayed(task, 180L)
     }
 
     private fun buildAncIntent(broadcastAction: String): Intent {
@@ -467,7 +511,9 @@ class HyperIslandNotifier(private val context: Context) {
         batteryText: String,
         subtitleText: String,
         displayMode: BatteryDisplayMode,
-        activeAccentHex: String
+        activeAccentHex: String,
+        ancPickerExpanded: Boolean,
+        omitActionsForRelayout: Boolean = false
     ): String {
         val picLeftInfo = JSONObject().apply {
             put("type", 1)
@@ -509,17 +555,56 @@ class HyperIslandNotifier(private val context: Context) {
             put("smallIslandArea", smallIslandArea)
         }
 
-        val chatInfo = JSONObject().apply {
-            put("picProfile", PIC_HEADPHONE_CARD)
-            put("title", if (!state.isConnected) "Відключено" else "${state.deviceName} · $batteryText")
-            put("content", if (!state.isConnected) "Навушники не підключено" else subtitleText)
+        val showExpandedAncPicker = state.isConnected && state.model.supportsAnc && ancPickerExpanded
+        val cardTitle = when {
+            !state.isConnected -> "Відключено"
+            showExpandedAncPicker -> "$batteryText · ${state.estimatedHoursLeft}г"
+            else -> "${state.deviceName} · $batteryText"
+        }
+        val cardContent = when {
+            !state.isConnected -> "Навушники не підключено"
+            showExpandedAncPicker -> state.codecName.ifBlank { state.ancDisplayShortLabel }
+            state.model.supportsAnc -> buildString {
+                if (state.batteryLevel in 0..100) append("≈ ${state.estimatedHoursLeft} год")
+                if (state.codecName.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(state.codecName)
+                } else {
+                    if (isNotEmpty()) append(" · ")
+                    append(state.ancDisplayShortLabel)
+                }
+            }
+            else -> subtitleText
+        }
+
+        // iconTextInfo places the big headphone + battery ring cleanly on the LEFT without the small app icon badge
+        val iconTextInfo = JSONObject().apply {
+            put("animIconInfo", JSONObject().apply {
+                put("type", 0)
+                put("src", PIC_HEADPHONE_CARD)
+            })
+            put("title", cardTitle)
+            put("content", cardContent)
         }
 
         val actionsArray = JSONArray().apply {
-            if (state.isConnected) {
-                put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
-                put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
-                put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF, activeAccentHex))
+            if (state.isConnected && state.model.supportsAnc && !omitActionsForRelayout) {
+                if (showExpandedAncPicker) {
+                    put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
+                    put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
+                    put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF, activeAccentHex))
+                } else {
+                    put(
+                        buildFocusActionItem(
+                            actionKey = ACTION_KEY_ANC_TOGGLE,
+                            broadcastAction = AncActionReceiver.ACTION_ANC_EXPAND_TOGGLE,
+                            picKey = PIC_ANC_CURRENT,
+                            title = state.ancMode.shortLabel,
+                            isSelected = state.ancMode != AncMode.OFF,
+                            activeAccentHex = activeAccentHex
+                        )
+                    )
+                }
             }
         }
 
@@ -537,8 +622,10 @@ class HyperIslandNotifier(private val context: Context) {
             put("aodTitle", if (!state.isConnected) "Відключено" else "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
             put("param_island", paramIsland)
-            put("chatInfo", chatInfo)
-            put("actions", actionsArray)
+            put("iconTextInfo", iconTextInfo)
+            if (actionsArray.length() > 0) {
+                put("actions", actionsArray)
+            }
         }
 
         return JSONObject().apply {
@@ -591,7 +678,7 @@ class HyperIslandNotifier(private val context: Context) {
             put("updatable", true)
             put("isShowNotification", true)
             put("islandFirstFloat", false)
-            put("timeout", maxOf(prefs.islandAutoHideSeconds * 1000L + 5_000L, 15_000L))
+            put("timeout", maxOf(prefs.islandAutoHideSeconds * 1000L + 60_000L, 120_000L))
             put("reopen", true)
             put("aodTitle", "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
@@ -627,8 +714,8 @@ class HyperIslandNotifier(private val context: Context) {
 
     companion object {
         fun openCompanionApp(context: Context, model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS) {
+            val primaryPkg = model.brand.companionPackages.firstOrNull() ?: return
             val pm = context.packageManager
-            val primaryPkg = model.brand.companionPackages.first()
             val intent = model.brand.companionPackages.firstNotNullOfOrNull { pkg ->
                 pm.getLaunchIntentForPackage(pkg)
             } ?: Intent(
@@ -650,10 +737,12 @@ class HyperIslandNotifier(private val context: Context) {
         private const val PIC_ANC_ON = "miui.focus.pic_anc_on"
         private const val PIC_ANC_TRANSPARENCY = "miui.focus.pic_anc_transparency"
         private const val PIC_ANC_OFF = "miui.focus.pic_anc_off"
+        private const val PIC_ANC_CURRENT = "miui.focus.pic_anc_current"
 
         private const val ACTION_KEY_ANC_ON = "miui.focus.action_anc_on"
         private const val ACTION_KEY_ANC_TRANSPARENCY = "miui.focus.action_anc_transparency"
         private const val ACTION_KEY_ANC_OFF = "miui.focus.action_anc_off"
+        private const val ACTION_KEY_ANC_TOGGLE = "miui.focus.action_anc_toggle"
 
         fun getHyperOsVersion(): String? {
             return try {

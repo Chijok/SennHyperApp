@@ -62,14 +62,14 @@ class BluetoothEventReceiver : BroadcastReceiver() {
 
             BluetoothCodecReader.ACTION_CODEC_CONFIG_CHANGED -> {
                 val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(BluetoothCodecReader.EXTRA_CODEC_STATUS, BluetoothCodecStatus::class.java)
+                    intent.getParcelableExtra(BluetoothCodecStatus.EXTRA_CODEC_STATUS, BluetoothCodecStatus::class.java)
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(BluetoothCodecReader.EXTRA_CODEC_STATUS)
                 }
                 val codec = BluetoothCodecReader.mapCodecName(status?.codecConfig)
                 if (codec.isNotBlank()) {
-                    HeadphoneMonitorService.notifyCodecChanged(context, codec)
+                    HeadphoneMonitorService.notifyCodecChanged(context, device.address, codec)
                 }
             }
         }
