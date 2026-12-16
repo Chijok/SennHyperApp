@@ -4674,7 +4674,12 @@ private fun OneUiMediaPlayerCard(
                 bitmap = media.artwork.asImageBitmap(),
                 contentDescription = titleText,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.openSourceApp(context)
+                    }
             )
             Box(
                 modifier = Modifier
@@ -5086,15 +5091,15 @@ private fun HyperOsMediaPlayerCard(
         label = "glowShift"
     )
     val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.36f,
-        targetValue = 0.62f,
+        initialValue = 0.80f,
+        targetValue = 0.98f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glowPulse"
     )
-    val activeAlpha = if (media.isPlaying) pulse else 0.28f
+    val activeAlpha = if (media.isPlaying) pulse else 0.64f
 
     val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
     val artistText = media.artist.ifBlank {
@@ -5109,34 +5114,43 @@ private fun HyperOsMediaPlayerCard(
             .clip(shape)
             .background(Color(0xFF050507))
     ) {
-        // Bottom-edge ambient color wash matching Xiaomi HyperOS player
+        // Vivid bottom-edge ambient color glow matching native Xiaomi HyperOS player
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            val x1 = w * (0.22f + 0.50f * glowShift)
-            val x2 = w * (0.82f - 0.50f * glowShift)
+            val x1 = w * (0.18f + 0.36f * glowShift)
+            val x2 = w * (0.84f - 0.36f * glowShift)
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.78f to c1.copy(alpha = activeAlpha * 0.55f),
-                        1.0f to c1.copy(alpha = activeAlpha * 0.95f)
+                        0.32f to Color.Transparent,
+                        0.60f to c1.copy(alpha = activeAlpha * 0.42f),
+                        0.84f to c1.copy(alpha = activeAlpha * 0.80f),
+                        1.0f to c1.copy(alpha = activeAlpha)
                     )
                 )
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(c2.copy(alpha = activeAlpha * 0.65f), Color.Transparent),
-                    center = Offset(x1, h * 1.04f),
-                    radius = w * 0.60f
+                    colors = listOf(
+                        c1.copy(alpha = activeAlpha * 0.90f),
+                        c1.copy(alpha = activeAlpha * 0.45f),
+                        Color.Transparent
+                    ),
+                    center = Offset(x1, h * 1.02f),
+                    radius = w * 0.72f
                 )
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(c1.copy(alpha = activeAlpha * 0.50f), Color.Transparent),
+                    colors = listOf(
+                        c2.copy(alpha = activeAlpha * 0.86f),
+                        c2.copy(alpha = activeAlpha * 0.38f),
+                        Color.Transparent
+                    ),
                     center = Offset(x2, h * 1.02f),
-                    radius = w * 0.55f
+                    radius = w * 0.68f
                 )
             )
         }
@@ -5154,7 +5168,11 @@ private fun HyperOsMediaPlayerCard(
                     modifier = Modifier
                         .size(50.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1E1F24)),
+                        .background(Color(0xFF1E1F24))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.openSourceApp(context)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (media.artwork != null) {
@@ -5491,6 +5509,10 @@ private fun MaterialYouMediaPlayerCard(
             .fillMaxWidth()
             .clip(cardShape)
             .background(surfaceTint)
+            .clickable {
+                performSystemHaptic(context, mediaView, stronger = false)
+                MediaPlaybackController.openSourceApp(context)
+            }
     ) {
         if (media.artwork != null) {
             Image(
@@ -5921,7 +5943,11 @@ private fun SmartControlMediaPlayerCard(
                         .size(50.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF1A1E24))
-                        .border(1.dp, Color(0xFF2B313B), RoundedCornerShape(10.dp)),
+                        .border(1.dp, Color(0xFF2B313B), RoundedCornerShape(10.dp))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.openSourceApp(context)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (media.artwork != null) {

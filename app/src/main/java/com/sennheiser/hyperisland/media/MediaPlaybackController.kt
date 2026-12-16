@@ -627,27 +627,41 @@ object MediaPlaybackController {
 
             val primaryBin = rankedBins.first()
             val primaryHue = (binHueSum[primaryBin] / binWeight[primaryBin]) % 360f
-            val primarySat = (binSatSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.45f, 0.88f)
-            val primaryVal = (binValSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.38f, 0.68f)
+            val primarySat = (binSatSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.68f, 0.96f)
+            val primaryVal = (binValSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.76f, 0.96f)
             val c1 = Color.HSVToColor(floatArrayOf(primaryHue, primarySat, primaryVal))
 
             val secondaryBin = rankedBins.drop(1).firstOrNull { b ->
                 val h = (binHueSum[b] / binWeight[b]) % 360f
                 val diff = kotlin.math.abs(h - primaryHue)
-                minOf(diff, 360f - diff) in 20f..140f && binWeight[b] > binWeight[primaryBin] * 0.25f
+                minOf(diff, 360f - diff) in 18f..150f && binWeight[b] > binWeight[primaryBin] * 0.18f
             }
             val c2 = if (secondaryBin != null) {
                 val h2 = (binHueSum[secondaryBin] / binWeight[secondaryBin]) % 360f
-                val s2 = (binSatSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.42f, 0.85f)
-                val v2 = (binValSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.32f, 0.60f)
+                val s2 = (binSatSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.66f, 0.95f)
+                val v2 = (binValSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.72f, 0.95f)
                 Color.HSVToColor(floatArrayOf(h2, s2, v2))
             } else {
-                Color.HSVToColor(floatArrayOf((primaryHue + 18f) % 360f, (primarySat * 0.9f).coerceIn(0.40f, 0.82f), (primaryVal * 0.82f).coerceIn(0.28f, 0.54f)))
+                Color.HSVToColor(floatArrayOf((primaryHue + 24f) % 360f, (primarySat * 0.95f).coerceIn(0.64f, 0.94f), (primaryVal * 0.92f).coerceIn(0.68f, 0.92f)))
             }
             listOf(c1, c2)
         } catch (_: Throwable) {
             emptyList()
         }
+    }
+
+    fun openSourceApp(context: Context): Boolean {
+        val ctrl = activeController
+        val sessionPi = runCatching { ctrl?.sessionActivity }.getOrNull()
+        if (sessionPi != null) {
+            if (runCatching { sessionPi.send() }.isSuccess) return true
+        }
+        val pkg = ctrl?.packageName?.takeIf { it.isNotBlank() }
+            ?: _state.value.sourcePackage.takeIf { it.isNotBlank() }
+            ?: return false
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(launchIntent) }.isSuccess
     }
 
     fun togglePlayPause(context: Context) {
