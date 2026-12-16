@@ -104,6 +104,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.ui.res.stringResource
+import com.sennheiser.hyperisland.R
 
 class QuickControlPanelActivity : ComponentActivity() {
 
@@ -475,9 +477,9 @@ private fun QuickControlPanelScreen(
                         )
                         Text(
                             text = when {
-                                state.isConnected && !state.isTestMode -> "Підключено"
-                                state.isTestMode -> "Тестовий режим"
-                                else -> "Відключено"
+                                state.isConnected && !state.isTestMode -> stringResource(R.string.status_connected)
+                                state.isTestMode -> stringResource(R.string.status_test_mode)
+                                else -> stringResource(R.string.status_disconnected)
                             },
                             color = Color.White.copy(alpha = 0.74f),
                             fontSize = 12.5.sp,
@@ -506,7 +508,7 @@ private fun QuickControlPanelScreen(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = "Заряд",
+                        text = stringResource(R.string.qs_panel_charge),
                         color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp
@@ -542,13 +544,13 @@ private fun QuickControlPanelScreen(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = "Залишок",
+                        text = stringResource(R.string.qs_panel_remaining),
                         color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp
                     )
                     Text(
-                        text = if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else "—",
+                        text = if (state.batteryLevel in 0..100) stringResource(R.string.hours_approx_fmt, state.estimatedHoursLeft) else "—",
                         color = Color.White,
                         fontSize = 13.5.sp,
                         lineHeight = 19.sp,
@@ -571,7 +573,7 @@ private fun QuickControlPanelScreen(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = "Кодек",
+                        text = stringResource(R.string.stat_codec),
                         color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp
@@ -593,7 +595,7 @@ private fun QuickControlPanelScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!style.floatingCardsLayout) {
                         Text(
-                            text = "Керування шумом",
+                            text = stringResource(R.string.section_noise_control),
                             color = Color.White.copy(alpha = 0.62f),
                             fontSize = 12.5.sp,
                             lineHeight = 16.sp,
@@ -663,7 +665,7 @@ private fun QuickControlPanelScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Гучність",
+                        text = stringResource(R.string.cd_volume),
                         color = Color.White.copy(alpha = 0.88f),
                         fontSize = 13.5.sp,
                         lineHeight = 18.sp,
@@ -716,7 +718,7 @@ private fun QuickControlPanelScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Додаткові налаштування",
+                    text = stringResource(R.string.qs_panel_more_settings),
                     color = style.buttonText,
                     fontSize = 14.5.sp,
                     fontWeight = if (isOneUi) FontWeight.SemiBold else FontWeight.Medium
@@ -1029,7 +1031,7 @@ private fun QuickGenericAncRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ControlCenterModeButton(
-                label = "Прозорість",
+                label = stringResource(R.string.trans_label),
                 glyph = NoiseGlyphKind.AMBIENT,
                 materialIcon = Icons.Rounded.SurroundSound,
                 selected = ancMode == AncMode.TRANSPARENCY,
@@ -1038,7 +1040,7 @@ private fun QuickGenericAncRow(
                 onClick = { onSelect(AncMode.TRANSPARENCY) }
             )
             ControlCenterModeButton(
-                label = "Шумопо-\nглинання",
+                label = stringResource(R.string.anc_tile_label),
                 glyph = NoiseGlyphKind.ANC,
                 materialIcon = Icons.Rounded.Hearing,
                 selected = ancMode == AncMode.ANC,
@@ -1047,7 +1049,7 @@ private fun QuickGenericAncRow(
                 onClick = { onSelect(AncMode.ANC) }
             )
             ControlCenterModeButton(
-                label = "Вимк.",
+                label = stringResource(R.string.off_dot),
                 glyph = NoiseGlyphKind.OFF,
                 materialIcon = Icons.Rounded.NoiseControlOff,
                 selected = ancMode == AncMode.OFF,
@@ -1093,7 +1095,7 @@ private fun QuickSennheiserNoiseSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ControlCenterModeButton(
-                label = "Адапт.",
+                label = stringResource(R.string.senn_adaptive_short),
                 glyph = NoiseGlyphKind.ADAPTIVE,
                 materialIcon = Icons.Rounded.AutoAwesome,
                 selected = displayedMode == SennheiserNoiseMode.ADAPTIVE,
@@ -1102,7 +1104,7 @@ private fun QuickSennheiserNoiseSection(
                 onClick = { onApply(SennheiserNoiseMode.ADAPTIVE, displayedLevel) }
             )
             ControlCenterModeButton(
-                label = "Власний",
+                label = stringResource(R.string.senn_custom_short),
                 glyph = NoiseGlyphKind.CUSTOM,
                 materialIcon = Icons.Rounded.Tune,
                 selected = displayedMode == SennheiserNoiseMode.CUSTOM,
@@ -1111,7 +1113,7 @@ private fun QuickSennheiserNoiseSection(
                 onClick = { onApply(SennheiserNoiseMode.CUSTOM, displayedLevel) }
             )
             ControlCenterModeButton(
-                label = "Вимк.",
+                label = stringResource(R.string.off_dot),
                 glyph = NoiseGlyphKind.OFF,
                 materialIcon = Icons.Rounded.HearingDisabled,
                 selected = displayedMode == SennheiserNoiseMode.OFF,
@@ -1141,7 +1143,7 @@ private fun QuickSennheiserNoiseSection(
                 fontWeight = if (isCustom && ancPct > 0) FontWeight.SemiBold else FontWeight.Normal
             )
             Text(
-                text = "$trPct% Прозорість",
+                text = stringResource(R.string.trans_pct_prefix_fmt, trPct),
                 color = if (isCustom && trPct > 0) style.accent else Color.White.copy(alpha = 0.56f),
                 fontSize = 11.5.sp,
                 fontWeight = if (isCustom && trPct > 0) FontWeight.SemiBold else FontWeight.Normal

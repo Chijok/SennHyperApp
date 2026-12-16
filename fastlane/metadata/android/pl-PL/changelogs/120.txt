@@ -1,0 +1,2 @@
+• Dodano pełną obsługę 6 języków: angielskiego (domyślny), ukraińskiego, niemieckiego, polskiego, hiszpańskiego i francuskiego
+• Zaktualizowano metadane Fastlane dla wszystkich 6 języków pod F-Droid

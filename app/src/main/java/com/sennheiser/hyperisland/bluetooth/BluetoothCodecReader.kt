@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.util.Log
+import com.sennheiser.hyperisland.R
 
 object BluetoothCodecReader {
 
@@ -36,17 +37,17 @@ object BluetoothCodecReader {
                             val config = status?.codecConfig
                             codecLabel = mapCodecName(config)
                             if (codecLabel.isBlank() && status == null) {
-                                diagNote = "Обмежено Android (System API)"
+                                diagNote = context.getString(R.string.codec_restricted)
                             }
                         }
                     } catch (se: SecurityException) {
                         Log.w(TAG, "Codec read blocked by SecurityException: ${se.message}")
-                        diagNote = "Обмежено Android (System API)"
+                        diagNote = context.getString(R.string.codec_restricted)
                     } catch (t: Throwable) {
                         val cause = t.cause ?: t
                         Log.w(TAG, "Codec read unavailable: ${cause.javaClass.simpleName}: ${cause.message}")
                         diagNote = if (cause is SecurityException || cause is NoSuchMethodException) {
-                            "Обмежено Android (System API)"
+                            context.getString(R.string.codec_restricted)
                         } else {
                             ""
                         }

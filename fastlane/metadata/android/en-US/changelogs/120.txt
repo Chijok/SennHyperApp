@@ -1,0 +1,2 @@
+• Added full multi-language support: English (default), Ukrainian, German, Polish, Spanish, and French
+• Updated Fastlane metadata across all 6 languages for F-Droid

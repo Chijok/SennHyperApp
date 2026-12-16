@@ -1,0 +1,2 @@
+• Prise en charge complète de 6 langues : anglais (par défaut), ukrainien, allemand, polonais, espagnol et français
+• Métadonnées Fastlane mises à jour pour les 6 langues sur F-Droid

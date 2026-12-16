@@ -88,9 +88,9 @@ class HyperIslandNotifier(private val context: Context) {
 
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val subtitleText = listOfNotNull(
-            state.ancDisplayFullLabel.takeIf { state.model.supportsAnc },
+            state.ancDisplayFullLabel(context).takeIf { state.model.supportsAnc },
             state.codecName.takeIf { it.isNotBlank() },
-            if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+            if (state.batteryLevel in 0..100) context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
         ).joinToString(" · ")
 
         val islandJson = buildHyperIslandJson(
@@ -172,9 +172,9 @@ class HyperIslandNotifier(private val context: Context) {
 
         val isLiveCompactStyle = !prefs.enableCustomExpandedCard
         val showActiveDot = !systemInfo.isColorOsOrOxygenOs
-        val ancOnLabel = if (showActiveDot && state.ancMode == AncMode.ANC) "● ${AncMode.ANC.shortLabel}" else AncMode.ANC.shortLabel
-        val ancTransLabel = if (showActiveDot && state.ancMode == AncMode.TRANSPARENCY) "● ${AncMode.TRANSPARENCY.shortLabel}" else AncMode.TRANSPARENCY.shortLabel
-        val ancOffLabel = if (showActiveDot && state.ancMode == AncMode.OFF) "● ${AncMode.OFF.shortLabel}" else AncMode.OFF.shortLabel
+        val ancOnLabel = if (showActiveDot && state.ancMode == AncMode.ANC) "● ${AncMode.ANC.shortLabel(context)}" else AncMode.ANC.shortLabel(context)
+        val ancTransLabel = if (showActiveDot && state.ancMode == AncMode.TRANSPARENCY) "● ${AncMode.TRANSPARENCY.shortLabel(context)}" else AncMode.TRANSPARENCY.shortLabel(context)
+        val ancOffLabel = if (showActiveDot && state.ancMode == AncMode.OFF) "● ${AncMode.OFF.shortLabel(context)}" else AncMode.OFF.shortLabel(context)
         val ancOnAction = Notification.Action.Builder(Icon.createWithBitmap(ancOnBmp), ancOnLabel, ancOnPending).build()
         val ancTransAction = Notification.Action.Builder(Icon.createWithBitmap(ancTransBmp), ancTransLabel, ancTransPending).build()
         val ancOffAction = Notification.Action.Builder(Icon.createWithBitmap(ancOffBmp), ancOffLabel, ancOffPending).build()
@@ -187,7 +187,7 @@ class HyperIslandNotifier(private val context: Context) {
         }
         val ancToggleAction = Notification.Action.Builder(
             Icon.createWithBitmap(currentAncBmpForAction),
-            state.ancMode.shortLabel,
+            state.ancMode.shortLabel(context),
             ancTogglePending
         ).build()
 
@@ -198,11 +198,11 @@ class HyperIslandNotifier(private val context: Context) {
             putParcelable(ACTION_KEY_ANC_TOGGLE, ancToggleAction)
         }
 
-        val fullModelTitle = if (!state.isConnected) "Відключено" else state.model.fullTitle(state.deviceName)
+        val fullModelTitle = if (!state.isConnected) context.getString(R.string.status_disconnected) else state.model.fullTitle(state.deviceName)
 
         // One line in the same order as the card: battery · codec · ANC state · runtime
         val richText = if (!state.isConnected) {
-            "Навушники не підключено"
+            context.getString(R.string.status_headphones_disconnected)
         } else {
             buildString {
                 if (state.batteryLevel in 0..100) append(batteryText)
@@ -212,13 +212,13 @@ class HyperIslandNotifier(private val context: Context) {
                 }
                 if (state.model.supportsAnc) {
                     if (isNotEmpty()) append(" · ")
-                    append(state.ancDisplayFullLabel)
+                    append(state.ancDisplayFullLabel(context))
                 }
-                if (state.batteryLevel in 0..100) append(" · ≈ ${state.estimatedHoursLeft} год")
+                if (state.batteryLevel in 0..100) append(" · " + context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft))
             }
         }
 
-        val tickerText = if (!state.isConnected) "Відключено" else "${state.deviceName} $batteryText"
+        val tickerText = if (!state.isConnected) context.getString(R.string.status_disconnected) else "${state.deviceName} $batteryText"
 
         val useHyperIsland = prefs.enableNativeHyperIsland
         val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
@@ -368,7 +368,7 @@ class HyperIslandNotifier(private val context: Context) {
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.hyper_island_expanded)
         if (!state.isConnected) {
-            rv.setTextViewText(R.id.tv_island_title, "Відключено")
+            rv.setTextViewText(R.id.tv_island_title, context.getString(R.string.status_disconnected))
             if (disconnectedHeroBmp != null) {
                 rv.setImageViewBitmap(R.id.iv_island_hero, disconnectedHeroBmp)
             } else {
@@ -376,7 +376,7 @@ class HyperIslandNotifier(private val context: Context) {
             }
             rv.setViewVisibility(R.id.tv_island_battery, View.GONE)
             rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
-            rv.setTextViewText(R.id.tv_island_anc_label, "Навушники не підключено")
+            rv.setTextViewText(R.id.tv_island_anc_label, context.getString(R.string.status_headphones_disconnected))
             rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
             rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
             rv.setViewVisibility(R.id.btn_island_anc_off, View.GONE)
@@ -397,8 +397,8 @@ class HyperIslandNotifier(private val context: Context) {
             }
 
             val ancSubtitle = listOfNotNull(
-                state.ancDisplayFullLabel.takeIf { state.model.supportsAnc },
-                if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+                state.ancDisplayFullLabel(context).takeIf { state.model.supportsAnc },
+                if (state.batteryLevel in 0..100) context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
             ).joinToString(" · ")
             rv.setTextViewText(R.id.tv_island_anc_label, ancSubtitle)
 
@@ -557,21 +557,21 @@ class HyperIslandNotifier(private val context: Context) {
 
         val showExpandedAncPicker = state.isConnected && state.model.supportsAnc && ancPickerExpanded
         val cardTitle = when {
-            !state.isConnected -> "Відключено"
-            showExpandedAncPicker -> "$batteryText · ${state.estimatedHoursLeft}г"
+            !state.isConnected -> context.getString(R.string.status_disconnected)
+            showExpandedAncPicker -> context.getString(R.string.hours_compact_fmt, batteryText, state.estimatedHoursLeft)
             else -> "${state.deviceName} · $batteryText"
         }
         val cardContent = when {
-            !state.isConnected -> "Навушники не підключено"
-            showExpandedAncPicker -> state.codecName.ifBlank { state.ancDisplayShortLabel }
+            !state.isConnected -> context.getString(R.string.status_headphones_disconnected)
+            showExpandedAncPicker -> state.codecName.ifBlank { state.ancDisplayShortLabel(context) }
             state.model.supportsAnc -> buildString {
-                if (state.batteryLevel in 0..100) append("≈ ${state.estimatedHoursLeft} год")
+                if (state.batteryLevel in 0..100) append(context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft))
                 if (state.codecName.isNotBlank()) {
                     if (isNotEmpty()) append(" · ")
                     append(state.codecName)
                 } else {
                     if (isNotEmpty()) append(" · ")
-                    append(state.ancDisplayShortLabel)
+                    append(state.ancDisplayShortLabel(context))
                 }
             }
             else -> subtitleText
@@ -590,16 +590,16 @@ class HyperIslandNotifier(private val context: Context) {
         val actionsArray = JSONArray().apply {
             if (state.isConnected && state.model.supportsAnc && !omitActionsForRelayout) {
                 if (showExpandedAncPicker) {
-                    put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel, state.ancMode == AncMode.ANC, activeAccentHex))
-                    put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel, state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
-                    put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel, state.ancMode == AncMode.OFF, activeAccentHex))
+                    put(buildFocusActionItem(ACTION_KEY_ANC_ON, AncActionReceiver.ACTION_ANC_ON, PIC_ANC_ON, AncMode.ANC.shortLabel(context), state.ancMode == AncMode.ANC, activeAccentHex))
+                    put(buildFocusActionItem(ACTION_KEY_ANC_TRANSPARENCY, AncActionReceiver.ACTION_ANC_TRANSPARENCY, PIC_ANC_TRANSPARENCY, AncMode.TRANSPARENCY.shortLabel(context), state.ancMode == AncMode.TRANSPARENCY, activeAccentHex))
+                    put(buildFocusActionItem(ACTION_KEY_ANC_OFF, AncActionReceiver.ACTION_ANC_OFF, PIC_ANC_OFF, AncMode.OFF.shortLabel(context), state.ancMode == AncMode.OFF, activeAccentHex))
                 } else {
                     put(
                         buildFocusActionItem(
                             actionKey = ACTION_KEY_ANC_TOGGLE,
                             broadcastAction = AncActionReceiver.ACTION_ANC_EXPAND_TOGGLE,
                             picKey = PIC_ANC_CURRENT,
-                            title = state.ancMode.shortLabel,
+                            title = state.ancMode.shortLabel(context),
                             isSelected = state.ancMode != AncMode.OFF,
                             activeAccentHex = activeAccentHex
                         )
@@ -617,9 +617,9 @@ class HyperIslandNotifier(private val context: Context) {
             put("reopen", "reopen")
             put("timeout", if (state.isTestMode) 1 else 720)
             put("filterWhenNoPermission", false)
-            put("ticker", if (!state.isConnected) "Відключено" else "${state.deviceName} $batteryText")
+            put("ticker", if (!state.isConnected) context.getString(R.string.status_disconnected) else "${state.deviceName} $batteryText")
             put("tickerPic", PIC_HEADPHONE_PILL)
-            put("aodTitle", if (!state.isConnected) "Відключено" else "${state.deviceName} · $batteryText")
+            put("aodTitle", if (!state.isConnected) context.getString(R.string.status_disconnected) else "${state.deviceName} · $batteryText")
             put("aodPic", PIC_HEADPHONE_PILL)
             put("param_island", paramIsland)
             put("iconTextInfo", iconTextInfo)

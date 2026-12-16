@@ -1,0 +1,7 @@
+- Added Control Center Quick Settings tile and themed Quick Control overlay
+- Redesigned compact Hyper Island card (iconTextInfo + expandable 1/3 ANC picker)
+- Smart +10s auto-hide extension when switching ANC modes
+- HyperOS-style 2-level collapsing header
+- Tap album art in the media player to open the active music app
+- Adaptive bottom-edge ambient glow in the HyperOS media player
+- Added Keep Android Open info card and disabled dependenciesInfo for reproducible builds

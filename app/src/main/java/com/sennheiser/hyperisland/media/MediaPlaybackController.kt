@@ -5,6 +5,7 @@ import android.app.AppOpsManager
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import com.sennheiser.hyperisland.R
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -215,7 +216,7 @@ object MediaPlaybackController {
                         r.type == MediaRoute2Info.TYPE_WIRED_HEADPHONES ||
                         r.type == MediaRoute2Info.TYPE_USB_HEADSET
                     val isSpeaker = r.type == MediaRoute2Info.TYPE_BUILTIN_SPEAKER
-                    val displayName = if (isSpeaker) "Цей пристрій" else r.name.toString().ifBlank { "Аудіопристрій" }
+                    val displayName = if (isSpeaker) context.getString(R.string.this_device) else r.name.toString().ifBlank { context.getString(R.string.audio_device) }
                     val rMax = r.volumeMax.takeIf { it > 0 } ?: maxVol
                     val rVol = if (r.volumeMax > 0) r.volume else curVol
                     AudioOutputRoute(
@@ -249,7 +250,7 @@ object MediaPlaybackController {
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
                 AudioDeviceInfo.TYPE_BLE_HEADSET,
                 AudioDeviceInfo.TYPE_BLE_SPEAKER -> {
-                    val label = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth-пристрій"
+                    val label = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.bt_device)
                     if (result.none { it.name == label }) {
                         hasExternalActive = true
                         result.add(
@@ -267,7 +268,7 @@ object MediaPlaybackController {
                 AudioDeviceInfo.TYPE_WIRED_HEADSET,
                 AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
                 AudioDeviceInfo.TYPE_USB_HEADSET -> {
-                    val label = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Дротові навушники"
+                    val label = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.wired_headphones)
                     if (result.none { it.name == label }) {
                         hasExternalActive = true
                         result.add(
@@ -289,7 +290,7 @@ object MediaPlaybackController {
         result.add(
             AudioOutputRoute(
                 id = "builtin_speaker",
-                name = "Цей пристрій",
+                name = context.getString(R.string.this_device),
                 isSelected = !hasExternalActive,
                 isBluetooth = false,
                 volume = curVol,
