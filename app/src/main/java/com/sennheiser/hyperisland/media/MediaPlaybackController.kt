@@ -1,5 +1,6 @@
 package com.sennheiser.hyperisland.media
 
+import android.app.ActivityOptions
 import android.app.AppOpsManager
 import android.app.Notification
 import android.content.ComponentName
@@ -61,6 +62,7 @@ data class MediaPlaybackState(
     val album: String = "",
     val artwork: Bitmap? = null,
     val artworkColors: List<Int> = emptyList(),
+    val artworkBrightness: Float = 0.5f,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1f,
@@ -403,6 +405,7 @@ object MediaPlaybackController {
         val speed = pb?.playbackSpeed?.takeIf { it > 0f } ?: 1f
         val lastUpd = pb?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
         val colors = if (art != null) extractVibrantColors(art) else emptyList()
+        val brightness = if (art != null) computeArtworkBrightness(art) else 0.5f
 
         val appIcon = if (ctx != null && pkg.isNotBlank()) loadAppIconBitmap(ctx, pkg) else null
         val monoAppIcon = if (ctx != null && pkg.isNotBlank()) loadMonochromeAppIconBitmap(ctx, pkg) else null
@@ -419,6 +422,7 @@ object MediaPlaybackController {
             album = album,
             artwork = art,
             artworkColors = colors,
+            artworkBrightness = brightness,
             positionMs = pos.coerceAtLeast(0L),
             durationMs = duration.coerceAtLeast(0L),
             playbackSpeed = speed,
@@ -531,9 +535,11 @@ object MediaPlaybackController {
         val cur = _state.value
         if (cur.sourcePackage == packageName) {
             val colors = if (artwork != null) extractVibrantColors(artwork) else emptyList()
+            val brightness = if (artwork != null) computeArtworkBrightness(artwork) else cur.artworkBrightness
             _state.value = cur.copy(
                 artwork = artwork ?: cur.artwork,
                 artworkColors = if (colors.isNotEmpty()) colors else cur.artworkColors,
+                artworkBrightness = brightness,
                 sourceAppMonochromeIcon = smallIcon ?: cur.sourceAppMonochromeIcon
             )
         }
@@ -627,8 +633,8 @@ object MediaPlaybackController {
 
             val primaryBin = rankedBins.first()
             val primaryHue = (binHueSum[primaryBin] / binWeight[primaryBin]) % 360f
-            val primarySat = (binSatSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.68f, 0.96f)
-            val primaryVal = (binValSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.76f, 0.96f)
+            val primarySat = (binSatSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.58f, 0.94f)
+            val primaryVal = (binValSum[primaryBin] / binWeight[primaryBin]).coerceIn(0.45f, 0.92f)
             val c1 = Color.HSVToColor(floatArrayOf(primaryHue, primarySat, primaryVal))
 
             val secondaryBin = rankedBins.drop(1).firstOrNull { b ->
@@ -638,11 +644,11 @@ object MediaPlaybackController {
             }
             val c2 = if (secondaryBin != null) {
                 val h2 = (binHueSum[secondaryBin] / binWeight[secondaryBin]) % 360f
-                val s2 = (binSatSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.66f, 0.95f)
-                val v2 = (binValSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.72f, 0.95f)
+                val s2 = (binSatSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.54f, 0.92f)
+                val v2 = (binValSum[secondaryBin] / binWeight[secondaryBin]).coerceIn(0.42f, 0.88f)
                 Color.HSVToColor(floatArrayOf(h2, s2, v2))
             } else {
-                Color.HSVToColor(floatArrayOf((primaryHue + 24f) % 360f, (primarySat * 0.95f).coerceIn(0.64f, 0.94f), (primaryVal * 0.92f).coerceIn(0.68f, 0.92f)))
+                Color.HSVToColor(floatArrayOf((primaryHue + 24f) % 360f, (primarySat * 0.92f).coerceIn(0.52f, 0.90f), (primaryVal * 0.88f).coerceIn(0.40f, 0.86f)))
             }
             listOf(c1, c2)
         } catch (_: Throwable) {
@@ -650,16 +656,53 @@ object MediaPlaybackController {
         }
     }
 
+    private fun computeArtworkBrightness(bmp: Bitmap): Float {
+        return try {
+            val scaled = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+            var sumLum = 0f
+            val total = 16 * 16
+            for (y in 0 until 16) {
+                for (x in 0 until 16) {
+                    val px = scaled.getPixel(x, y)
+                    val r = Color.red(px) / 255f
+                    val g = Color.green(px) / 255f
+                    val b = Color.blue(px) / 255f
+                    sumLum += 0.299f * r + 0.587f * g + 0.114f * b
+                }
+            }
+            if (scaled != bmp) scaled.recycle()
+            (sumLum / total).coerceIn(0f, 1f)
+        } catch (_: Throwable) {
+            0.5f
+        }
+    }
+
     fun openSourceApp(context: Context): Boolean {
         val ctrl = activeController
         val sessionPi = runCatching { ctrl?.sessionActivity }.getOrNull()
         if (sessionPi != null) {
-            if (runCatching { sessionPi.send() }.isSuccess) return true
+            val sent = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val opts = ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                        .toBundle()
+                    sessionPi.send(context, 0, null, null, null, null, opts)
+                } else {
+                    sessionPi.send()
+                }
+            }.isSuccess
+            if (sent) return true
         }
         val pkg = ctrl?.packageName?.takeIf { it.isNotBlank() }
             ?: _state.value.sourcePackage.takeIf { it.isNotBlank() }
             ?: return false
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+            ?: Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(pkg)
+            }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { context.startActivity(launchIntent) }.isSuccess
     }

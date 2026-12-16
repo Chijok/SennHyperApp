@@ -194,6 +194,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -5081,25 +5082,36 @@ private fun HyperOsMediaPlayerCard(
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "hyperMediaGlow")
-    val glowShift by infiniteTransition.animateFloat(
+    val orb1Shift by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "glowShift"
+        label = "orb1Shift"
+    )
+    val orb2Shift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb2Shift"
     )
     val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.80f,
-        targetValue = 0.98f,
+        initialValue = 0.84f,
+        targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glowPulse"
     )
-    val activeAlpha = if (media.isPlaying) pulse else 0.64f
+    // Adapt glow intensity to album artwork brightness (dark covers stay moody, bright covers glow richly)
+    val brightnessScale = (0.36f + media.artworkBrightness * 0.64f).coerceIn(0.38f, 0.94f)
+    val activeAlpha = if (media.isPlaying) brightnessScale * pulse else brightnessScale * 0.50f
 
     val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
     val artistText = media.artist.ifBlank {
@@ -5114,45 +5126,55 @@ private fun HyperOsMediaPlayerCard(
             .clip(shape)
             .background(Color(0xFF050507))
     ) {
-        // Vivid bottom-edge ambient color glow matching native Xiaomi HyperOS player
+        // Native HyperOS bottom-half ambient glow: strictly <= 50% height with 2 floating horizontal light sources
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            val x1 = w * (0.18f + 0.36f * glowShift)
-            val x2 = w * (0.84f - 0.36f * glowShift)
+            val x1 = w * (0.14f + 0.72f * orb1Shift)
+            val x2 = w * (0.86f - 0.72f * orb2Shift)
+            // Soft bottom lip base gradient (zero tint above 54% height)
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.0f to Color.Transparent,
-                        0.32f to Color.Transparent,
-                        0.60f to c1.copy(alpha = activeAlpha * 0.42f),
-                        0.84f to c1.copy(alpha = activeAlpha * 0.80f),
-                        1.0f to c1.copy(alpha = activeAlpha)
+                        0.54f to Color.Transparent,
+                        0.80f to c1.copy(alpha = activeAlpha * 0.28f),
+                        1.0f to c1.copy(alpha = activeAlpha * 0.58f)
                     )
                 )
             )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        c1.copy(alpha = activeAlpha * 0.90f),
-                        c1.copy(alpha = activeAlpha * 0.45f),
-                        Color.Transparent
+            // Floating bottom light source #1 (wide horizontally, tightly capped vertically <= 50% card height)
+            scale(scaleX = 1.65f, scaleY = 0.62f, pivot = Offset(x1, h * 1.04f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c1.copy(alpha = activeAlpha * 0.92f),
+                            c1.copy(alpha = activeAlpha * 0.42f),
+                            Color.Transparent
+                        ),
+                        center = Offset(x1, h * 1.04f),
+                        radius = h * 0.80f
                     ),
-                    center = Offset(x1, h * 1.02f),
-                    radius = w * 0.72f
+                    radius = h * 0.80f,
+                    center = Offset(x1, h * 1.04f)
                 )
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        c2.copy(alpha = activeAlpha * 0.86f),
-                        c2.copy(alpha = activeAlpha * 0.38f),
-                        Color.Transparent
+            }
+            // Floating bottom light source #2 (counter-drifting secondary hue)
+            scale(scaleX = 1.55f, scaleY = 0.58f, pivot = Offset(x2, h * 1.04f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c2.copy(alpha = activeAlpha * 0.82f),
+                            c2.copy(alpha = activeAlpha * 0.34f),
+                            Color.Transparent
+                        ),
+                        center = Offset(x2, h * 1.04f),
+                        radius = h * 0.74f
                     ),
-                    center = Offset(x2, h * 1.02f),
-                    radius = w * 0.68f
+                    radius = h * 0.74f,
+                    center = Offset(x2, h * 1.04f)
                 )
-            )
+            }
         }
 
         Column(
