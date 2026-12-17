@@ -40,12 +40,6 @@ enum class SennheiserNoiseMode(val label: String, @StringRes val labelRes: Int) 
     fun label(context: Context): String = context.getString(labelRes)
 }
 
-enum class SennheiserNoiseMode(val label: String) {
-    ADAPTIVE("Адапт."),
-    CUSTOM("Власний"),
-    OFF("Вимк")
-}
-
 /** Theme of the SennHyperApp interface itself. */
 enum class AppUiTheme(
     val prefValue: String,

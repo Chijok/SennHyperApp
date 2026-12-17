@@ -735,47 +735,6 @@ class HeadphoneMonitorService : Service() {
         }
 
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
-            if (wasExpanded) {
-                collapseAncPickerInPlace(HeadphoneStateStore.state.value)
-                if (autoDismissRunnable == null) {
-                    scheduleAutoDismiss()
-                }
-            } else {
-                dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
-                extendAutoDismiss(10_000L)
-            }
-        }
-    }
-
-    private fun handleSennheiserNoiseControlChange(mode: SennheiserNoiseMode, transparencyLevel: Int) {
-        val clampedLevel = transparencyLevel.coerceIn(0, 100)
-        HeadphoneStateStore.updateSennheiserNoiseControl(mode, clampedLevel, "Перемикання...")
-        HeadphoneQuickTileService.requestUpdate(this)
-        val current = HeadphoneStateStore.state.value
-        if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
-            SennheiserAncController.applySennheiserNoiseControl(
-                context = this,
-                deviceAddress = current.deviceAddress,
-                noiseMode = mode,
-                transparencyLevel = clampedLevel,
-                model = current.model
-            ) { _, message ->
-                HeadphoneStateStore.updateAncStatus(message)
-            }
-        } else {
-            val previewLabel = when (mode) {
-                SennheiserNoiseMode.OFF -> "Вимкнено"
-                SennheiserNoiseMode.ADAPTIVE -> "Адаптивний ANC"
-                SennheiserNoiseMode.CUSTOM -> {
-                    val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
-                    val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
-                    "ANC ${ancPct}% · Проз. ${trPct}%"
-                }
-            }
-            HeadphoneStateStore.updateAncStatus("Тестовий режим: $previewLabel")
-        }
-
-        if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
             dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
             scheduleAutoDismiss()
         }
