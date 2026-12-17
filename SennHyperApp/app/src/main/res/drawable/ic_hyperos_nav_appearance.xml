@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Chunky solid-filled HyperOS-style palette with clean cutouts -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12c0,5.52 4.48,10 10,10 1.48,0 2.6,-1.18 2.6,-2.56 0,-0.66 -0.25,-1.27 -0.66,-1.72 -0.39,-0.43 -0.63,-1.0 -0.63,-1.62 0,-1.38 1.12,-2.5 2.5,-2.5h2.19C20.21,13.6 22,11.81 22,9.6 22,5.4 17.52,2 12,2zM6.8,11.8a1.65,1.65 0 1,1 0,-3.3 1.65,1.65 0 1,1 0,3.3zM10.1,7.8a1.65,1.65 0 1,1 0,-3.3 1.65,1.65 0 1,1 0,3.3zM15.1,7.8a1.65,1.65 0 1,1 0,-3.3 1.65,1.65 0 1,1 0,3.3zM17.8,11.6a1.65,1.65 0 1,1 0,-3.3 1.65,1.65 0 1,1 0,3.3z" />
+</vector>

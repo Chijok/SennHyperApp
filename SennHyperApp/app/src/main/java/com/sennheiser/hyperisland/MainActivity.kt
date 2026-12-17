@@ -1,0 +1,7123 @@
+package com.sennheiser.hyperisland
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Intent
+import android.widget.Toast
+import android.graphics.drawable.Icon as AndroidIcon
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.view.View
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalView
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import android.view.WindowManager
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
+import com.sennheiser.hyperisland.design.DesignAssets
+import com.sennheiser.hyperisland.design.DesignSystem
+import com.sennheiser.hyperisland.design.OneUiKit
+import com.sennheiser.hyperisland.oneui9.OneUi
+import com.sennheiser.hyperisland.oneui9.OneUiCardGroup
+import com.sennheiser.hyperisland.oneui9.OneUiChip
+import com.sennheiser.hyperisland.oneui9.OneUiDimens
+import com.sennheiser.hyperisland.oneui9.OneUiFloatingBottomBar
+import com.sennheiser.hyperisland.oneui9.OneUiNavItem
+import com.sennheiser.hyperisland.oneui9.OneUiSectionLabel
+import com.sennheiser.hyperisland.oneui9.OneUiTheme
+import com.sennheiser.hyperisland.design.SystemUiDetector
+import com.sennheiser.hyperisland.design.SystemUiInfo
+import com.sennheiser.hyperisland.design.SystemVendor
+import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
+import com.sennheiser.hyperisland.island.HyperIslandNotifier
+import com.sennheiser.hyperisland.island.LiveUpdatesCompat
+import com.sennheiser.hyperisland.model.AncMode
+import com.sennheiser.hyperisland.model.AppUiTheme
+import com.sennheiser.hyperisland.model.BatteryColorTheme
+import com.sennheiser.hyperisland.model.BatteryDisplayMode
+import com.sennheiser.hyperisland.model.BatterySource
+import com.sennheiser.hyperisland.model.HeadphoneBrand
+import com.sennheiser.hyperisland.model.HeadphoneModel
+import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Refresh
+import kotlin.math.abs
+import kotlin.math.exp
+import com.sennheiser.hyperisland.prefs.AppPreferences
+import com.sennheiser.hyperisland.qs.HeadphoneQuickTileService
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.unit.Dp
+import com.sennheiser.hyperisland.media.AudioOutputSwitcherDialog
+import com.sennheiser.hyperisland.media.MediaCustomAction
+import com.sennheiser.hyperisland.media.MediaPlaybackController
+import com.sennheiser.hyperisland.media.MediaPlaybackState
+import kotlin.math.roundToInt
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.sennheiser.hyperisland.R
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+
+private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
+private const val DEV_CHIJOK_URL = "https://github.com/Chijok"
+private const val DEV_COLLALAOO_URL = "https://github.com/Collalaoo"
+private const val KEEP_ANDROID_OPEN_URL = "https://keepandroidopen.org/uk/"
+
+private enum class AppTab(@StringRes val labelRes: Int) {
+    STATS(R.string.tab_stats),
+    APPEARANCE(R.string.tab_appearance),
+    SETTINGS(R.string.tab_settings)
+}
+
+private val LocalAppUiTheme = staticCompositionLocalOf { AppUiTheme.HYPER_OS }
+
+class MainActivity : ComponentActivity() {
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        HeadphoneMonitorService.startService(this)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+
+        requestRuntimePermissions()
+        HeadphoneMonitorService.startService(this)
+
+        setContent {
+            val context = LocalContext.current
+            val prefs = remember { AppPreferences(context) }
+            val systemInfo = remember { SystemUiDetector.detect() }
+            var appUiTheme by remember { mutableStateOf(prefs.appUiTheme) }
+            var selectedTab by remember { mutableStateOf(AppTab.STATS) }
+            val effectiveTheme = remember(appUiTheme, systemInfo) {
+                DesignSystem.resolveTheme(appUiTheme, systemInfo)
+            }
+
+            val scheme = remember(effectiveTheme) {
+                buildAppColorScheme(context, effectiveTheme)
+            }
+
+            val rootContent: @Composable () -> Unit = {
+                CompositionLocalProvider(LocalAppUiTheme provides effectiveTheme) {
+                    SennHyperAppRoot(
+                    appUiTheme = appUiTheme,
+                    effectiveTheme = effectiveTheme,
+                    systemInfo = systemInfo,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    onAppUiThemeChange = {
+                        appUiTheme = it
+                        prefs.appUiTheme = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    onRequestPermissions = { requestRuntimePermissions() }
+                    )
+                }
+            }
+            if (effectiveTheme == AppUiTheme.ONE_UI) {
+                OneUiTheme(darkTheme = true) { rootContent() }
+            } else {
+                MaterialTheme(colorScheme = scheme) { rootContent() }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        MediaPlaybackController.refresh(this)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            HeadphoneMonitorService.setAppForeground(this, true)
+            HeadphoneMonitorService.syncConnectedState(this)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            HeadphoneMonitorService.setAppForeground(this, false)
+        }
+    }
+
+    private fun requestRuntimePermissions() {
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+}
+
+private fun buildAppColorScheme(context: Context, theme: AppUiTheme): ColorScheme {
+    if (theme == AppUiTheme.MATERIAL_YOU) {
+        val dyn = dynamicDarkColorScheme(context)
+        val tintedBg = lerp(Color(0xFF06090B), dyn.primaryContainer, 0.30f)
+        val tintedTile = lerp(Color(0xFF0E1316), dyn.primaryContainer, 0.46f)
+        val tintedHigh = lerp(Color(0xFF151C20), dyn.primaryContainer, 0.60f)
+        return dyn.copy(
+            background = tintedBg,
+            surface = tintedTile,
+            surfaceVariant = tintedHigh,
+            secondaryContainer = dyn.primaryContainer,
+            onSecondaryContainer = dyn.onPrimaryContainer
+        )
+    }
+    val tokens = DesignSystem.forTheme(theme, context)
+    return darkColorScheme(
+        primary = Color(tokens.accent),
+        onPrimary = Color(tokens.onAccent),
+        background = Color(tokens.background),
+        surface = Color(tokens.surface),
+        surfaceVariant = Color(tokens.surfaceVariant),
+        onBackground = Color(tokens.onBackground),
+        onSurface = Color(tokens.onSurface),
+        onSurfaceVariant = Color(tokens.onSurfaceVariant)
+    )
+}
+
+@Composable
+private fun SennHyperAppRoot(
+    appUiTheme: AppUiTheme,
+    effectiveTheme: AppUiTheme,
+    systemInfo: SystemUiInfo,
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+    onAppUiThemeChange: (AppUiTheme) -> Unit,
+    onRequestPermissions: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { AppPreferences(context) }
+    val state by HeadphoneStateStore.state.collectAsState()
+    var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
+    var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
+    var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
+    var testModeEnabled by remember { mutableStateOf(prefs.enableTestMode) }
+    val realHeadphonesConnected = state.isConnected && !state.isTestMode
+    LaunchedEffect(realHeadphonesConnected) {
+        if (realHeadphonesConnected && (testModeEnabled || prefs.enableTestMode)) {
+            testModeEnabled = false
+            prefs.enableTestMode = false
+        }
+    }
+    var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
+    var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
+    var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
+    var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
+    var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
+    var lowBatteryAlertsEnabled by remember { mutableStateOf(prefs.enableLowBatteryAlerts) }
+    var lowBatteryStepMode by remember { mutableStateOf(prefs.lowBatteryStepMode) }
+    var lowBatteryThresholds5 by remember { mutableStateOf(prefs.lowBatteryThresholds5) }
+    var lowBatteryThresholds10 by remember { mutableStateOf(prefs.lowBatteryThresholds10) }
+    var showLowBatteryDialog by remember { mutableStateOf(false) }
+    var showAudioOutputDialog by remember { mutableStateOf(false) }
+    val rootMediaState by MediaPlaybackController.state.collectAsState()
+    val rootView = LocalView.current
+    var autoHideSeconds by remember { mutableFloatStateOf(prefs.islandAutoHideSeconds.toFloat()) }
+    var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
+    var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
+    var batteryColorTheme by remember { mutableStateOf(prefs.batteryColorTheme) }
+    var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
+    var statsBlockOrder by remember { mutableStateOf(prefs.statsBlockOrder) }
+    var isEditingStatsOrder by remember { mutableStateOf(false) }
+
+    val previewModel = remember(selectedModelPref, state.deviceName) {
+        HeadphoneModel.fromPref(selectedModelPref) ?: state.model
+    }
+    val previewLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
+    val accentColor = MaterialTheme.colorScheme.primary
+    val bgColor = MaterialTheme.colorScheme.background
+    val cardColor = MaterialTheme.colorScheme.surface
+    val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
+    val oneUi = effectiveTheme == AppUiTheme.ONE_UI
+    val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
+    val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
+    val useFloatingBottomBar = oneUi || hyperOs4Floating || expressiveFloating
+    val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
+    val pagerScope = rememberCoroutineScope()
+    val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+        .coerceIn(0f, (AppTab.entries.size - 1).toFloat())
+    val activeTab = AppTab.entries[pagerState.targetPage.coerceIn(0, AppTab.entries.lastIndex)]
+
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = AppTab.entries[pagerState.settledPage.coerceIn(0, AppTab.entries.lastIndex)]
+        if (settled != selectedTab) {
+            onSelectTab(settled)
+        }
+    }
+
+    var scrubJob by remember { mutableStateOf<Job?>(null) }
+    val scrubToPosition: (Float) -> Unit = { pos ->
+        val clamped = pos.coerceIn(0f, AppTab.entries.lastIndex.toFloat())
+        val nearestPage = clamped.roundToInt().coerceIn(0, AppTab.entries.lastIndex)
+        val fraction = (clamped - nearestPage).coerceIn(-0.5f, 0.5f)
+        scrubJob?.cancel()
+        scrubJob = pagerScope.launch {
+            pagerState.scrollToPage(nearestPage, fraction)
+        }
+    }
+    val navigateToTab: (AppTab) -> Unit = { target ->
+        scrubJob?.cancel()
+        onSelectTab(target)
+        pagerScope.launch {
+            pagerState.animateScrollToPage(
+                page = target.ordinal,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    val statsScrollState = rememberScrollState()
+    val appearanceScrollState = rememberScrollState()
+    val settingsScrollState = rememberScrollState()
+
+    // Pull-down to expand top headphone showcase in Stats tab (Smart Control style)
+    val statsHeroExpandAnim = remember { Animatable(0f) }
+    val heroDragRangePx = with(LocalDensity.current) { 210.dp.toPx() }
+    val statsPullNestedScroll = remember(statsScrollState, heroDragRangePx, pagerScope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < 0f && statsHeroExpandAnim.value > 0f) {
+                    val current = statsHeroExpandAnim.value
+                    val next = (current + available.y / heroDragRangePx).coerceIn(0f, 1f)
+                    val consumedY = (next - current) * heroDragRangePx
+                    pagerScope.launch { statsHeroExpandAnim.snapTo(next) }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f && statsScrollState.value == 0) {
+                    val current = statsHeroExpandAnim.value
+                    if (current < 1f) {
+                        val next = (current + (available.y * 0.85f) / heroDragRangePx).coerceIn(0f, 1f)
+                        pagerScope.launch { statsHeroExpandAnim.snapTo(next) }
+                        return Offset(0f, available.y)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val cur = statsHeroExpandAnim.value
+                if (cur > 0.001f && cur < 0.999f) {
+                    val target = when {
+                        available.y > 420f -> 1f
+                        available.y < -420f -> 0f
+                        cur >= 0.35f -> 1f
+                        else -> 0f
+                    }
+                    pagerScope.launch {
+                        statsHeroExpandAnim.animateTo(
+                            targetValue = target,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    }
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    var diagnosticsScrollY by remember { mutableIntStateOf(0) }
+    var highlightNotifPermsToken by remember { mutableIntStateOf(0) }
+    var highlightNotifPerms by remember { mutableStateOf(false) }
+
+    LaunchedEffect(highlightNotifPermsToken) {
+        if (highlightNotifPermsToken > 0) {
+            highlightNotifPerms = true
+            delay(260)
+            val targetY = (diagnosticsScrollY - 40).coerceAtLeast(0)
+            settingsScrollState.animateScrollTo(targetY)
+            delay(3600)
+            highlightNotifPerms = false
+        }
+    }
+
+    val openNotifPermissionGuide: () -> Unit = {
+        navigateToTab(AppTab.SETTINGS)
+        highlightNotifPermsToken += 1
+    }
+
+    val rootNavBottomDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    Scaffold(
+        containerColor = bgColor,
+        contentWindowInsets = if (useFloatingBottomBar) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
+        bottomBar = {
+            if (!useFloatingBottomBar) {
+                ThemedBottomNavBar(
+                    selectedTab = activeTab,
+                    onSelectTab = navigateToTab,
+                    cardColor = cardColor,
+                    isHyperOs4 = false,
+                    isExpressiveFloating = false,
+                    pagePosition = pagePosition
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        Column(Modifier.fillMaxSize()) {
+            // HyperOS-style 2-level collapsing top header: full left-aligned header at top -> compact centered tab title on scroll
+            val activeScrollState = when (activeTab) {
+                AppTab.STATS -> statsScrollState
+                AppTab.APPEARANCE -> appearanceScrollState
+                AppTab.SETTINGS -> settingsScrollState
+            }
+            val collapseRangePx = with(LocalDensity.current) { 56.dp.toPx() }
+            val collapseFraction by remember(activeScrollState) {
+                derivedStateOf { (activeScrollState.value / collapseRangePx).coerceIn(0f, 1f) }
+            }
+            val headerHeight = lerp(66.dp, 44.dp, collapseFraction)
+            val expandedAlpha = (1f - collapseFraction * 1.45f).coerceIn(0f, 1f)
+            val collapsedAlpha = ((collapseFraction - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val hPad = if (oneUi) OneUiDimens.PageMargin else 20.dp
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(headerHeight)
+                    .background(bgColor)
+            ) {
+                if (expandedAlpha > 0.01f) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(horizontal = hPad)
+                            .alpha(expandedAlpha)
+                    ) {
+                        Text(
+                            text = "SennHyperApp",
+                            style = if (oneUi) OneUi.type.hero.copy(fontSize = 26.sp, lineHeight = 32.sp)
+                            else androidx.compose.ui.text.TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(activeTab.labelRes),
+                            style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (collapsedAlpha > 0.01f) {
+                    Text(
+                        text = stringResource(activeTab.labelRes),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = hPad)
+                            .alpha(collapsedAlpha)
+                    )
+                }
+                if (collapseFraction > 0.05f) {
+                    HorizontalDivider(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .alpha(collapseFraction * 0.14f),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        thickness = 0.6.dp
+                    )
+                }
+            }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            beyondViewportPageCount = AppTab.entries.size,
+            key = { AppTab.entries[it].name }
+        ) { page ->
+        val tab = AppTab.entries[page]
+        val tabScrollState = when (tab) {
+            AppTab.STATS -> statsScrollState
+            AppTab.APPEARANCE -> appearanceScrollState
+            AppTab.SETTINGS -> settingsScrollState
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (tab == AppTab.STATS) Modifier.nestedScroll(statsPullNestedScroll) else Modifier)
+                .verticalScroll(tabScrollState)
+                .padding(
+                    start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    top = 6.dp,
+                    bottom = if (useFloatingBottomBar) 96.dp + rootNavBottomDp else 16.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+
+            when (tab) {
+                AppTab.STATS -> {
+                    val effectiveStatsState = when {
+                        state.isConnected && !state.isTestMode -> state.copy(model = previewModel)
+                        testModeEnabled -> HeadphoneState(
+                            isConnected = true,
+                            isTestMode = true,
+                            deviceName = previewModel.displayName,
+                            deviceAddress = "00:1B:66:XX:XX:XX",
+                            model = previewModel,
+                            batteryLevel = previewLevel,
+                            codecName = previewModel.defaultPreviewCodec,
+                            ancMode = state.ancMode,
+                            sennheiserNoiseMode = state.sennheiserNoiseMode,
+                            sennheiserTransparencyLevel = state.sennheiserTransparencyLevel,
+                            source = BatterySource.SIMULATED,
+                            lastUpdatedMs = System.currentTimeMillis()
+                        )
+                        else -> state.copy(
+                            isConnected = false,
+                            isTestMode = false,
+                            model = previewModel,
+                            batteryLevel = -1,
+                            codecName = "",
+                            codecStatusNote = "",
+                            source = BatterySource.UNKNOWN
+                        )
+                    }
+                    StatsTabContent(
+                    context = context,
+                    state = effectiveStatsState,
+                    displayMode = batteryDisplayMode,
+                    colorTheme = batteryColorTheme,
+                    autoHideSeconds = autoHideSeconds.roundToInt(),
+                    heroExpandFraction = statsHeroExpandAnim.value,
+                    onToggleHeroExpand = {
+                        val target = if (statsHeroExpandAnim.value >= 0.5f) 0f else 1f
+                        pagerScope.launch {
+                            statsHeroExpandAnim.animateTo(
+                                targetValue = target,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    },
+                    blockOrder = statsBlockOrder,
+                    isEditingOrder = isEditingStatsOrder,
+                    onToggleEditOrder = { isEditingStatsOrder = !isEditingStatsOrder },
+                    onMoveBlock = { fromIndex, toIndex ->
+                        if (fromIndex != toIndex && fromIndex in statsBlockOrder.indices && toIndex in statsBlockOrder.indices) {
+                            val updated = statsBlockOrder.toMutableList().apply {
+                                val item = removeAt(fromIndex)
+                                add(toIndex, item)
+                            }
+                            statsBlockOrder = updated
+                            prefs.statsBlockOrder = updated
+                        }
+                    },
+                    onOpenNotifPermissionGuide = openNotifPermissionGuide,
+                    onOpenOutputSwitcher = {
+                        if (customOutputMenuEnabled) {
+                            showAudioOutputDialog = true
+                        } else {
+                            MediaPlaybackController.openAudioOutputSwitcher(context)
+                        }
+                    }
+                )
+                }
+
+                AppTab.APPEARANCE -> AppearanceTabContent(
+                    context = context,
+                    previewModel = previewModel,
+                    isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled),
+                    previewLevel = previewLevel,
+                    ancMode = state.ancMode,
+                    codecName = state.codecName.ifBlank { previewModel.defaultPreviewCodec },
+                    displayMode = batteryDisplayMode,
+                    onDisplayModeChange = {
+                        batteryDisplayMode = it
+                        prefs.batteryDisplayMode = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    customExpandedEnabled = customExpandedEnabled,
+                    onCustomExpandedChange = {
+                        customExpandedEnabled = it
+                        prefs.enableCustomExpandedCard = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    colorTheme = batteryColorTheme,
+                    onColorThemeChange = {
+                        batteryColorTheme = it
+                        prefs.batteryColorTheme = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    }
+                )
+
+                AppTab.SETTINGS -> SettingsTabContent(
+                    context = context,
+                    appUiTheme = appUiTheme,
+                    effectiveTheme = effectiveTheme,
+                    systemInfo = systemInfo,
+                    onAppUiThemeChange = onAppUiThemeChange,
+                    hyperOsFloatingBarEnabled = hyperOsFloatingBarEnabled,
+                    onHyperOsFloatingBarChange = {
+                        hyperOsFloatingBarEnabled = it
+                        prefs.enableHyperOsFloatingBar = it
+                    },
+                    expressiveFloatingBarEnabled = expressiveFloatingBarEnabled,
+                    onExpressiveFloatingBarChange = {
+                        expressiveFloatingBarEnabled = it
+                        prefs.enableExpressiveFloatingBar = it
+                    },
+                    selectedModelPref = selectedModelPref,
+                    onModelPrefChange = {
+                        selectedModelPref = it
+                        prefs.manualModelPref = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    nativeIslandEnabled = nativeIslandEnabled,
+                    onNativeIslandChange = { enabled ->
+                        nativeIslandEnabled = enabled
+                        if (enabled) {
+                            liveUpdatesEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableNativeHyperIsland = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    overlayEnabled = overlayEnabled,
+                    onOverlayChange = {
+                        overlayEnabled = it
+                        prefs.enableOverlayFallback = it
+                    },
+                    liveUpdatesEnabled = liveUpdatesEnabled,
+                    onLiveUpdatesChange = { enabled ->
+                        liveUpdatesEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableLiveUpdates = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    nowBarEnabled = nowBarEnabled,
+                    onNowBarChange = { enabled ->
+                        nowBarEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            liveUpdatesEnabled = false
+                        }
+                        prefs.enableNowBar = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    testModeEnabled = testModeEnabled && !realHeadphonesConnected,
+                    testModeToggleEnabled = !realHeadphonesConnected,
+                    onTestModeChange = { enabled ->
+                        if (!realHeadphonesConnected) {
+                            testModeEnabled = enabled
+                            prefs.enableTestMode = enabled
+                            if (!enabled && state.isTestMode) {
+                                HeadphoneMonitorService.dismissTestIsland(context)
+                            } else {
+                                HeadphoneMonitorService.refreshIsland(context)
+                            }
+                        }
+                    },
+                    customOutputMenuEnabled = customOutputMenuEnabled,
+                    onCustomOutputMenuChange = {
+                        customOutputMenuEnabled = it
+                        prefs.enableCustomOutputMenu = it
+                    },
+                    lowBatteryAlertsEnabled = lowBatteryAlertsEnabled,
+                    lowBatterySummary = run {
+                        val effStep = when (lowBatteryStepMode) {
+                            AppPreferences.STEP_MODE_5 -> 5
+                            AppPreferences.STEP_MODE_10 -> 10
+                            else -> if (previewModel.lowBatteryStep10Default) 10 else 5
+                        }
+                        val activeVals = if (effStep == 10) lowBatteryThresholds10 else lowBatteryThresholds5
+                        val valsText = activeVals.joinToString(", ") { "$it%" }
+                        when (lowBatteryStepMode) {
+                            AppPreferences.STEP_MODE_5 -> stringResource(R.string.low_batt_step_5_fmt, valsText)
+                            AppPreferences.STEP_MODE_10 -> stringResource(R.string.low_batt_step_10_fmt, valsText)
+                            else -> stringResource(R.string.low_batt_step_auto_fmt, effStep, valsText)
+                        }
+                    },
+                    onLowBatteryAlertsChange = {
+                        lowBatteryAlertsEnabled = it
+                        prefs.enableLowBatteryAlerts = it
+                    },
+                    onOpenLowBatteryConfig = {
+                        showLowBatteryDialog = true
+                    },
+                    autoHideSeconds = autoHideSeconds,
+                    onAutoHideChange = {
+                        autoHideSeconds = it
+                        prefs.islandAutoHideSeconds = it.roundToInt()
+                    },
+                    pinnedMac = pinnedMac,
+                    onPinnedMacChange = {
+                        pinnedMac = it
+                        prefs.targetDeviceMac = it
+                    },
+                    onRequestPermissions = onRequestPermissions,
+                    highlightNotifPerms = highlightNotifPerms,
+                    onDiagnosticsPositioned = { diagnosticsScrollY = it }
+                )
+            }
+        }
+        }
+        }
+        if (useFloatingBottomBar) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                ThemedBottomNavBar(
+                    selectedTab = activeTab,
+                    onSelectTab = navigateToTab,
+                    cardColor = cardColor,
+                    isHyperOs4 = hyperOs4Floating,
+                    isExpressiveFloating = expressiveFloating,
+                    pagePosition = pagePosition,
+                    onScrubPosition = scrubToPosition
+                )
+            }
+        }
+        }
+    }
+
+    if (showLowBatteryDialog) {
+        LowBatteryAlertConfigDialog(
+            uiTheme = effectiveTheme,
+            stepMode = lowBatteryStepMode,
+            modelUsesStep10ByDefault = previewModel.lowBatteryStep10Default,
+            modelDisplayName = previewModel.displayName,
+            thresholds5 = lowBatteryThresholds5,
+            thresholds10 = lowBatteryThresholds10,
+            onStepModeChange = { mode ->
+                lowBatteryStepMode = mode
+                prefs.lowBatteryStepMode = mode
+            },
+            onThresholds5Change = { list ->
+                lowBatteryThresholds5 = list
+                prefs.lowBatteryThresholds5 = list
+            },
+            onThresholds10Change = { list ->
+                lowBatteryThresholds10 = list
+                prefs.lowBatteryThresholds10 = list
+            },
+            onDismiss = { showLowBatteryDialog = false }
+        )
+    }
+
+    if (showAudioOutputDialog) {
+        AudioOutputSwitcherDialog(
+            context = context,
+            uiTheme = effectiveTheme,
+            media = rootMediaState,
+            onDismiss = { showAudioOutputDialog = false },
+            onHaptic = { stronger -> performSystemHaptic(context, rootView, stronger = stronger) }
+        )
+    }
+}
+
+@Composable
+private fun StatsTabContent(
+    context: Context,
+    state: HeadphoneState,
+    displayMode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    autoHideSeconds: Int,
+    heroExpandFraction: Float = 0f,
+    onToggleHeroExpand: () -> Unit = {},
+    blockOrder: List<String>,
+    isEditingOrder: Boolean,
+    onToggleEditOrder: () -> Unit,
+    onMoveBlock: (fromIndex: Int, toIndex: Int) -> Unit,
+    onOpenNotifPermissionGuide: () -> Unit = {},
+    onOpenOutputSwitcher: () -> Unit = {}
+) {
+    val view = LocalView.current
+
+    // Fixed top section: Pull-to-expand Hero showcase / Hyper Island preview + Test/Hide buttons
+    HyperIslandPreview(
+        context = context,
+        state = state,
+        displayMode = displayMode,
+        colorTheme = colorTheme,
+        expandFraction = heroExpandFraction,
+        onToggleExpand = {
+            performSystemHaptic(context, view, stronger = false)
+            onToggleHeroExpand()
+        }
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Button(
+            onClick = {
+                performSystemHaptic(context, view, stronger = true)
+                HeadphoneMonitorService.triggerTestIsland(context, 84)
+            },
+            modifier = Modifier
+                .weight(1f)
+                .height(50.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.btn_test_fmt, autoHideSeconds), fontWeight = FontWeight.SemiBold)
+        }
+
+        OutlinedButton(
+            onClick = {
+                performSystemHaptic(context, view, stronger = true)
+                HeadphoneMonitorService.dismissTestIsland(context)
+            },
+            modifier = Modifier.height(50.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.btn_hide))
+        }
+    }
+
+    val mediaState by MediaPlaybackController.state.collectAsState()
+
+    // Reorderable blocks below preview & test buttons (launcher-widget-style continuous Drag & Drop)
+    var draggedBlockId by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var targetIndex by remember { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val blockHeightsPx = remember { mutableStateMapOf<String, Int>() }
+    val latestOrder by rememberUpdatedState(blockOrder)
+    val latestOnMove by rememberUpdatedState(onMoveBlock)
+    val accentCol = MaterialTheme.colorScheme.primary
+    val blockSpacingPx = with(LocalDensity.current) { 16.dp.toPx() }
+
+    LaunchedEffect(isEditingOrder) {
+        if (!isEditingOrder) {
+            draggedBlockId = null
+            dragStartIndex = -1
+            targetIndex = -1
+            dragOffsetY = 0f
+        }
+    }
+
+    blockOrder.forEachIndexed { itemIdx, blockId ->
+        key(blockId) {
+        val isDragging = draggedBlockId == blockId
+        val slotShape = when {
+            blockId == "SMART_CONTROL" -> RoundedCornerShape(16.dp)
+            LocalAppUiTheme.current == AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+            else -> RoundedCornerShape(24.dp)
+        }
+        val liftScale by animateFloatAsState(
+            targetValue = if (isDragging) 0.94f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+            label = "widgetDragScale"
+        )
+        val idleAlpha by animateFloatAsState(
+            targetValue = when {
+                isDragging -> 0.96f
+                draggedBlockId != null -> 0.72f
+                else -> 1f
+            },
+            animationSpec = tween(durationMillis = 180),
+            label = "widgetDragAlpha"
+        )
+
+        // Smooth displacement of non-dragged cards to open a gap at targetIndex
+        val draggedStepPx = (draggedBlockId?.let { blockHeightsPx[it] } ?: 160).toFloat() + blockSpacingPx
+        val targetOtherShiftY = if (
+            !isDragging &&
+            draggedBlockId != null &&
+            dragStartIndex in blockOrder.indices &&
+            targetIndex in blockOrder.indices
+        ) {
+            when {
+                targetIndex > dragStartIndex && itemIdx in (dragStartIndex + 1)..targetIndex -> -draggedStepPx
+                targetIndex < dragStartIndex && itemIdx in targetIndex until dragStartIndex -> draggedStepPx
+                else -> 0f
+            }
+        } else {
+            0f
+        }
+        val otherShiftAnim = remember { Animatable(0f) }
+        LaunchedEffect(targetOtherShiftY, draggedBlockId) {
+            if (draggedBlockId == null) {
+                otherShiftAnim.snapTo(0f)
+            } else {
+                otherShiftAnim.animateTo(
+                    targetValue = targetOtherShiftY,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
+        }
+
+        // Exact drop-zone outline Y offset relative to the dragged item's starting slot
+        val targetSlotOffsetY = if (
+            isDragging &&
+            dragStartIndex in blockOrder.indices &&
+            targetIndex in blockOrder.indices
+        ) {
+            when {
+                targetIndex > dragStartIndex -> {
+                    var sum = 0f
+                    for (k in (dragStartIndex + 1)..targetIndex) {
+                        sum += (blockHeightsPx[blockOrder[k]] ?: 160).toFloat() + blockSpacingPx
+                    }
+                    sum
+                }
+                targetIndex < dragStartIndex -> {
+                    var sum = 0f
+                    for (k in targetIndex until dragStartIndex) {
+                        sum += (blockHeightsPx[blockOrder[k]] ?: 160).toFloat() + blockSpacingPx
+                    }
+                    -sum
+                }
+                else -> 0f
+            }
+        } else {
+            0f
+        }
+        val slotOffsetAnim = remember { Animatable(0f) }
+        LaunchedEffect(targetSlotOffsetY, isDragging) {
+            if (!isDragging) {
+                slotOffsetAnim.snapTo(0f)
+            } else {
+                slotOffsetAnim.animateTo(
+                    targetValue = targetSlotOffsetY,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(if (isDragging) 20f else 0f)
+                .onSizeChanged { sz ->
+                    blockHeightsPx[blockId] = sz.height
+                }
+        ) {
+            // Highlighted target drop-zone outline gliding smoothly to the drop slot
+            if (isDragging) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            translationY = slotOffsetAnim.value
+                        }
+                        .clip(slotShape)
+                        .background(accentCol.copy(alpha = 0.11f))
+                        .border(1.8.dp, accentCol.copy(alpha = 0.75f), slotShape)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = when {
+                            isDragging -> dragOffsetY
+                            draggedBlockId != null -> otherShiftAnim.value
+                            else -> 0f
+                        }
+                        scaleX = liftScale
+                        scaleY = liftScale
+                        alpha = idleAlpha
+                    }
+                    .then(
+                        if (isEditingOrder) {
+                            Modifier.border(
+                                width = if (isDragging) 1.5.dp else 1.dp,
+                                color = if (isDragging) accentCol.copy(alpha = 0.85f) else Color(0x28FFFFFF),
+                                shape = slotShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (blockId) {
+                "STATUS" -> {
+                    val statusVal = if (state.isConnected) (if (state.isTestMode) stringResource(R.string.status_test_mode) else stringResource(R.string.status_connected)) else stringResource(R.string.status_disconnected)
+                    val modelVal = if (state.isConnected) state.model.displayName else "—"
+                    val battVal = if (state.batteryLevel in 0..100) stringResource(R.string.battery_pct_hours_fmt, state.batteryLevel, state.estimatedHoursLeft) else "—"
+                    val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    val rfcommVal = when {
+                        !state.isConnected -> "—"
+                        state.isTestMode -> stringResource(R.string.status_test_mode)
+                        state.rfcommStatus.isNotBlank() -> state.rfcommStatus
+                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> stringResource(R.string.status_waiting)
+                        else -> stringResource(R.string.status_on_demand)
+                    }
+                    if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
+                        ExpressiveSegmentedGroup(
+                            title = stringResource(R.string.section_connection_status),
+                            items = listOf(
+                                { StatRow(stringResource(R.string.stat_status), statusVal) },
+                                { StatRow(stringResource(R.string.stat_model), modelVal) },
+                                { StatRow(stringResource(R.string.stat_battery), battVal) },
+                                { StatRow(stringResource(R.string.stat_codec), codecVal) },
+                                { StatRow(stringResource(R.string.stat_battery_source), state.source.label(context)) },
+                                { StatRow("RFCOMM", rfcommVal) }
+                            )
+                        )
+                    } else {
+                        SectionCard(title = stringResource(R.string.section_connection_status)) {
+                            StatRow(stringResource(R.string.stat_status), statusVal)
+                            StatRow(stringResource(R.string.stat_model), modelVal)
+                            StatRow(stringResource(R.string.stat_battery), battVal)
+                            StatRow(stringResource(R.string.stat_codec), codecVal)
+                            StatRow(stringResource(R.string.stat_battery_source), state.source.label(context))
+                            StatRow("RFCOMM", rfcommVal)
+                        }
+                    }
+                }
+
+                "SMART_CONTROL" -> {
+                    if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                performSystemHaptic(context, view, stronger = true)
+                                HyperIslandNotifier.openCompanionApp(context, state.model)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(stringResource(R.string.btn_open_companion_fmt, state.model.brand.companionAppName), fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                "ANC" -> {
+                    if (state.isConnected && state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
+                        SennheiserNoiseControlCard(
+                            state = state,
+                            onApply = { noiseMode, transparencyLevel ->
+                                HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
+                                    context,
+                                    noiseMode,
+                                    transparencyLevel
+                                )
+                            },
+                            onRefresh = {
+                                HeadphoneMonitorService.querySennheiserNoiseControl(context)
+                            }
+                        )
+                    } else {
+                        SectionCard(title = stringResource(R.string.section_anc_control)) {
+                            if (!state.model.supportsAnc) {
+                                Text(
+                                    text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AncMode.entries.forEach { mode ->
+                                        ThemedChip(
+                                            selected = state.ancMode == mode,
+                                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                                            label = stringResource(mode.shortLabelRes),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "MEDIA" -> {
+                    SystemMediaPlayerCard(
+                        context = context,
+                        media = mediaState,
+                        deviceLabel = if (state.isConnected) state.deviceName else stringResource(R.string.this_device),
+                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide,
+                        onOpenOutputSwitcher = onOpenOutputSwitcher
+                    )
+                }
+            }
+                }
+            }
+
+            if (isEditingOrder) {
+                // Lives on the untransformed outer Box so dragAmount.y stays 1:1 in screen pixels
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(slotShape)
+                        .pointerInput(blockId) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val startIdx = latestOrder.indexOf(blockId)
+                                    if (startIdx >= 0) {
+                                        draggedBlockId = blockId
+                                        dragStartIndex = startIdx
+                                        targetIndex = startIdx
+                                        dragOffsetY = 0f
+                                        performSystemHaptic(context, view, stronger = true)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val fromIdx = dragStartIndex
+                                    val toIdx = targetIndex
+                                    draggedBlockId = null
+                                    dragStartIndex = -1
+                                    targetIndex = -1
+                                    dragOffsetY = 0f
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                        latestOnMove(fromIdx, toIdx)
+                                    }
+                                    performSystemHaptic(context, view, stronger = false)
+                                },
+                                onDragCancel = {
+                                    draggedBlockId = null
+                                    dragStartIndex = -1
+                                    targetIndex = -1
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val order = latestOrder
+                                    val startIdx = dragStartIndex
+                                    if (startIdx !in order.indices) return@detectDragGesturesAfterLongPress
+
+                                    val heights = FloatArray(order.size) { i ->
+                                        (blockHeightsPx[order[i]] ?: 160).toFloat()
+                                    }
+                                    val tops = FloatArray(order.size)
+                                    var curY = 0f
+                                    for (i in order.indices) {
+                                        tops[i] = curY
+                                        curY += heights[i] + blockSpacingPx
+                                    }
+                                    val totalHeight = (curY - blockSpacingPx).coerceAtLeast(0f)
+                                    val draggedH = heights[startIdx]
+
+                                    val minOffset = -tops[startIdx] - 32f
+                                    val maxOffset = (totalHeight - tops[startIdx] - draggedH) + 32f
+                                    dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minOffset, maxOffset)
+
+                                    val draggedCenterY = tops[startIdx] + dragOffsetY + draggedH / 2f
+
+                                    val otherHeights = ArrayList<Float>(order.size - 1)
+                                    for (i in order.indices) {
+                                        if (i != startIdx) otherHeights.add(heights[i])
+                                    }
+                                    var bestSlot = startIdx
+                                    var bestDist = Float.MAX_VALUE
+                                    var slotTop = 0f
+                                    for (slot in 0..otherHeights.size) {
+                                        val slotCenter = slotTop + draggedH / 2f
+                                        val dist = kotlin.math.abs(draggedCenterY - slotCenter)
+                                        if (dist < bestDist) {
+                                            bestDist = dist
+                                            bestSlot = slot
+                                        }
+                                        if (slot < otherHeights.size) {
+                                            slotTop += otherHeights[slot] + blockSpacingPx
+                                        }
+                                    }
+                                    if (bestSlot != targetIndex) {
+                                        targetIndex = bestSlot
+                                        performSystemHaptic(context, view, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                )
+            }
+        }
+        }
+    }
+
+    // Bottom reorder button (like Smart Control)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isEditingOrder) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = if (isEditingOrder) MaterialTheme.colorScheme.primary else Color(0x22FFFFFF),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable {
+                performSystemHaptic(context, view, stronger = false)
+                onToggleEditOrder()
+            }
+            .padding(vertical = 12.dp, horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.SwapVert,
+            contentDescription = null,
+            tint = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (isEditingOrder) stringResource(R.string.btn_done) else stringResource(R.string.btn_reorder),
+            color = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun AppearanceTabContent(
+    context: Context,
+    previewModel: HeadphoneModel,
+    isLiveUpdatesMode: Boolean,
+    previewLevel: Int,
+    ancMode: AncMode,
+    codecName: String,
+    displayMode: BatteryDisplayMode,
+    onDisplayModeChange: (BatteryDisplayMode) -> Unit,
+    customExpandedEnabled: Boolean,
+    onCustomExpandedChange: (Boolean) -> Unit,
+    colorTheme: BatteryColorTheme,
+    onColorThemeChange: (BatteryColorTheme) -> Unit
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+
+    SectionCard(
+        title = if (isLiveUpdatesMode) stringResource(R.string.section_pill_live) else stringResource(R.string.section_pill_island)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BatteryDisplayMode.entries.forEach { mode ->
+                if (isLiveUpdatesMode) {
+                    LiveUpdateStyleOptionPill(
+                        context = context,
+                        model = previewModel,
+                        batteryLevel = previewLevel,
+                        ancMode = ancMode,
+                        mode = mode,
+                        colorTheme = colorTheme,
+                        accentColor = accentColor,
+                        selected = displayMode == mode,
+                        onClick = { onDisplayModeChange(mode) }
+                    )
+                } else {
+                    VisualStyleOptionPill(
+                        context = context,
+                        model = previewModel,
+                        batteryLevel = previewLevel,
+                        mode = mode,
+                        colorTheme = colorTheme,
+                        accentColor = accentColor,
+                        selected = displayMode == mode,
+                        onClick = { onDisplayModeChange(mode) }
+                    )
+                }
+            }
+        }
+    }
+
+    SectionCard(title = if (isLiveUpdatesMode) stringResource(R.string.section_card_live) else stringResource(R.string.section_card_island)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExpandedCardStyleVisual(
+                title = stringResource(R.string.style_expanded_title),
+                subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_expanded_sub_live) else stringResource(R.string.style_expanded_sub_island),
+                isNewStyle = true,
+                isLiveUpdatesMode = isLiveUpdatesMode,
+                model = previewModel,
+                batteryLevel = previewLevel,
+                codecName = codecName,
+                ancMode = ancMode,
+                colorTheme = colorTheme,
+                accentColor = accentColor,
+                selected = customExpandedEnabled,
+                onClick = { onCustomExpandedChange(true) }
+            )
+            ExpandedCardStyleVisual(
+                title = stringResource(R.string.style_compact_title),
+                subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_compact_sub_live) else stringResource(R.string.style_compact_sub_island),
+                isNewStyle = false,
+                isLiveUpdatesMode = isLiveUpdatesMode,
+                model = previewModel,
+                batteryLevel = previewLevel,
+                codecName = codecName,
+                ancMode = ancMode,
+                colorTheme = colorTheme,
+                accentColor = accentColor,
+                selected = !customExpandedEnabled,
+                onClick = { onCustomExpandedChange(false) }
+            )
+        }
+    }
+
+    SectionCard(title = stringResource(R.string.section_indicator_color)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ColorThemeCard(
+                title = stringResource(R.string.color_dynamic),
+                dotColors = listOf(Color(0xFF34C759), Color(0xFFFF9F0A), Color(0xFFFF3B30)),
+                selected = colorTheme == BatteryColorTheme.DYNAMIC,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.DYNAMIC) },
+                modifier = Modifier.weight(1f)
+            )
+            ColorThemeCard(
+                title = "Smart Control",
+                dotColors = listOf(Color(0xFF009CDE)),
+                selected = colorTheme == BatteryColorTheme.SENNHEISER_BLUE,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.SENNHEISER_BLUE) },
+                modifier = Modifier.weight(1f)
+            )
+            ColorThemeCard(
+                title = "HyperOS",
+                dotColors = listOf(Color(0xFFF2F4F8), Color(0xFF6E7482)),
+                selected = colorTheme == BatteryColorTheme.HYPER_OS,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.HYPER_OS) },
+                modifier = Modifier.weight(1f)
+            )
+            ColorThemeCard(
+                title = "One UI",
+                dotColors = listOf(Color(0xFFF2F4F8), Color(0xFF3E91FF)),
+                selected = colorTheme == BatteryColorTheme.ONE_UI,
+                accentColor = accentColor,
+                onClick = { onColorThemeChange(BatteryColorTheme.ONE_UI) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsTabContent(
+    context: Context,
+    appUiTheme: AppUiTheme,
+    effectiveTheme: AppUiTheme,
+    systemInfo: SystemUiInfo,
+    onAppUiThemeChange: (AppUiTheme) -> Unit,
+    hyperOsFloatingBarEnabled: Boolean,
+    onHyperOsFloatingBarChange: (Boolean) -> Unit,
+    expressiveFloatingBarEnabled: Boolean,
+    onExpressiveFloatingBarChange: (Boolean) -> Unit,
+    selectedModelPref: String,
+    onModelPrefChange: (String) -> Unit,
+    nativeIslandEnabled: Boolean,
+    onNativeIslandChange: (Boolean) -> Unit,
+    overlayEnabled: Boolean,
+    onOverlayChange: (Boolean) -> Unit,
+    liveUpdatesEnabled: Boolean,
+    onLiveUpdatesChange: (Boolean) -> Unit,
+    nowBarEnabled: Boolean,
+    onNowBarChange: (Boolean) -> Unit,
+    testModeEnabled: Boolean,
+    testModeToggleEnabled: Boolean,
+    onTestModeChange: (Boolean) -> Unit,
+    customOutputMenuEnabled: Boolean,
+    onCustomOutputMenuChange: (Boolean) -> Unit,
+    lowBatteryAlertsEnabled: Boolean,
+    lowBatterySummary: String,
+    onLowBatteryAlertsChange: (Boolean) -> Unit,
+    onOpenLowBatteryConfig: () -> Unit,
+    autoHideSeconds: Float,
+    onAutoHideChange: (Float) -> Unit,
+    pinnedMac: String,
+    onPinnedMacChange: (String) -> Unit,
+    onRequestPermissions: () -> Unit,
+    highlightNotifPerms: Boolean = false,
+    onDiagnosticsPositioned: (Int) -> Unit = {}
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
+    val designPack = remember(activeVendor) { DesignAssets.forVendor(activeVendor) }
+    val canPromote = LiveUpdatesCompat.canPostPromotedNotifications(context)
+    val materialYouDot = remember { Color(HeadphoneIconRenderer.getMaterialYouAccent(context)) }
+    val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: context.getString(R.string.status_unknown) }
+    val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
+    val hasOverlayPerm = Settings.canDrawOverlays(context)
+    val hasBtPerm = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.BLUETOOTH_CONNECT
+    ) == PackageManager.PERMISSION_GRANTED
+    val ignoringBatteryOpt = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+        .isIgnoringBatteryOptimizations(context.packageName)
+
+    val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
+
+    // 1. App UI Theme Selector
+    SectionCard(title = stringResource(R.string.section_app_theme)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppUiTheme.entries.forEach { theme ->
+                val swatchColor = when (theme) {
+                    AppUiTheme.AUTO -> when (systemInfo.vendor) {
+                        SystemVendor.ONE_UI -> Color(0xFF3E91FF)
+                        SystemVendor.AOSP_EXPRESSIVE, SystemVendor.STOCK_ANDROID -> materialYouDot
+                        SystemVendor.HYPER_OS -> Color(0xFF007BE5)
+                    }
+                    AppUiTheme.HYPER_OS -> Color(0xFF007BE5)
+                    AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
+                    AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+                    AppUiTheme.MATERIAL_YOU -> materialYouDot
+                }
+                val selected = appUiTheme == theme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) accentColor else Color(0x22FFFFFF),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onAppUiThemeChange(theme) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(theme.labelRes?.let { stringResource(it) } ?: theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(stringResource(theme.subtitleRes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
+                    }
+                    if (selected) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            if (effectiveTheme == AppUiTheme.HYPER_OS) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = Color(0x1EFFFFFF),
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = stringResource(R.string.floating_nav_title),
+                    subtitle = stringResource(R.string.floating_nav_sub_hyperos),
+                    checked = hyperOsFloatingBarEnabled,
+                    onCheckedChange = onHyperOsFloatingBarChange
+                )
+            }
+
+            if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = stringResource(R.string.floating_nav_title),
+                    subtitle = stringResource(R.string.floating_nav_sub_m3e),
+                    checked = expressiveFloatingBarEnabled,
+                    onCheckedChange = onExpressiveFloatingBarChange
+                )
+            }
+        }
+    }
+
+    // 2. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
+    val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
+    if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+        ExpressiveSegmentedGroup(
+            title = stringResource(R.string.section_modes_timer),
+            items = listOf(
+                {
+                    ToggleRow(
+                        title = stringResource(R.string.mode_hyper_title),
+                        subtitle = stringResource(R.string.mode_hyper_sub),
+                        checked = nativeIslandEnabled,
+                        enabled = !anyNativeOn || nativeIslandEnabled,
+                        onCheckedChange = onNativeIslandChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Google Live Updates API",
+                        subtitle = stringResource(R.string.mode_live_sub),
+                        checked = liveUpdatesEnabled,
+                        enabled = !anyNativeOn || liveUpdatesEnabled,
+                        onCheckedChange = onLiveUpdatesChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Samsung Now Bar",
+                        subtitle = stringResource(R.string.mode_now_sub),
+                        checked = nowBarEnabled,
+                        enabled = !anyNativeOn || nowBarEnabled,
+                        onCheckedChange = onNowBarChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = stringResource(R.string.mode_overlay_title),
+                        subtitle = stringResource(R.string.mode_overlay_sub),
+                        checked = overlayEnabled,
+                        onCheckedChange = onOverlayChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = stringResource(R.string.status_test_mode),
+                        subtitle = if (testModeToggleEnabled) {
+                            stringResource(R.string.mode_test_sub_on)
+                        } else {
+                            stringResource(R.string.mode_test_sub_off)
+                        },
+                        checked = testModeEnabled && testModeToggleEnabled,
+                        enabled = testModeToggleEnabled,
+                        onCheckedChange = onTestModeChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = stringResource(R.string.mode_output_title),
+                        subtitle = stringResource(R.string.mode_output_sub),
+                        checked = customOutputMenuEnabled,
+                        onCheckedChange = onCustomOutputMenuChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = stringResource(R.string.mode_low_batt_title),
+                        subtitle = lowBatterySummary,
+                        checked = lowBatteryAlertsEnabled,
+                        onCheckedChange = onLowBatteryAlertsChange,
+                        onLabelClick = onOpenLowBatteryConfig
+                    )
+                },
+                {
+                    SettingsNavRow(
+                        title = stringResource(R.string.mode_qs_tile_title),
+                        subtitle = stringResource(R.string.mode_qs_tile_sub),
+                        onClick = { requestAddQuickSettingsTile(context) }
+                    )
+                },
+                {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.autohide_fmt, autoHideSeconds.roundToInt()),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ThemedSlider(
+                            value = autoHideSeconds,
+                            onValueChange = onAutoHideChange,
+                            valueRange = 3f..20f
+                        )
+                    }
+                }
+            )
+        )
+    } else {
+        SectionCard(title = stringResource(R.string.section_modes_timer)) {
+            val isOneUiCard = effectiveTheme == AppUiTheme.ONE_UI
+
+            ToggleRow(
+                title = stringResource(R.string.mode_hyper_title),
+                subtitle = stringResource(R.string.mode_hyper_sub),
+                checked = nativeIslandEnabled,
+                enabled = !anyNativeOn || nativeIslandEnabled,
+                onCheckedChange = onNativeIslandChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Google Live Updates API",
+                subtitle = stringResource(R.string.mode_live_sub),
+                checked = liveUpdatesEnabled,
+                enabled = !anyNativeOn || liveUpdatesEnabled,
+                onCheckedChange = onLiveUpdatesChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Samsung Now Bar",
+                subtitle = stringResource(R.string.mode_now_sub),
+                checked = nowBarEnabled,
+                enabled = !anyNativeOn || nowBarEnabled,
+                onCheckedChange = onNowBarChange
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = if (isOneUiCard) Color(0xFF2C2C2E) else Color(0x1EFFFFFF),
+                thickness = 0.7.dp
+            )
+
+            ToggleRow(
+                title = stringResource(R.string.mode_overlay_title),
+                subtitle = stringResource(R.string.mode_overlay_sub),
+                checked = overlayEnabled,
+                onCheckedChange = onOverlayChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = stringResource(R.string.status_test_mode),
+                subtitle = if (testModeToggleEnabled) {
+                    stringResource(R.string.mode_test_sub_on)
+                } else {
+                    stringResource(R.string.mode_test_sub_off)
+                },
+                checked = testModeEnabled && testModeToggleEnabled,
+                enabled = testModeToggleEnabled,
+                onCheckedChange = onTestModeChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = stringResource(R.string.mode_output_title),
+                subtitle = stringResource(R.string.mode_output_sub),
+                checked = customOutputMenuEnabled,
+                onCheckedChange = onCustomOutputMenuChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = stringResource(R.string.mode_low_batt_title),
+                subtitle = lowBatterySummary,
+                checked = lowBatteryAlertsEnabled,
+                onCheckedChange = onLowBatteryAlertsChange,
+                onLabelClick = onOpenLowBatteryConfig
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            SettingsNavRow(
+                title = stringResource(R.string.mode_qs_tile_title),
+                subtitle = stringResource(R.string.mode_qs_tile_sub),
+                onClick = { requestAddQuickSettingsTile(context) }
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.autohide_fmt, autoHideSeconds.roundToInt()),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            ThemedSlider(
+                value = autoHideSeconds,
+                onValueChange = onAutoHideChange,
+                valueRange = 3f..20f
+            )
+        }
+    }
+
+    val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
+    val routingPermSupported = MediaPlaybackController.isMediaRoutingControlSupported()
+    val hasRoutingPerm = MediaPlaybackController.hasMediaRoutingControlPermission(context)
+    val settingsView = LocalView.current
+
+    // 3. Unified Permissions & System Diagnostics
+    val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
+    val hyperOsApiSupported = systemInfo.isHyperOs
+    val nowBarApiSupported = systemInfo.isOneUi && luSupported
+    val hasAnySupportedApi = hyperOsApiSupported || luSupported || nowBarApiSupported
+    val devOptionsEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+    }
+
+    val diagItems: List<@Composable () -> Unit> = buildList {
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_system),
+                value = systemInfo.displayName,
+                ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID,
+                optional = hasAnySupportedApi
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Live Updates API",
+                value = when {
+                    !luSupported -> stringResource(R.string.diag_needs_android16)
+                    canPromote -> stringResource(R.string.diag_supported)
+                    else -> stringResource(R.string.diag_allow_arrow)
+                },
+                ok = luSupported && canPromote,
+                optional = !luSupported && hasAnySupportedApi,
+                onClick = if (luSupported && !canPromote) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        LiveUpdatesCompat.openPromotedNotificationSettings(context)
+                    }
+                } else null
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Now Bar",
+                value = when {
+                    !systemInfo.isOneUi -> stringResource(R.string.diag_only_oneui7)
+                    !luSupported -> stringResource(R.string.diag_needs_android16)
+                    canPromote -> stringResource(R.string.diag_supported)
+                    else -> stringResource(R.string.diag_allow_arrow)
+                },
+                ok = nowBarApiSupported && canPromote,
+                optional = !nowBarApiSupported && hasAnySupportedApi,
+                onClick = if (nowBarApiSupported && !canPromote) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        LiveUpdatesCompat.openPromotedNotificationSettings(context)
+                    }
+                } else null
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_nowbar_dev),
+                subtitle = stringResource(R.string.diag_nowbar_dev_sub),
+                value = if (devOptionsEnabled) stringResource(R.string.diag_open_arrow) else stringResource(R.string.diag_dev_arrow),
+                ok = false,
+                optional = !systemInfo.isOneUi && !nowBarEnabled,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { context.startActivity(devIntent) }.isFailure) {
+                        val fallback = Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(fallback) }
+                    }
+                }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_bt_perm),
+                value = if (hasBtPerm) stringResource(R.string.diag_granted) else stringResource(R.string.diag_grant_arrow),
+                ok = hasBtPerm,
+                onClick = if (!hasBtPerm) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        onRequestPermissions()
+                    }
+                } else null
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_overlay_perm),
+                value = if (hasOverlayPerm) stringResource(R.string.diag_granted) else stringResource(R.string.diag_enable_arrow),
+                ok = hasOverlayPerm,
+                optional = !overlayEnabled,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = "Focus Notification",
+                value = if (hasFocusPerm) stringResource(R.string.diag_focus_allowed) else stringResource(R.string.diag_focus_debug),
+                ok = hasFocusPerm,
+                optional = !systemInfo.isHyperOs && hasAnySupportedApi
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_battery_opt),
+                value = if (ignoringBatteryOpt) stringResource(R.string.diag_enabled) else stringResource(R.string.diag_configure_arrow),
+                ok = ignoringBatteryOpt,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_notif_access),
+                value = if (hasNotifAccess) stringResource(R.string.diag_granted) else stringResource(R.string.diag_enable_arrow),
+                ok = hasNotifAccess,
+                highlighted = highlightNotifPerms,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    MediaPlaybackController.openNotificationAccessSettings(context)
+                }
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_media_routing),
+                subtitle = if (!routingPermSupported) stringResource(R.string.diag_media_routing_sub) else null,
+                value = when {
+                    !routingPermSupported -> "Android 15+"
+                    hasRoutingPerm -> stringResource(R.string.diag_granted)
+                    else -> stringResource(R.string.diag_open_arrow)
+                },
+                ok = hasRoutingPerm,
+                optional = !customOutputMenuEnabled || !routingPermSupported,
+                onClick = if (routingPermSupported) {
+                    {
+                        performSystemHaptic(context, settingsView)
+                        MediaPlaybackController.openMediaRoutingControlSettings(context)
+                    }
+                } else null
+            )
+        }
+        add {
+            DiagnosticRow(
+                label = stringResource(R.string.diag_restricted_settings),
+                value = stringResource(R.string.diag_open_arrow),
+                ok = hasNotifAccess,
+                highlighted = highlightNotifPerms,
+                onClick = {
+                    performSystemHaptic(context, settingsView)
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                onDiagnosticsPositioned(coords.positionInParent().y.roundToInt())
+            }
+    ) {
+        if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
+            ExpressiveSegmentedGroup(title = stringResource(R.string.section_diagnostics), items = diagItems)
+        } else {
+            SectionCard(title = stringResource(R.string.section_diagnostics)) {
+                diagItems.forEach { it() }
+            }
+        }
+    }
+
+    // 4. Expandable Model Selection Card (collapses into single bar, expands in-place)
+    val selectedModelObj = HeadphoneModel.fromPref(selectedModelPref)
+    val modelSummary = selectedModelObj?.fullTitle() ?: stringResource(R.string.auto_detect_bt)
+    var modelExpanded by remember { mutableStateOf(false) }
+
+    ExpandableSectionCard(
+        title = stringResource(R.string.section_headphone_model),
+        summary = modelSummary,
+        expanded = modelExpanded,
+        onToggle = {
+            performSystemHaptic(context, settingsView, stronger = false)
+            modelExpanded = !modelExpanded
+        }
+    ) {
+        ThemedChip(
+            selected = selectedModelPref == "auto",
+            onClick = { onModelPrefChange("auto") },
+            label = stringResource(R.string.auto_detect_bt)
+        )
+        HeadphoneBrand.entries.forEach { brand ->
+            val brandModels = HeadphoneModel.entries.filter { it.brand == brand }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = brand.groupTitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                brandModels.forEach { model ->
+                    ThemedChip(
+                        selected = selectedModelPref == model.prefValue,
+                        onClick = { onModelPrefChange(model.prefValue) },
+                        label = model.displayName
+                    )
+                }
+            }
+        }
+    }
+
+    // 5. Expandable Bluetooth Device Card (collapses into single bar, expands in-place)
+    val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
+    val deviceSummary = if (pinnedMac.isEmpty()) stringResource(R.string.auto_all_supported) else (activeDevice?.first ?: pinnedMac)
+    var deviceExpanded by remember { mutableStateOf(false) }
+
+    ExpandableSectionCard(
+        title = stringResource(R.string.section_bt_device),
+        summary = deviceSummary,
+        expanded = deviceExpanded,
+        onToggle = {
+            performSystemHaptic(context, settingsView, stronger = false)
+            deviceExpanded = !deviceExpanded
+        }
+    ) {
+        Text(
+            text = stringResource(R.string.bt_device_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        ThemedChip(
+            selected = pinnedMac.isEmpty(),
+            onClick = { onPinnedMacChange("") },
+            label = stringResource(R.string.auto_all_supported)
+        )
+        pairedDevices.forEach { (name, mac) ->
+            Spacer(Modifier.height(6.dp))
+            ThemedChip(
+                selected = pinnedMac.equals(mac, ignoreCase = true),
+                onClick = { onPinnedMacChange(mac) },
+                label = "$name ($mac)"
+            )
+        }
+    }
+
+    // 6. About, Version, Developers & GitHub Repository
+    val appVersionText = remember(context) {
+        "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.22.0")
+    }
+    SectionCard(title = stringResource(R.string.section_about)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "SennHyperApp",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = appVersionText,
+                color = accentColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.about_developers),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.Top
+            ) {
+                DeveloperAvatarItem(
+                    name = "Chijok",
+                    drawableRes = R.drawable.avatar_chijok,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_CHIJOK_URL)))
+                        }
+                    }
+                )
+                DeveloperAvatarItem(
+                    name = "Collalaoo",
+                    drawableRes = R.drawable.avatar_collalaoo,
+                    accentColor = accentColor,
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEV_COLLALAOO_URL)))
+                        }
+                    }
+                )
+                GeminiAvatarItem(
+                    onClick = {
+                        performSystemHaptic(context, settingsView, stronger = false)
+                        Toast.makeText(context, context.getString(R.string.about_gemini_toast), Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL)))
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.about_github_repo), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        }
+    }
+
+    // 7. Why Play Protect may flag the app (Keep Android Open)
+    SectionCard(title = stringResource(R.string.section_play_protect)) {
+        Text(
+            text = stringResource(R.string.play_protect_desc),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    performSystemHaptic(context, settingsView, stronger = false)
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(context.getString(R.string.keep_android_open_url))))
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Keep Android Open",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.keep_android_open_url).removePrefix("https://").trimEnd('/'),
+                    color = accentColor,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun DeveloperAvatarItem(
+    name: String,
+    @androidx.annotation.DrawableRes drawableRes: Int,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .border(1.5.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = name,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun GeminiAvatarItem(
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF161B2E), Color(0xFF1E223A))
+                    )
+                )
+                .border(
+                    width = 1.5.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4E8CFF), Color(0xFF9B72FF), Color(0xFF38D9D9))
+                    ),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(28.dp)) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val star = Path().apply {
+                    moveTo(cx, h * 0.04f)
+                    cubicTo(cx, cy * 0.86f, cx * 1.14f, cy, w * 0.96f, cy)
+                    cubicTo(cx * 1.14f, cy, cx, cy * 1.14f, cx, h * 0.96f)
+                    cubicTo(cx, cy * 1.14f, cx * 0.86f, cy, w * 0.04f, cy)
+                    cubicTo(cx * 0.86f, cy, cx, cy * 0.86f, cx, h * 0.04f)
+                    close()
+                }
+                drawPath(
+                    path = star,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4E8CFF), Color(0xFF8B6BFF), Color(0xFF3FD6F5))
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Gemini",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ExpandedCardStyleVisual(
+    title: String,
+    subtitle: String,
+    isNewStyle: Boolean,
+    isLiveUpdatesMode: Boolean = false,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    codecName: String,
+    ancMode: AncMode,
+    colorTheme: BatteryColorTheme,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val batteryColor = Color(HeadphoneIconRenderer.batteryColor(batteryLevel, colorTheme))
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF05070A))
+                .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(16.dp))
+                .padding(10.dp)
+        ) {
+            if (isLiveUpdatesMode) {
+                // Authentic Android 16 Live Updates / Now Bar preview (right-aligned headphone ring + text ANC actions)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.preview_live_now),
+                                color = Color(0xFF94A3B8),
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (!isNewStyle) {
+                                    "${model.displayName} · $codecName"
+                                } else {
+                                    stringResource(R.string.hours_runtime_fmt, (batteryLevel / 100f * model.ratedHours).roundToInt()).let { "$codecName\n$it" }
+                                },
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                maxLines = if (!isNewStyle) 1 else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, batteryColor, CircleShape)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = model.imageRes),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (ancMode == AncMode.TRANSPARENCY) "● ${stringResource(R.string.trans_short)}" else stringResource(R.string.trans_short),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (ancMode == AncMode.OFF) "● ${stringResource(R.string.off_short)}" else stringResource(R.string.off_short),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else if (isNewStyle) {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val ancOnBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.ANC,
+                        isSelected = ancMode == AncMode.ANC,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancTransBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.TRANSPARENCY,
+                        isSelected = ancMode == AncMode.TRANSPARENCY,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancOffBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.OFF,
+                        isSelected = ancMode == AncMode.OFF,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                val thirdLine = listOfNotNull(
+                    stringResource(ancMode.fullLabelRes).takeIf { model.supportsAnc },
+                    stringResource(R.string.hours_approx_fmt, estHours)
+                ).joinToString(" · ")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = model.imageRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = model.fullTitle(model.displayName),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "$batteryLevel%",
+                                    color = batteryColor,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (codecName.isNotBlank()) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = codecName,
+                                        color = Color(0xFFD5DCE8),
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1A202B))
+                                            .border(0.8.dp, Color(0xFF394252), CircleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = thirdLine,
+                                color = Color(0xFF9AA4B5),
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (model.supportsAnc) {
+                            Image(bitmap = ancOnBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(bitmap = ancTransBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(bitmap = ancOffBmp, contentDescription = null, modifier = Modifier.size(30.dp))
+                        }
+                        if (model.brand.companionAppName.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF171C25))
+                                    .border(0.8.dp, Color(0xFF343C4A), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${model.brand.companionAppName} ↗",
+                                    color = Color(0xFFEDF2F7),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val headphoneRingBmp = remember(model, batteryLevel, colorTheme) {
+                    HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                        context = previewContext,
+                        model = model,
+                        batteryPercentForRing = batteryLevel,
+                        colorTheme = colorTheme,
+                        sizePx = 144
+                    ).asImageBitmap()
+                }
+                val singleAncBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = ancMode,
+                        isSelected = ancMode != AncMode.OFF,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                val secondLine = buildString {
+                    append(previewContext.getString(R.string.hours_approx_fmt, estHours))
+                    if (codecName.isNotBlank()) {
+                        append(" · ")
+                        append(codecName)
+                    } else if (model.supportsAnc) {
+                        append(" · ")
+                        append(ancMode.shortLabel(previewContext))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Image(
+                            bitmap = headphoneRingBmp,
+                            contentDescription = null,
+                            modifier = Modifier.size(38.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${model.displayName} · $batteryLevel%",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = secondLine,
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (model.supportsAnc) {
+                        Spacer(Modifier.width(10.dp))
+                        Image(
+                            bitmap = singleAncBmp,
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveUpdateStyleOptionPill(
+    context: Context,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    ancMode: AncMode,
+    mode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val iconBmp = remember(model, batteryLevel, mode, colorTheme) {
+        HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
+            context = context,
+            model = model,
+            mode = mode,
+            batteryPercent = batteryLevel,
+            isConnected = true,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val chipText = when (mode) {
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+            if (model.supportsAnc) "$batteryLevel% ${stringResource(ancMode.shortLabelRes)}" else "$batteryLevel%"
+        BatteryDisplayMode.INSIDE_RING_ONLY ->
+            if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else stringResource(R.string.hours_approx_short_fmt, 30)
+        else -> "$batteryLevel%"
+    }
+    val modeLabel = when (mode) {
+        BatteryDisplayMode.HYPER_OS_BATTERY -> stringResource(R.string.display_hyperos_battery)
+        BatteryDisplayMode.ONE_UI_BATTERY -> stringResource(R.string.display_oneui_battery)
+        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> stringResource(R.string.display_photo_ring)
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> stringResource(R.string.display_ring_anc)
+        BatteryDisplayMode.INSIDE_RING_ONLY -> stringResource(R.string.display_inside_ring)
+    }
+
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val pillColor = if (LocalAppUiTheme.current == AppUiTheme.ONE_UI) Color(0xFF1E293B) else Color(0xFF141821)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(pillColor)
+                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                bitmap = iconBmp,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = chipText,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = modeLabel,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VisualStyleOptionPill(
+    context: Context,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    mode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val leftBmp = remember(model, batteryLevel, mode, colorTheme) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = model,
+            batteryPercentForRing = if (mode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) batteryLevel else null,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val rightBmp = remember(batteryLevel, mode, colorTheme) {
+        when (mode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(batteryLevel, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(batteryLevel, colorTheme)
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(batteryLevel, colorTheme, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+        }.asImageBitmap()
+    }
+
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF040507))
+                .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(24.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                bitmap = leftBmp,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp)
+            )
+            if (mode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "$batteryLevel%",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF151922))
+            )
+            Spacer(Modifier.width(16.dp))
+            Image(
+                bitmap = rightBmp,
+                contentDescription = null,
+                modifier = if (mode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                    mode == BatteryDisplayMode.ONE_UI_BATTERY
+                ) {
+                    Modifier.width(42.dp).height(26.dp)
+                } else {
+                    Modifier.size(30.dp)
+                }
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = mode.shortTitleRes?.let { stringResource(it) } ?: mode.shortTitle,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorThemeCard(
+    title: String,
+    dotColors: List<Color>,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Column(
+        modifier = modifier
+            .height(78.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            dotColors.forEach { c ->
+                Box(
+                    modifier = Modifier
+                        .size(13.dp)
+                        .clip(CircleShape)
+                        .background(c)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = title,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            textAlign = TextAlign.Center,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 2
+        )
+    }
+}
+
+@Composable
+private fun HyperIslandPreview(
+    context: Context,
+    state: HeadphoneState,
+    displayMode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    expandFraction: Float = 0f,
+    onToggleExpand: () -> Unit = {}
+) {
+    val isConnected = state.isConnected
+    val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else -1
+    val codecLabel = state.codecName
+    val f = expandFraction.coerceIn(0f, 1f)
+
+    val leftBmp = remember(isConnected, state.model, displayLevel, displayMode, colorTheme) {
+        if (!isConnected) {
+            HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
+        } else {
+            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                context = context,
+                model = state.model,
+                batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) displayLevel else null,
+                colorTheme = colorTheme,
+                sizePx = 144
+            )
+        }.asImageBitmap()
+    }
+
+    val rightBmp = remember(isConnected, displayLevel, displayMode, colorTheme) {
+        if (!isConnected) {
+            HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
+        } else {
+            when (displayMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(displayLevel, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(displayLevel, colorTheme)
+                BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                    HeadphoneIconRenderer.createPercentTextBitmap(displayLevel, colorTheme, 128)
+                BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(displayLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            }
+        }.asImageBitmap()
+    }
+
+    val tokens = DesignSystem.forTheme(LocalAppUiTheme.current, context)
+    val accentColor = MaterialTheme.colorScheme.primary
+    val previewShape = RoundedCornerShape(lerp(tokens.cardCornerDp.dp, 26.dp, f))
+    val compactAlpha = (1f - f * 2.4f).coerceIn(0f, 1f)
+    val expandedAlpha = ((f - 0.22f) / 0.78f).coerceIn(0f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = lerp(70.dp, 316.dp, f))
+            .clip(previewShape)
+            .background(Color(tokens.islandBackground))
+            .border(1.dp, Color(tokens.islandStroke), previewShape)
+            .clickable(onClick = onToggleExpand)
+            .padding(
+                horizontal = lerp(16.dp, 20.dp, f),
+                vertical = lerp(12.dp, 18.dp, f)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (compactAlpha > 0.01f) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = compactAlpha }
+            ) {
+                Image(
+                    bitmap = leftBmp,
+                    contentDescription = if (isConnected) state.model.displayName else stringResource(R.string.status_disconnected),
+                    modifier = Modifier.size(46.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            !isConnected -> stringResource(R.string.status_disconnected)
+                            displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && displayLevel in 0..100 ->
+                                "$displayLevel% · ${state.model.displayName}"
+                            else -> state.model.displayName
+                        },
+                        color = Color(tokens.onSurface),
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (!isConnected) {
+                            stringResource(R.string.status_headphones_disconnected)
+                        } else {
+                            listOfNotNull(
+                                state.ancDisplayShortLabel(LocalContext.current).takeIf { state.model.supportsAnc },
+                                codecLabel.takeIf { it.isNotBlank() },
+                                if (displayLevel in 0..100) stringResource(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
+                            ).joinToString(" · ")
+                        },
+                        color = Color(tokens.onSurfaceVariant),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Image(
+                    bitmap = rightBmp,
+                    contentDescription = if (isConnected && displayLevel in 0..100) stringResource(R.string.battery_desc_fmt, displayLevel) else stringResource(R.string.status_disconnected),
+                    modifier = if (isConnected && (
+                            displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                                displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                            )
+                    ) {
+                        Modifier.width(56.dp).height(34.dp)
+                    } else {
+                        Modifier.size(44.dp)
+                    }
+                )
+            }
+        }
+
+        if (expandedAlpha > 0.01f) {
+            val ringColor = if (!isConnected) {
+                Color(tokens.onSurfaceVariant).copy(alpha = 0.35f)
+            } else {
+                when (colorTheme) {
+                    BatteryColorTheme.DYNAMIC -> when {
+                        displayLevel in 0..19 -> Color(0xFFFF4D4F)
+                        displayLevel in 20..39 -> Color(0xFFFFB020)
+                        else -> Color(0xFF34C759)
+                    }
+                    else -> accentColor
+                }
+            }
+            val sweepAngle = if (isConnected && displayLevel in 0..100) (displayLevel / 100f) * 360f else 0f
+            val heroTitle = if (isConnected) {
+                state.deviceName.ifBlank { state.model.fullTitle() }
+            } else {
+                stringResource(R.string.status_disconnected)
+            }
+            val btStatusText = if (isConnected) {
+                if (codecLabel.isNotBlank()) "Bluetooth · $codecLabel" else "Bluetooth"
+            } else {
+                stringResource(R.string.status_headphones_disconnected)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = expandedAlpha
+                        val sc = 0.90f + 0.10f * expandedAlpha
+                        scaleX = sc
+                        scaleY = sc
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(lerp(110.dp, 180.dp, f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = state.model.imageRes),
+                        contentDescription = heroTitle,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(lerp(110.dp, 176.dp, f))
+                            .graphicsLayer { alpha = if (isConnected) 1f else 0.42f }
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = heroTitle,
+                    color = Color(tokens.onSurface),
+                    fontSize = 23.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bluetooth,
+                            contentDescription = null,
+                            tint = if (isConnected) accentColor else Color(tokens.onSurfaceVariant),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = btStatusText,
+                            color = if (isConnected) accentColor else Color(tokens.onSurfaceVariant),
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 3.2.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx)
+                                )
+                                if (sweepAngle > 0f) {
+                                    drawArc(
+                                        color = ringColor,
+                                        startAngle = -90f,
+                                        sweepAngle = sweepAngle,
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Headphones,
+                                contentDescription = null,
+                                tint = if (isConnected) Color(tokens.onSurface) else Color(tokens.onSurfaceVariant),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (isConnected && displayLevel in 0..100) "$displayLevel%" else "—",
+                            color = Color(tokens.onSurface),
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(tokens.onSurfaceVariant).copy(alpha = 0.28f))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    val oneUi = LocalAppUiTheme.current == AppUiTheme.ONE_UI
+    if (oneUi) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OneUiSectionLabel(title)
+            OneUiCardGroup {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    content()
+                }
+            }
+        }
+        return
+    }
+    val isExpressive = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+    if (isExpressive) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    content()
+                }
+            }
+        }
+        return
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+private fun expressiveTileShape(index: Int, count: Int): RoundedCornerShape {
+    return when {
+        count <= 1 -> RoundedCornerShape(24.dp)
+        index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+        index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+        else -> RoundedCornerShape(6.dp)
+    }
+}
+
+@Composable
+private fun ExpressiveSegmentedGroup(
+    title: String,
+    items: List<@Composable () -> Unit>
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            items.forEachIndexed { index, itemContent ->
+                val tileShape = expressiveTileShape(index, items.size)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(tileShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    itemContent()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+    onLabelClick: (() -> Unit)? = null
+) {
+    val alpha = if (enabled) 1f else 0.48f
+    val context = LocalContext.current
+    val view = LocalView.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (onLabelClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = enabled) {
+                                performSystemHaptic(context, view, stronger = false)
+                                onLabelClick()
+                            }
+                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            if (onLabelClick != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "›",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f * alpha),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        if (onLabelClick != null) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 10.dp)
+                    .width(1.dp)
+                    .height(24.dp)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+            )
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+        ThemedSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun LowBatteryAlertConfigDialog(
+    uiTheme: AppUiTheme,
+    stepMode: String,
+    modelUsesStep10ByDefault: Boolean,
+    modelDisplayName: String,
+    thresholds5: List<Int>,
+    thresholds10: List<Int>,
+    onStepModeChange: (String) -> Unit,
+    onThresholds5Change: (List<Int>) -> Unit,
+    onThresholds10Change: (List<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val isOneUi = uiTheme == AppUiTheme.ONE_UI
+    val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+    val isM3E = uiTheme == AppUiTheme.MATERIAL_YOU
+    val isHyperSheet = !isOneUi && !isScp && !isM3E
+
+    val accent = when {
+        isScp -> Color(0xFF009CDE)
+        isOneUi -> Color(0xFF3E91FF)
+        isM3E -> MaterialTheme.colorScheme.primary
+        else -> Color(0xFF007BE5)
+    }
+    val cardShape = when {
+        isHyperSheet -> RoundedCornerShape(32.dp)
+        isScp -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(28.dp)
+    }
+    val cardBg = when {
+        isHyperSheet -> Color(0xE81E1F23)
+        isOneUi -> Color(0xEA1B1D24)
+        isScp -> Color(0xF00E1014)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val cardBorder = when {
+        isHyperSheet -> Color(0x18FFFFFF)
+        isOneUi -> Color(0x24FFFFFF)
+        isScp -> Color(0xFF232830)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
+    val chipCorner = when {
+        isOneUi -> 20.dp
+        isScp -> 10.dp
+        isM3E -> 16.dp
+        else -> 14.dp
+    }
+    val tileBg = when {
+        isHyperSheet -> Color(0xFF2B2C32)
+        isOneUi -> Color(0x22FFFFFF)
+        isScp -> Color(0xFF161A20)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+
+    val effectiveStep = when (stepMode) {
+        AppPreferences.STEP_MODE_5 -> 5
+        AppPreferences.STEP_MODE_10 -> 10
+        else -> if (modelUsesStep10ByDefault) 10 else 5
+    }
+    val allowedValues = if (effectiveStep == 10) AppPreferences.ALLOWED_THRESHOLDS_10 else AppPreferences.ALLOWED_THRESHOLDS_5
+    val activeValues = if (effectiveStep == 10) thresholds10 else thresholds5
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = 72
+                        dimAmount = 0.34f
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isHyperSheet) 36.dp else 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isHyperSheet) Modifier.widthIn(max = 324.dp) else Modifier)
+                    .clip(cardShape)
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, cardShape)
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.low_batt_title),
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.low_batt_thresholds),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Color.White.copy(alpha = 0.62f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "$effectiveStep%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.low_batt_step),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val modes = listOf(
+                            AppPreferences.STEP_MODE_AUTO to stringResource(R.string.theme_auto_label),
+                            AppPreferences.STEP_MODE_5 to "5%",
+                            AppPreferences.STEP_MODE_10 to "10%"
+                        )
+                        modes.forEach { (modeKey, label) ->
+                            val selected = stepMode == modeKey
+                            val shape = RoundedCornerShape(chipCorner)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(shape)
+                                    .background(
+                                        when {
+                                            selected && (isOneUi || isScp || isM3E) -> accent
+                                            selected -> accent.copy(alpha = 0.24f)
+                                            else -> tileBg
+                                        }
+                                    )
+                                    .then(
+                                        if (isHyperSheet) {
+                                            Modifier.border(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) accent else Color(0x22FFFFFF),
+                                                shape = shape
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clickable {
+                                        performSystemHaptic(context, view, stronger = false)
+                                        onStepModeChange(modeKey)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+                    if (stepMode == AppPreferences.STEP_MODE_AUTO) {
+                        Text(
+                            text = if (modelUsesStep10ByDefault) {
+                                stringResource(R.string.low_batt_hint_10_fmt, modelDisplayName)
+                            } else {
+                                stringResource(R.string.low_batt_hint_5_fmt, modelDisplayName)
+                            },
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            color = Color.White.copy(alpha = 0.56f)
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.low_batt_show_at),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        allowedValues.forEach { pct ->
+                            val selected = pct in activeValues
+                            val shape = RoundedCornerShape(chipCorner)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(shape)
+                                    .background(if (selected) accent else tileBg)
+                                    .clickable {
+                                        performSystemHaptic(context, view, stronger = false)
+                                        val next = if (selected) {
+                                            if (activeValues.size > 1) activeValues - pct else activeValues
+                                        } else {
+                                            (activeValues + pct).distinct().sortedDescending()
+                                        }
+                                        if (effectiveStep == 10) onThresholds10Change(next)
+                                        else onThresholds5Change(next)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$pct%",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.76f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(if (isScp) 10.dp else 21.dp))
+                        .background(if (isHyperSheet) Color(0xFF2E3037) else accent)
+                        .clickable {
+                            performSystemHaptic(context, view, stronger = false)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.btn_done),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableSectionCard(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val uiTheme = LocalAppUiTheme.current
+    val accent = MaterialTheme.colorScheme.primary
+    val arrowRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "expandChevron"
+    )
+    val cardShape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+        AppUiTheme.MATERIAL_YOU -> RoundedCornerShape(24.dp)
+        else -> RoundedCornerShape(22.dp)
+    }
+    val borderCol = when {
+        expanded -> accent.copy(alpha = 0.45f)
+        uiTheme == AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        else -> Color(0x16FFFFFF)
+    }
+    val cardBg = MaterialTheme.colorScheme.surface
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .border(0.8.dp, borderCol, cardShape)
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!expanded) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = summary,
+                        color = accent,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = arrowRot }
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(180)) + expandVertically(
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 16.dp)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(
+    label: String,
+    value: String,
+    ok: Boolean,
+    optional: Boolean = false,
+    highlighted: Boolean = false,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    val isActionLink = onClick != null && !ok
+    val accent = MaterialTheme.colorScheme.primary
+    val highlightBg by animateColorAsState(
+        targetValue = if (highlighted) accent.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "diagHighlightBg"
+    )
+    val highlightBorder by animateColorAsState(
+        targetValue = if (highlighted) accent.copy(alpha = 0.72f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "diagHighlightBorder"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(highlightBg)
+            .then(
+                if (highlighted) Modifier.border(1.2.dp, highlightBorder, RoundedCornerShape(12.dp))
+                else Modifier
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 7.dp, horizontal = if (highlighted) 8.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val isExprDiag = LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU
+        val iconVector = when {
+            ok -> Icons.Rounded.CheckCircle
+            optional -> Icons.Rounded.Close
+            else -> Icons.Rounded.Warning
+        }
+        val iconTint = when {
+            isExprDiag && ok -> MaterialTheme.colorScheme.primary
+            optional -> Color(0xFF7D828C)
+            isExprDiag -> MaterialTheme.colorScheme.onSurfaceVariant
+            ok -> Color(0xFF34C759)
+            else -> Color(0xFFFF9F0A)
+        }
+        Icon(
+            imageVector = iconVector,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = if (onClick != null || highlighted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = value,
+            color = if (isActionLink) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = if (isActionLink) FontWeight.SemiBold else FontWeight.Medium
+        )
+    }
+}
+
+@SuppressLint("MissingPermission")
+private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<String, String>> {
+    if (!hasBtPerm) return emptyList()
+    return try {
+        val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        btManager.adapter?.bondedDevices
+            ?.map { (it.name ?: "Bluetooth Device") to (it.address ?: "") }
+            ?.sortedByDescending {
+                it.first.contains("ACCENTUM", ignoreCase = true) ||
+                    it.first.contains("MOMENTUM", ignoreCase = true) ||
+                    it.first.contains("Sennheiser", ignoreCase = true)
+            }
+            ?: emptyList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+}
+@Composable
+private fun ThemedBottomNavBar(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+    cardColor: Color,
+    isHyperOs4: Boolean = false,
+    isExpressiveFloating: Boolean = false,
+    pagePosition: Float = selectedTab.ordinal.toFloat(),
+    onScrubPosition: ((Float) -> Unit)? = null
+) {
+    val navContext = LocalContext.current
+    val navView = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    val navBottomInsetDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val isThreeButtonNav = navBottomInsetDp >= 36.dp
+    val navItemsTriple = listOf(
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, stringResource(AppTab.STATS.labelRes)),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, stringResource(AppTab.APPEARANCE.labelRes)),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
+    )
+
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        if (isExpressiveFloating) {
+            // Material 3 Expressive floating bar: high-contrast tonal pill + bouncy press-scale + smooth spring expansion
+            val activePillBg = MaterialTheme.colorScheme.secondaryContainer
+            val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
+            val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
+            val barSurface = MaterialTheme.colorScheme.surface
+            val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
+
+            val exprCount = navItemsTriple.size.coerceAtLeast(1)
+            val latestExprPos by rememberUpdatedState(pagePosition.coerceIn(0f, (exprCount - 1).toFloat()))
+            val latestExprTab by rememberUpdatedState(selectedTab)
+            val latestExprSelect by rememberUpdatedState(onSelectTab)
+            val latestExprScrub by rememberUpdatedState(onScrubPosition)
+            var exprDragging by remember { mutableStateOf(false) }
+            var exprDragPos by remember { mutableStateOf<Float?>(null) }
+            var exprLastSlot by remember { mutableIntStateOf(selectedTab.ordinal) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = if (isThreeButtonNav) 10.dp else 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(barSurface.copy(alpha = 0.98f))
+                        .border(1.dp, barOutline, CircleShape)
+                        .pointerInput(exprCount) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val fracX = (startOffset.x / w).coerceIn(0f, 1f)
+                                    val activeIdx = latestExprTab.ordinal
+                                    val inActive = when (activeIdx) {
+                                        0 -> fracX <= 0.56f
+                                        exprCount - 1 -> fracX >= 0.44f
+                                        else -> fracX in 0.22f..0.78f
+                                    }
+                                    if (inActive) {
+                                        exprDragging = true
+                                        exprDragPos = latestExprPos
+                                        exprLastSlot = activeIdx
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    } else {
+                                        exprDragging = false
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (exprDragging) {
+                                        val finalSlot = (exprDragPos ?: latestExprPos).roundToInt().coerceIn(0, exprCount - 1)
+                                        exprDragging = false
+                                        exprDragPos = null
+                                        latestExprSelect(navItemsTriple[finalSlot].first)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (exprDragging) {
+                                        val finalSlot = (exprDragPos ?: latestExprPos).roundToInt().coerceIn(0, exprCount - 1)
+                                        exprDragging = false
+                                        exprDragPos = null
+                                        latestExprSelect(navItemsTriple[finalSlot].first)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (!exprDragging) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val stepPx = (size.width.toFloat() / exprCount).coerceAtLeast(1f)
+                                    val nextPos = ((exprDragPos ?: latestExprPos) + dragAmount / stepPx)
+                                        .coerceIn(0f, (exprCount - 1).toFloat())
+                                    exprDragPos = nextPos
+                                    latestExprScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, exprCount - 1)
+                                    if (hoveredSlot != exprLastSlot) {
+                                        exprLastSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.94f,
+                                stiffness = 260f
+                            )
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    navItemsTriple.forEach { (tab, icon, label) ->
+                        val selected = selectedTab == tab
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.96f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.92f,
+                                stiffness = 360f
+                            ),
+                            label = "exprBarScale"
+                        )
+                        val itemBg by animateColorAsState(
+                            targetValue = if (selected) activePillBg else Color.Transparent,
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                            label = "exprBarBg"
+                        )
+                        val itemTint by animateColorAsState(
+                            targetValue = if (selected) activeContent else inactiveContent,
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                            label = "exprBarTint"
+                        )
+                        val horizPad by animateDpAsState(
+                            targetValue = if (selected) 18.dp else 14.dp,
+                            animationSpec = spring(
+                                dampingRatio = 0.94f,
+                                stiffness = 260f
+                            ),
+                            label = "exprBarPad"
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .background(itemBg)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                                .padding(horizontal = horizPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = itemTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            AnimatedVisibility(
+                                visible = selected,
+                                enter = fadeIn(tween(durationMillis = 240, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                                    expandHorizontally(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.94f,
+                                            stiffness = 260f
+                                        ),
+                                        expandFrom = Alignment.Start
+                                    ),
+                                exit = fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                                    shrinkHorizontally(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.94f,
+                                            stiffness = 260f
+                                        ),
+                                        shrinkTowards = Alignment.Start
+                                    )
+                            ) {
+                                Row {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = label,
+                                        color = itemTint,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        NavigationBar(containerColor = cardColor) {
+            navItemsTriple.forEach { (tab, icon, label) ->
+                NavigationBarItem(
+                    selected = selectedTab == tab,
+                    onClick = { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) },
+                    icon = { Icon(icon, contentDescription = null) },
+                    label = { Text(label) }
+                )
+            }
+        }
+        return
+    }
+
+    val activeColor = when (uiTheme) {
+        AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
+        else -> Color.White
+    }
+    val inactiveColor = when (uiTheme) {
+        AppUiTheme.SMART_CONTROL -> Color(0xFF8A8F98)
+        AppUiTheme.ONE_UI -> Color(0xFF8A8A8E)
+        else -> Color(0xFF6E737D)
+    }
+    val items = listOf(
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, stringResource(AppTab.STATS.labelRes)),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, stringResource(AppTab.APPEARANCE.labelRes)),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
+    )
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        val navItems = items.map { (tab, _, label) ->
+            val kitIcon = when (tab) {
+                AppTab.STATS -> OneUiKit.iconHeadphones
+                AppTab.APPEARANCE -> OneUiKit.iconBrush
+                AppTab.SETTINGS -> OneUiKit.iconSettings
+            }
+            OneUiNavItem(label = label, icon = painterResource(kitIcon))
+        }
+        val selectedIndex = items.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = if (isThreeButtonNav) 10.dp else 8.dp
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            OneUiFloatingBottomBar(
+                items = navItems,
+                selectedIndex = selectedIndex,
+                pagePosition = pagePosition,
+                onScrubPosition = onScrubPosition,
+                onTabCrossHaptic = { performSystemHaptic(navContext, navView, stronger = false) },
+                onSelect = { index ->
+                    performSystemHaptic(navContext, navView, stronger = false)
+                    items.getOrNull(index)?.let { onSelectTab(it.first) }
+                }
+            )
+        }
+        return
+    }
+
+    // HyperOS 4 floating capsule navigation bar with smooth 1:1 sliding active pill synced to swipe + active-pill drag
+    if (uiTheme == AppUiTheme.HYPER_OS && isHyperOs4) {
+        val count = items.size.coerceAtLeast(1)
+        val clampedPos = pagePosition.coerceIn(0f, (count - 1).toFloat())
+        var dragPos by remember { mutableStateOf<Float?>(null) }
+        var isPressingActive by remember { mutableStateOf(false) }
+        var isDraggingActive by remember { mutableStateOf(false) }
+        var lastHapticSlot by remember { mutableIntStateOf(selectedTab.ordinal.coerceIn(0, count - 1)) }
+
+        val latestPos by rememberUpdatedState(clampedPos)
+        val latestOnSelect by rememberUpdatedState(onSelectTab)
+        val latestOnScrub by rememberUpdatedState(onScrubPosition)
+
+        val effectivePos = (dragPos ?: clampedPos).coerceIn(0f, (count - 1).toFloat())
+        val isActiveHeld = isPressingActive || isDraggingActive
+        val pillScale by animateFloatAsState(
+            targetValue = if (isActiveHeld) 0.94f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+            label = "hyperOsPillDragScale"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = if (isThreeButtonNav) 10.dp else 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .widthIn(min = 264.dp, max = 296.dp)
+                    .height(66.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEB141518))
+                    .border(1.dp, Color(0x30FFFFFF), CircleShape)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                val slotW = maxWidth / count
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(count) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                val activeCenterPx = (latestPos + 0.5f) * slotPx
+                                if (kotlin.math.abs(down.position.x - activeCenterPx) <= slotPx * 0.65f) {
+                                    isPressingActive = true
+                                }
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    isPressingActive = false
+                                }
+                            }
+                        }
+                        .pointerInput(count) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                    val activeCenterPx = (latestPos + 0.5f) * slotPx
+                                    if (kotlin.math.abs(startOffset.x - activeCenterPx) <= slotPx * 0.65f) {
+                                        isDraggingActive = true
+                                        dragPos = latestPos
+                                        lastHapticSlot = latestPos.roundToInt().coerceIn(0, count - 1)
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    } else {
+                                        isDraggingActive = false
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (isDraggingActive) {
+                                        val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                        isDraggingActive = false
+                                        dragPos = null
+                                        latestOnSelect(items[finalSlot].first)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (isDraggingActive) {
+                                        val finalSlot = (dragPos ?: latestPos).roundToInt().coerceIn(0, count - 1)
+                                        isDraggingActive = false
+                                        dragPos = null
+                                        latestOnSelect(items[finalSlot].first)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (!isDraggingActive) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val slotPx = (size.width.toFloat() / count).coerceAtLeast(1f)
+                                    val nextPos = ((dragPos ?: latestPos) + dragAmount / slotPx)
+                                        .coerceIn(0f, (count - 1).toFloat())
+                                    dragPos = nextPos
+                                    latestOnScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, count - 1)
+                                    if (hoveredSlot != lastHapticSlot) {
+                                        lastHapticSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = slotW * effectivePos)
+                        .width(slotW)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .clip(CircleShape)
+                        .background(Color(0xFF383A40))
+                        .border(0.8.dp, Color(0x2EFFFFFF), CircleShape)
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEachIndexed { idx, (tab, _, label) ->
+                        val activeWeight = (1f - kotlin.math.abs(effectivePos - idx)).coerceIn(0f, 1f)
+                        val selected = activeWeight > 0.5f
+                        val tint = Color.White.copy(alpha = 0.78f + 0.22f * activeWeight)
+                        val hyperIconRes = when (tab) {
+                            AppTab.STATS -> R.drawable.ic_hyperos_nav_stats
+                            AppTab.APPEARANCE -> R.drawable.ic_hyperos_nav_appearance
+                            AppTab.SETTINGS -> R.drawable.ic_hyperos_nav_settings
+                        }
+                        val itemScale = 1f - (1f - pillScale) * activeWeight
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = itemScale
+                                    scaleY = itemScale
+                                }
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                                .padding(horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(hyperIconRes),
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontSize = 9.8.sp,
+                                lineHeight = 11.5.sp,
+                                letterSpacing = (-0.2).sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                }
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF000000))
+            .navigationBarsPadding()
+    ) {
+        HorizontalDivider(color = Color(0xFF1C1C1E), thickness = 0.6.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (tab, icon, label) ->
+                val selected = selectedTab == tab
+                val tint = if (selected) activeColor else inactiveColor
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { performSystemHaptic(navContext, navView, stronger = false); onSelectTab(tab) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = label,
+                        color = tint,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemedSwitch(
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val swContext = LocalContext.current
+    val swView = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(it) }
+        )
+        return
+    }
+
+    if (uiTheme == AppUiTheme.SMART_CONTROL) {
+        // Sennheiser Smart Control Plus switch: solid #009CDE when ON, outlined dark pill when OFF
+        val thumbOffset by animateDpAsState(
+            targetValue = if (checked) 25.dp else 4.dp,
+            label = "scSwitchThumb"
+        )
+        Box(
+            modifier = Modifier
+                .width(52.dp)
+                .height(31.dp)
+                .clip(CircleShape)
+                .background(if (checked) Color(0xFF009CDE) else Color(0xFF141416))
+                .then(
+                    if (!checked) Modifier.border(1.6.dp, Color(0xFF7D838C), CircleShape) else Modifier
+                )
+                .clickable(enabled = enabled) { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(23.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
+        return
+    }
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        // Authentic Samsung One UI switch (46x26dp pill, #3E91FF ON / #525256 OFF, 20dp white thumb)
+        val thumbOffset by animateDpAsState(
+            targetValue = if (checked) 23.dp else 3.dp,
+            label = "oneUiSwitchThumb"
+        )
+        val track = if (checked) Color(0xFF3E91FF) else Color(0xFF525256)
+        Box(
+            modifier = Modifier
+                .width(46.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(if (enabled) track else track.copy(alpha = 0.45f))
+                .clickable(enabled = enabled) {
+                    performSystemHaptic(swContext, swView, stronger = false)
+                    onCheckedChange(!checked)
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (enabled) Color.White else Color.White.copy(alpha = 0.65f))
+            )
+        }
+        return
+    }
+
+    // Xiaomi HyperOS switch: 50x29dp, #267AF7 ON / #424244 OFF, 23dp white thumb
+    val trackColor = if (checked) Color(0xFF267AF7) else Color(0xFF424244)
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 24.dp else 3.dp,
+        label = "hyperSwitchThumb"
+    )
+
+    Box(
+        modifier = Modifier
+            .width(50.dp)
+            .height(29.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable(enabled = enabled) { performSystemHaptic(swContext, swView, stronger = false); onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(23.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+@Composable
+private fun ThemedSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>
+) {
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = (valueRange.endInclusive - valueRange.start).roundToInt() - 1
+        )
+        return
+    }
+
+    val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+    var widthPx by remember { mutableStateOf(1f) }
+
+    val sliderContext = LocalContext.current
+    val sliderView = LocalView.current
+    fun updateFromX(x: Float) {
+        val f = (x / widthPx).coerceIn(0f, 1f)
+        val raw = valueRange.start + f * (valueRange.endInclusive - valueRange.start)
+        val snapped = raw.roundToInt().toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
+        if (snapped != value) {
+            performSystemHaptic(sliderContext, sliderView, stronger = false)
+            onValueChange(snapped)
+        }
+    }
+
+    if (uiTheme == AppUiTheme.SMART_CONTROL) {
+        // Sennheiser Smart Control Plus thin-line slider with #009CDE circular thumb
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+                .pointerInput(valueRange) {
+                    detectTapGestures { offset -> updateFromX(offset.x) }
+                }
+                .pointerInput(valueRange) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        updateFromX(change.position.x)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cy = size.height / 2f
+                val thumbR = 8.dp.toPx()
+                val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                val cx = thumbR + usableW * fraction
+                val strokeW = 3.2.dp.toPx()
+                drawLine(
+                    color = Color(0xFF484D54),
+                    start = Offset(thumbR, cy),
+                    end = Offset(size.width - thumbR, cy),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF009CDE),
+                    start = Offset(thumbR, cy),
+                    end = Offset(cx, cy),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = Color(0xFF009CDE),
+                    radius = thumbR,
+                    center = Offset(cx, cy)
+                )
+            }
+        }
+        return
+    }
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        // Authentic Samsung One UI slider (12dp rounded track + hollow ring thumb with #3E91FF stroke)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+                .pointerInput(valueRange) {
+                    detectTapGestures { offset -> updateFromX(offset.x) }
+                }
+                .pointerInput(valueRange) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        updateFromX(change.position.x)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cy = size.height / 2f
+                val trackH = 12.dp.toPx()
+                val thumbR = 10.dp.toPx()
+                val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                val cx = thumbR + usableW * fraction
+
+                drawLine(
+                    color = Color(0xFF3A3A3E),
+                    start = Offset(thumbR, cy),
+                    end = Offset(size.width - thumbR, cy),
+                    strokeWidth = trackH,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF3E91FF),
+                    start = Offset(thumbR, cy),
+                    end = Offset(cx, cy),
+                    strokeWidth = trackH,
+                    cap = StrokeCap.Round
+                )
+                // Hollow dark center + crisp Samsung blue ring
+                drawCircle(
+                    color = Color(0xFF141416),
+                    radius = thumbR,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color(0xFF3E91FF),
+                    radius = thumbR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
+        }
+        return
+    }
+
+    // Xiaomi HyperOS capsule slider
+    val barHeight = 29.dp
+    val thumbSize = 23.dp
+    val inactiveTrack = Color(0xFF424244)
+    val activeTrack = Color(0xFF4788FE)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .clip(CircleShape)
+            .background(inactiveTrack)
+            .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+            .pointerInput(valueRange) {
+                detectTapGestures { offset -> updateFromX(offset.x) }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    updateFromX(change.position.x)
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val fillFraction = fraction.coerceAtLeast(0.09f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fillFraction)
+                .height(barHeight)
+                .clip(CircleShape)
+                .background(activeTrack),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 3.dp)
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF4F7FC))
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemedChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null
+) {
+    val chipContext = LocalContext.current
+    val chipView = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    if (uiTheme == AppUiTheme.MATERIAL_YOU) {
+        FilterChip(
+            selected = selected,
+            onClick = { performSystemHaptic(chipContext, chipView, stronger = false); onClick() },
+            leadingIcon = leadingContent,
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (uiTheme == AppUiTheme.ONE_UI) {
+        OneUiChip(
+            text = label,
+            selected = selected,
+            modifier = modifier,
+            onClick = { performSystemHaptic(chipContext, chipView, stronger = false); onClick() }
+        )
+        return
+    }
+
+    val shape = when (uiTheme) {
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(10.dp)
+        AppUiTheme.ONE_UI -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(14.dp)
+    }
+    val bgColor = when {
+        selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        selected && uiTheme == AppUiTheme.ONE_UI -> Color(0x2E3E91FF)
+        selected -> Color(0x28267AF7)
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF141416)
+        uiTheme == AppUiTheme.ONE_UI -> Color(0xFF2A2A2C)
+        else -> Color(0xFF262629)
+    }
+    val borderColor = when {
+        selected && uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF009CDE)
+        selected && uiTheme == AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
+        selected -> Color(0xFF267AF7)
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFF3A3F47)
+        uiTheme == AppUiTheme.ONE_UI -> Color(0xFF3A3A3C)
+        else -> Color(0x22FFFFFF)
+    }
+    val textColor = when {
+        selected -> Color.White
+        uiTheme == AppUiTheme.SMART_CONTROL -> Color(0xFFD6DAE0)
+        uiTheme == AppUiTheme.ONE_UI -> Color(0xFFD6D6DA)
+        else -> Color(0xFFB6BCC6)
+    }
+
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .clip(shape)
+            .background(bgColor)
+            .border(width = if (selected) 1.5.dp else 1.dp, color = borderColor, shape = shape)
+            .clickable { performSystemHaptic(chipContext, chipView, stronger = false); onClick() }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun formatMediaTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return "%02d:%02d".format(mins, secs)
+}
+
+@Composable
+private fun MediaCustomActionButton(
+    action: MediaCustomAction,
+    tint: Color,
+    containerColor: Color = Color.Transparent,
+    buttonSize: Dp = 36.dp,
+    iconSize: Dp = 20.dp,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .background(containerColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (action.icon != null) {
+            Image(
+                bitmap = action.icon.asImageBitmap(),
+                contentDescription = action.label.ifBlank { action.action },
+                colorFilter = ColorFilter.tint(tint),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(iconSize)
+            )
+        } else {
+            val initial = action.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
+            Text(
+                text = initial,
+                color = tint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun SystemMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    deviceLabel: String = "",
+    onOpenNotifPermissionGuide: () -> Unit = {},
+    onOpenOutputSwitcher: () -> Unit = { MediaPlaybackController.openAudioOutputSwitcher(context) }
+) {
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs) {
+        while (media.isPlaying) {
+            tick = android.os.SystemClock.elapsedRealtime()
+            delay(500L)
+        }
+    }
+    val currentPosMs = remember(media, tick) { media.currentPositionMs() }
+    val durationMs = media.durationMs
+    val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    when (LocalAppUiTheme.current) {
+        AppUiTheme.HYPER_OS, AppUiTheme.AUTO -> HyperOsMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.ONE_UI -> OneUiMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.MATERIAL_YOU -> MaterialYouMediaPlayerCard(context, media, currentPosMs, durationMs, progress, deviceLabel, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+        AppUiTheme.SMART_CONTROL -> SmartControlMediaPlayerCard(context, media, currentPosMs, durationMs, progress, onOpenNotifPermissionGuide, onOpenOutputSwitcher)
+    }
+}
+
+@Composable
+private fun OneUiMediaOutputIcon(
+    tint: Color = Color.White,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
+
+        // Outer broadcast arc (open on the left for the play triangle)
+        val outerPad = 1.6.dp.toPx()
+        drawArc(
+            color = tint,
+            startAngle = -115f,
+            sweepAngle = 230f,
+            useCenter = false,
+            topLeft = Offset(outerPad, outerPad),
+            size = Size(w - outerPad * 2f, h - outerPad * 2f),
+            style = stroke
+        )
+
+        // Inner right-side wave arc
+        val innerPad = w * 0.25f
+        drawArc(
+            color = tint,
+            startAngle = -56f,
+            sweepAngle = 112f,
+            useCenter = false,
+            topLeft = Offset(innerPad, innerPad),
+            size = Size(w - innerPad * 2f, h - innerPad * 2f),
+            style = stroke
+        )
+
+        // Crisp filled play triangle on the left
+        val tri = Path().apply {
+            moveTo(w * 0.14f, h * 0.30f)
+            lineTo(w * 0.56f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.70f)
+            close()
+        }
+        drawPath(path = tri, color = tint)
+    }
+}
+
+@Composable
+private fun OneUiMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float,
+    deviceLabel: String,
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
+) {
+    val mediaView = LocalView.current
+    val waveAccent = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(0)?.let { Color(it) } ?: Color(0xFF3E91FF)
+    }
+    val waveAccentLight = remember(media.artworkColors) {
+        media.artworkColors.getOrNull(1)?.let { Color(it) } ?: waveAccent.copy(alpha = 0.72f)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "oneUiWave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "oneUiWavePhase"
+    )
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
+    val combinedTitle = if (media.artist.isNotBlank()) "$titleText · ${media.artist}" else titleText
+
+    var barWidthPx by remember { mutableStateOf(1f) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val shownProgress = dragFraction ?: progress
+    val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
+
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF16181E))
+    ) {
+        // Full-bleed album artwork background with dark atmospheric scrim (One UI 8.5/9 player)
+        if (media.artwork != null) {
+            Image(
+                bitmap = media.artwork.asImageBitmap(),
+                contentDescription = titleText,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        MediaPlaybackController.openSourceApp(context)
+                    }
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xA6090B0E),
+                                Color(0xBF0B0D11),
+                                Color(0xD908090C)
+                            )
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF1D222B),
+                                Color(0xFF121418)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Top row: active output device label (left) + output switcher icon (right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = deviceLabel,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenOutputSwitcher()
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    OneUiMediaOutputIcon(
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Centered badge + "Title · Artist"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (media.sourceAppIcon != null) {
+                    Image(
+                        bitmap = media.sourceAppIcon.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.92f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color(0xFF111317),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = combinedTitle,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Signature One UI filled-peak waveform seekbar with glowing white-ringed thumb (tap + drag)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                    .pointerInput(durationMs) {
+                        detectTapGestures { offset ->
+                            if (durationMs > 0L) {
+                                val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                            }
+                        }
+                    }
+                    .pointerInput(durationMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                if (durationMs > 0L) {
+                                    dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                if (durationMs > 0L) {
+                                    change.consume()
+                                    dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onDragEnd = {
+                                val finalF = dragFraction
+                                dragFraction = null
+                                if (finalF != null && durationMs > 0L) {
+                                    performSystemHaptic(context, mediaView, stronger = false)
+                                    MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                }
+                            },
+                            onDragCancel = { dragFraction = null }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val baselineY = size.height * 0.64f
+                    val thumbR = 8.dp.toPx()
+                    val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                    val thumbX = thumbR + usableW * shownProgress
+                    val trackH = 4.5.dp.toPx()
+
+                    // Unplayed straight track on the right
+                    val rightStart = (thumbX + thumbR + 4.dp.toPx()).coerceAtMost(size.width - thumbR)
+                    if (rightStart < size.width - thumbR) {
+                        drawLine(
+                            color = Color(0x66FFFFFF),
+                            start = Offset(rightStart, baselineY),
+                            end = Offset(size.width - thumbR, baselineY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Played filled waveform hills above the left segment
+                    val leftSpan = (thumbX - thumbR).coerceAtLeast(0f)
+                    if (leftSpan > 4f) {
+                        val maxHillH = if (media.isPlaying) 12.dp.toPx() else 5.dp.toPx()
+                        val phase = if (media.isPlaying) wavePhase else 0.7f
+                        val steps = 36
+
+                        // Back soft highlight hill
+                        val backHill = Path().apply {
+                            moveTo(thumbR, baselineY)
+                            for (i in 0..steps) {
+                                val t = i.toFloat() / steps
+                                val x = thumbR + leftSpan * t
+                                val env = sin(t * PI.toFloat())
+                                val peak = (0.5f + 0.5f * sin(t * 3.1f * PI.toFloat() - phase)) * env
+                                lineTo(x, baselineY - peak * maxHillH)
+                            }
+                            lineTo(thumbX, baselineY)
+                            close()
+                        }
+                        drawPath(backHill, color = waveAccentLight.copy(alpha = 0.55f))
+
+                        // Front vibrant hill
+                        val frontHill = Path().apply {
+                            moveTo(thumbR, baselineY)
+                            for (i in 0..steps) {
+                                val t = i.toFloat() / steps
+                                val x = thumbR + leftSpan * t
+                                val env = sin(t * PI.toFloat())
+                                val peak = (0.45f + 0.55f * sin(t * 2.2f * PI.toFloat() - phase * 1.2f + 1.2f)) * env
+                                lineTo(x, baselineY - peak * maxHillH * 0.85f)
+                            }
+                            lineTo(thumbX, baselineY)
+                            close()
+                        }
+                        drawPath(frontHill, color = waveAccent.copy(alpha = 0.85f))
+
+                        // Crisp played baseline
+                        drawLine(
+                            color = waveAccent,
+                            start = Offset(thumbR, baselineY),
+                            end = Offset(thumbX, baselineY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Glowing white-ringed circular thumb
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(waveAccent.copy(alpha = 0.55f), Color.Transparent),
+                            center = Offset(thumbX, baselineY),
+                            radius = thumbR * 2.1f
+                        ),
+                        radius = thumbR * 2.1f,
+                        center = Offset(thumbX, baselineY)
+                    )
+                    drawCircle(color = waveAccent, radius = thumbR, center = Offset(thumbX, baselineY))
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbR,
+                        center = Offset(thumbX, baselineY),
+                        style = Stroke(width = 2.4.dp.toPx())
+                    )
+                }
+            }
+
+            // Timestamps row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
+                    color = Color(0xFFB5BBC6),
+                    fontSize = 11.sp
+                )
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFFB5BBC6),
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // One UI transport row: only Prev / Play / Next have translucent circles; custom actions are plain white icons on outer sides
+            val oneUiLeftAction = media.customActions.getOrNull(0)
+            val oneUiRightAction = media.customActions.getOrNull(1)
+            val oneUiHasCustom = oneUiLeftAction != null || oneUiRightAction != null
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (oneUiHasCustom) 4.dp else 0.dp),
+                horizontalArrangement = if (oneUiHasCustom) Arrangement.SpaceEvenly else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (oneUiHasCustom) {
+                    if (oneUiLeftAction != null) {
+                        MediaCustomActionButton(
+                            action = oneUiLeftAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 42.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(oneUiLeftAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(42.dp))
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x36FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipPrevious(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = stringResource(R.string.cd_prev_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                if (!oneUiHasCustom) Spacer(Modifier.width(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x42FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.togglePlayPause(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                if (!oneUiHasCustom) Spacer(Modifier.width(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x36FFFFFF))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipNext(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.cd_next_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                if (oneUiHasCustom) {
+                    if (oneUiRightAction != null) {
+                        MediaCustomActionButton(
+                            action = oneUiRightAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 42.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(oneUiRightAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(42.dp))
+                    }
+                }
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.media_grant_notif_access),
+                    color = Color(0xFF3E91FF),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HyperOsMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
+) {
+    val mediaView = LocalView.current
+    val c1 = remember(media.artworkColors, media.artwork != null) {
+        media.artworkColors.getOrNull(0)?.let { Color(it) }
+            ?: if (media.artwork != null) Color(0xFF6E7685) else Color(0xFF7B2CBF)
+    }
+    val c2 = remember(media.artworkColors, media.artwork != null) {
+        media.artworkColors.getOrNull(1)?.let { Color(it) }
+            ?: if (media.artwork != null) Color(0xFF4B5260) else Color(0xFF267AF7)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "hyperMediaGlow")
+    val orb1Shift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb1Shift"
+    )
+    val orb2Shift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb2Shift"
+    )
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.84f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowPulse"
+    )
+    // Adapt glow intensity to album artwork brightness (dark covers stay moody, bright covers glow richly)
+    val brightnessScale = (0.36f + media.artworkBrightness * 0.64f).coerceIn(0.38f, 0.94f)
+    val activeAlpha = if (media.isPlaying) brightnessScale * pulse else brightnessScale * 0.50f
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
+    val artistText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) (if (media.isPlaying) stringResource(R.string.media_system_playback) else stringResource(R.string.media_paused))
+        else stringResource(R.string.media_control_active)
+    }
+
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF050507))
+    ) {
+        // Native HyperOS bottom-half ambient glow: strictly <= 50% height with 2 floating horizontal light sources
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val x1 = w * (0.14f + 0.72f * orb1Shift)
+            val x2 = w * (0.86f - 0.72f * orb2Shift)
+            // Soft bottom lip base gradient (zero tint above 54% height)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.54f to Color.Transparent,
+                        0.80f to c1.copy(alpha = activeAlpha * 0.28f),
+                        1.0f to c1.copy(alpha = activeAlpha * 0.58f)
+                    )
+                )
+            )
+            // Floating bottom light source #1 (wide horizontally, tightly capped vertically <= 50% card height)
+            scale(scaleX = 1.65f, scaleY = 0.62f, pivot = Offset(x1, h * 1.04f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c1.copy(alpha = activeAlpha * 0.92f),
+                            c1.copy(alpha = activeAlpha * 0.42f),
+                            Color.Transparent
+                        ),
+                        center = Offset(x1, h * 1.04f),
+                        radius = h * 0.80f
+                    ),
+                    radius = h * 0.80f,
+                    center = Offset(x1, h * 1.04f)
+                )
+            }
+            // Floating bottom light source #2 (counter-drifting secondary hue)
+            scale(scaleX = 1.55f, scaleY = 0.58f, pivot = Offset(x2, h * 1.04f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c2.copy(alpha = activeAlpha * 0.82f),
+                            c2.copy(alpha = activeAlpha * 0.34f),
+                            Color.Transparent
+                        ),
+                        center = Offset(x2, h * 1.04f),
+                        radius = h * 0.74f
+                    ),
+                    radius = h * 0.74f,
+                    center = Offset(x2, h * 1.04f)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1E1F24))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.openSourceApp(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (media.artwork != null) {
+                        Image(
+                            bitmap = media.artwork.asImageBitmap(),
+                            contentDescription = titleText,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color(0xFF8EA8FF),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    if (media.sourceAppMonochromeIcon != null) {
+                        Image(
+                            bitmap = media.sourceAppMonochromeIcon.asImageBitmap(),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(Color.White),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(14.dp)
+                        )
+                    } else if (media.sourceAppIcon != null) {
+                        Image(
+                            bitmap = media.sourceAppIcon.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, Color(0xFF050507), CircleShape)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artistText,
+                        color = Color(0xFF9EA3AE),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = { performSystemHaptic(context, mediaView); onOpenOutputSwitcher() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = stringResource(R.string.audio_device),
+                        tint = Color(0xFFB4B9C4),
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // HyperOS transport controls: evenly spaced across full width when custom actions are present
+            val hyperLeftAction = media.customActions.getOrNull(0)
+            val hyperRightAction = media.customActions.getOrNull(1)
+            val hyperHasCustom = hyperLeftAction != null || hyperRightAction != null
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (hyperHasCustom) 6.dp else 0.dp),
+                horizontalArrangement = if (hyperHasCustom) Arrangement.SpaceBetween else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (hyperHasCustom) {
+                    if (hyperLeftAction != null) {
+                        MediaCustomActionButton(
+                            action = hyperLeftAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 44.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(hyperLeftAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(44.dp))
+                    }
+                }
+                IconButton(
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = stringResource(R.string.cd_prev_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                if (!hyperHasCustom) Spacer(Modifier.width(28.dp))
+                IconButton(
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+                if (!hyperHasCustom) Spacer(Modifier.width(28.dp))
+                IconButton(
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.cd_next_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                if (hyperHasCustom) {
+                    if (hyperRightAction != null) {
+                        MediaCustomActionButton(
+                            action = hyperRightAction,
+                            tint = Color.White,
+                            containerColor = Color.Transparent,
+                            buttonSize = 44.dp,
+                            iconSize = 25.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(hyperRightAction)
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.size(44.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Time + glowing white progress bar + duration (tap + drag scrubbing)
+            var barWidthPx by remember { mutableStateOf(1f) }
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            val shownProgress = dragFraction ?: progress
+            val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
+                    color = Color(0xFF9297A3),
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(24.dp)
+                        .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0L) {
+                                    val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    performSystemHaptic(context, mediaView, stronger = false)
+                                    MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                                }
+                            }
+                        }
+                        .pointerInput(durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (durationMs > 0L) {
+                                        dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (durationMs > 0L) {
+                                        change.consume()
+                                        dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finalF = dragFraction
+                                    dragFraction = null
+                                    if (finalF != null && durationMs > 0L) {
+                                        performSystemHaptic(context, mediaView, stronger = false)
+                                        MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                    }
+                                },
+                                onDragCancel = { dragFraction = null }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val h = 5.2.dp.toPx()
+                        drawLine(
+                            color = Color(0x34FFFFFF),
+                            start = Offset(0f, cy),
+                            end = Offset(size.width, cy),
+                            strokeWidth = h,
+                            cap = StrokeCap.Round
+                        )
+                        val fillEnd = (size.width * shownProgress).coerceAtLeast(if (shownProgress > 0f) h else 0f)
+                        if (fillEnd > 0f) {
+                            val glowTail = (fillEnd - 26.dp.toPx()).coerceAtLeast(0f)
+                            // Authentic Gaussian-blurred soft white comet glow (zero sharp outline)
+                            drawIntoCanvas { canvas ->
+                                val blurPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    style = android.graphics.Paint.Style.STROKE
+                                    strokeCap = android.graphics.Paint.Cap.ROUND
+                                    strokeWidth = h * 1.45f
+                                    maskFilter = BlurMaskFilter(9.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                                    shader = android.graphics.LinearGradient(
+                                        glowTail, cy,
+                                        (fillEnd + 1.dp.toPx()).coerceAtLeast(glowTail + 1f), cy,
+                                        intArrayOf(
+                                            android.graphics.Color.TRANSPARENT,
+                                            android.graphics.Color.argb(140, 255, 255, 255),
+                                            android.graphics.Color.argb(235, 255, 255, 255)
+                                        ),
+                                        floatArrayOf(0f, 0.55f, 1f),
+                                        android.graphics.Shader.TileMode.CLAMP
+                                    )
+                                }
+                                canvas.nativeCanvas.drawLine(glowTail, cy, fillEnd, cy, blurPaint)
+                            }
+                            // Main crisp bar: muted silver-white fading smoothly into pure white at the tip
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color(0xFFA2AAB5),
+                                        0.62f to Color(0xFFC4CCD6),
+                                        1.0f to Color.White
+                                    ),
+                                    startX = 0f,
+                                    endX = fillEnd.coerceAtLeast(1f)
+                                ),
+                                start = Offset(0f, cy),
+                                end = Offset(fillEnd, cy),
+                                strokeWidth = h,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFF9297A3),
+                    fontSize = 11.sp
+                )
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.media_grant_notif_access),
+                    color = Color(0xFF4788FE),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaterialYouMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float,
+    deviceLabel: String,
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
+) {
+    val mediaView = LocalView.current
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val surfaceTint = MaterialTheme.colorScheme.primaryContainer
+
+    val infiniteTransition = rememberInfiniteTransition(label = "m3Wave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavePhase"
+    )
+
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
+    val artistText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) (if (media.isPlaying) stringResource(R.string.media_system_playback) else stringResource(R.string.media_paused))
+        else stringResource(R.string.media_control_active)
+    }
+
+    val cardShape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(surfaceTint)
+            .clickable {
+                performSystemHaptic(context, mediaView, stronger = false)
+                MediaPlaybackController.openSourceApp(context)
+            }
+    ) {
+        if (media.artwork != null) {
+            Image(
+                bitmap = media.artwork.asImageBitmap(),
+                contentDescription = titleText,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x88151A2E),
+                                Color(0xAA101426),
+                                Color(0xCC0D1020)
+                            )
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.28f),
+                                Color(0xFF1A1F33)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Top row: source app icon (left) + M3 tonal output device pill (right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (media.sourceAppIcon != null) {
+                    Image(
+                        bitmap = media.sourceAppIcon.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.9f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = onAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+
+                val thisDeviceStr = stringResource(R.string.this_device)
+                val thisPhoneStr = stringResource(R.string.this_phone)
+                val isPhoneOutput = deviceLabel.isBlank() || deviceLabel.equals(thisDeviceStr, ignoreCase = true) ||
+                    deviceLabel.equals(thisPhoneStr, ignoreCase = true)
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(accent)
+                        .clickable { performSystemHaptic(context, mediaView); onOpenOutputSwitcher() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isPhoneOutput) Icons.Rounded.Smartphone else Icons.Rounded.Headphones,
+                        contentDescription = stringResource(R.string.audio_device),
+                        tint = onAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = deviceLabel,
+                        color = onAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 136.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Middle row: Title/Artist + M3 rounded-square Play/Pause pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artistText,
+                        color = Color(0xFFD6DCE8),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                val playRadius by animateDpAsState(
+                    targetValue = if (media.isPlaying) 15.dp else 24.dp,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+                    label = "m3PlayMorph"
+                )
+                val playShape = RoundedCornerShape(playRadius)
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(46.dp)
+                        .clip(playShape)
+                        .background(accent)
+                        .clickable { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.togglePlayPause(context) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+                        tint = onAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Bottom row: Prev | Squiggly M3 progress bar | Next
+            var barWidthPx by remember { mutableStateOf(1f) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipPrevious(context) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = stringResource(R.string.cd_prev_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                var dragFraction by remember { mutableStateOf<Float?>(null) }
+                val shownProgress = dragFraction ?: progress
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(26.dp)
+                        .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0L) {
+                                    val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    performSystemHaptic(context, mediaView, stronger = false)
+                                    MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                                }
+                            }
+                        }
+                        .pointerInput(durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (durationMs > 0L) {
+                                        dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (durationMs > 0L) {
+                                        change.consume()
+                                        dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finalF = dragFraction
+                                    dragFraction = null
+                                    if (finalF != null && durationMs > 0L) {
+                                        performSystemHaptic(context, mediaView, stronger = false)
+                                        MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                    }
+                                },
+                                onDragCancel = { dragFraction = null }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val thumbX = (size.width * shownProgress).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+                        val amp = if (media.isPlaying) 3.2.dp.toPx() else 0f
+                        val wavelength = 24.dp.toPx()
+
+                        // Played squiggly path
+                        val path = Path()
+                        val steps = 48
+                        val endX = if (durationMs > 0L) thumbX else size.width * 0.35f
+                        for (i in 0..steps) {
+                            val x = endX * i / steps
+                            val y = cy + amp * sin((x / wavelength) * 2f * PI.toFloat() - wavePhase)
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
+                            color = Color.White,
+                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                        )
+
+                        // Remaining straight track
+                        val trackStart = (endX + 6.dp.toPx()).coerceAtMost(size.width)
+                        if (trackStart < size.width) {
+                            drawLine(
+                                color = Color(0x55FFFFFF),
+                                start = Offset(trackStart, cy),
+                                end = Offset(size.width, cy),
+                                strokeWidth = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+
+                        // Vertical pill thumb
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(endX, cy - 7.dp.toPx()),
+                            end = Offset(endX, cy + 7.dp.toPx()),
+                            strokeWidth = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = { performSystemHaptic(context, mediaView, stronger = false); MediaPlaybackController.skipNext(context) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.cd_next_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                media.customActions.take(2).forEach { action ->
+                    Spacer(Modifier.width(6.dp))
+                    MediaCustomActionButton(
+                        action = action,
+                        tint = Color.White,
+                        containerColor = Color.Transparent,
+                        buttonSize = 34.dp,
+                        iconSize = 22.dp,
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.sendCustomAction(action)
+                        }
+                    )
+                }
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.media_grant_notif_access),
+                    color = accent,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartControlMediaPlayerCard(
+    context: Context,
+    media: MediaPlaybackState,
+    currentPosMs: Long,
+    durationMs: Long,
+    progress: Float,
+    onOpenNotifPermissionGuide: () -> Unit,
+    onOpenOutputSwitcher: () -> Unit
+) {
+    val mediaView = LocalView.current
+    val accent = Color(0xFF009CDE)
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
+    val artistText = media.artist.ifBlank {
+        if (media.hasNotificationAccess) (if (media.isPlaying) stringResource(R.string.media_system_playback) else stringResource(R.string.media_paused))
+        else stringResource(R.string.media_control_active)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "sennAcousticRibbon")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sennWavePhase"
+    )
+    val breath by infiniteTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sennBreath"
+    )
+
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF101215))
+            .border(1.dp, Color(0xFF232830), shape)
+    ) {
+        val waveC1 = remember(media.artworkColors) {
+            media.artworkColors.getOrNull(0)?.let { Color(it) } ?: accent
+        }
+        val waveC2 = remember(media.artworkColors) {
+            media.artworkColors.getOrNull(1)?.let { Color(it) } ?: waveC1
+        }
+
+        // Signature Sennheiser acoustic ribbon: pure OLED background, ONLY the wave lines carry dynamic artwork colors
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val baseY = h * 0.57f
+            val activeAmp = if (media.isPlaying) h * 0.155f * breath else h * 0.085f
+            val phase = if (media.isPlaying) wavePhase else 0.65f
+            val shiftFrac = if (media.isPlaying) (wavePhase / (2f * PI.toFloat())) else 0.25f
+
+            val lineCount = 6
+            val steps = 56
+            for (line in 0 until lineCount) {
+                val spread = (line - (lineCount - 1) / 2f) / ((lineCount - 1) / 2f) // -1..1
+                val baseAlpha = (0.82f - kotlin.math.abs(spread) * 0.34f) * (if (media.isPlaying) 1f else 0.52f)
+                val path = Path()
+                for (i in 0..steps) {
+                    val t = i.toFloat() / steps
+                    val x = w * t
+                    // Sculptural Sennheiser standing wave envelope: fuller on left (visible beside right-aligned buttons)
+                    val envelope = sin(t * PI.toFloat()) * (1.15f - 0.32f * t)
+                    val primaryWave = sin(t * 2.3f * PI.toFloat() - phase + spread * 0.52f)
+                    val idleSculpt = sin(t * 1.5f * PI.toFloat() + spread * 0.7f)
+                    val offsetY = if (media.isPlaying) {
+                        spread * activeAmp * (0.42f + 0.58f * envelope) +
+                            primaryWave * activeAmp * 0.56f * envelope
+                    } else {
+                        // Calm sculptural acoustic curve on pause (never a flat straight line)
+                        spread * activeAmp * (0.40f + 0.60f * envelope) +
+                            idleSculpt * activeAmp * 0.48f * envelope
+                    }
+                    val y = baseY + offsetY
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                val a = baseAlpha.coerceIn(0.14f, 0.85f)
+                val gradShift = w * shiftFrac
+                drawPath(
+                    path = path,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            waveC1.copy(alpha = a),
+                            waveC2.copy(alpha = a),
+                            waveC1.copy(alpha = a),
+                            waveC2.copy(alpha = a)
+                        ),
+                        startX = -w + gradShift,
+                        endX = w + gradShift
+                    ),
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Top row: album art + title/artist + Cast audio output switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1A1E24))
+                        .border(1.dp, Color(0xFF2B313B), RoundedCornerShape(10.dp))
+                        .clickable {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.openSourceApp(context)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (media.artwork != null) {
+                        Image(
+                            bitmap = media.artwork.asImageBitmap(),
+                            contentDescription = titleText,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    if (media.sourceAppIcon != null) {
+                        Image(
+                            bitmap = media.sourceAppIcon.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, Color(0xFF101215), CircleShape)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artistText,
+                        color = Color(0xFF9BA1AC),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        performSystemHaptic(context, mediaView)
+                        onOpenOutputSwitcher()
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = stringResource(R.string.audio_device),
+                        tint = accent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Middle row: optional custom actions on the far left, Sennheiser transport controls on the right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    media.customActions.take(2).forEach { action ->
+                        MediaCustomActionButton(
+                            action = action,
+                            tint = Color(0xFFD5DCE6),
+                            containerColor = Color(0xFF1A1E26),
+                            buttonSize = 36.dp,
+                            iconSize = 19.dp,
+                            onClick = {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.sendCustomAction(action)
+                            }
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipPrevious(context)
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = stringResource(R.string.cd_prev_track),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent)
+                            .clickable {
+                                performSystemHaptic(context, mediaView, stronger = false)
+                                MediaPlaybackController.togglePlayPause(context)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    IconButton(
+                        onClick = {
+                            performSystemHaptic(context, mediaView, stronger = false)
+                            MediaPlaybackController.skipNext(context)
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.cd_next_track),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Bottom row: precision thin Sennheiser seekbar (tap + drag scrubbing) + timestamps
+            var barWidthPx by remember { mutableStateOf(1f) }
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            val shownProgress = dragFraction ?: progress
+            val shownPosMs = if (dragFraction != null && durationMs > 0L) (durationMs * dragFraction!!).toLong() else currentPosMs
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(shownPosMs) else "--:--",
+                    color = Color(0xFF9298A3),
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(24.dp)
+                        .onSizeChanged { if (it.width > 0) barWidthPx = it.width.toFloat() }
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0L) {
+                                    val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    performSystemHaptic(context, mediaView, stronger = false)
+                                    MediaPlaybackController.seekTo(context, (durationMs * f).toLong())
+                                }
+                            }
+                        }
+                        .pointerInput(durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (durationMs > 0L) {
+                                        dragFraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (durationMs > 0L) {
+                                        change.consume()
+                                        dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finalF = dragFraction
+                                    dragFraction = null
+                                    if (finalF != null && durationMs > 0L) {
+                                        performSystemHaptic(context, mediaView, stronger = false)
+                                        MediaPlaybackController.seekTo(context, (durationMs * finalF).toLong())
+                                    }
+                                },
+                                onDragCancel = { dragFraction = null }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val r = 5.5.dp.toPx()
+                        val usable = (size.width - r * 2f).coerceAtLeast(1f)
+                        val cx = r + usable * shownProgress
+                        val stroke = 2.6.dp.toPx()
+                        drawLine(
+                            color = Color(0xFF3A3F47),
+                            start = Offset(r, cy),
+                            end = Offset(size.width - r, cy),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = accent,
+                            start = Offset(r, cy),
+                            end = Offset(cx, cy),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = accent.copy(alpha = 0.28f),
+                            radius = r * 1.75f,
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            color = accent,
+                            radius = r,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (durationMs > 0L) formatMediaTime(durationMs) else "--:--",
+                    color = Color(0xFF9298A3),
+                    fontSize = 11.sp
+                )
+            }
+
+            if (!media.hasNotificationAccess) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.media_grant_notif_access),
+                    color = accent,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        performSystemHaptic(context, mediaView, stronger = false)
+                        onOpenNotifPermissionGuide()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SennheiserNoiseControlCard(
+    state: HeadphoneState,
+    onApply: (SennheiserNoiseMode, Int) -> Unit,
+    onRefresh: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    val isOneUi = uiTheme == AppUiTheme.ONE_UI
+    val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+    val isM3E = uiTheme == AppUiTheme.MATERIAL_YOU
+    val isHyperOs = !isOneUi && !isScp && !isM3E
+
+    val accentColor = when {
+        isScp -> Color(0xFF009CDE)
+        isOneUi -> Color(0xFF3E91FF)
+        isM3E -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val onAccentColor = if (isM3E) MaterialTheme.colorScheme.onPrimary else Color.White
+
+    var sliderFloat by remember { mutableFloatStateOf(state.sennheiserTransparencyLevel.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetentBucket by remember { mutableIntStateOf(-1) }
+    var sliderWidthPx by remember { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(state.sennheiserTransparencyLevel, isDragging) {
+        if (!isDragging) {
+            sliderFloat = state.sennheiserTransparencyLevel.toFloat()
+        }
+    }
+
+    val displayedMode = if (isDragging) SennheiserNoiseMode.CUSTOM else state.sennheiserNoiseMode
+    val isOff = displayedMode == SennheiserNoiseMode.OFF
+    val isCustom = displayedMode == SennheiserNoiseMode.CUSTOM
+    val isAdaptive = displayedMode == SennheiserNoiseMode.ADAPTIVE
+
+    val displayedLevel = sliderFloat.roundToInt().coerceIn(0, 100)
+    val ancPercent = if (isOff) 0 else ((50 - displayedLevel).coerceAtLeast(0) * 2)
+    val transparencyPercent = if (isOff) 0 else ((displayedLevel - 50).coerceAtLeast(0) * 2)
+    val transparencyFrac = (sliderFloat / 100f).coerceIn(0f, 1f)
+
+    // Smoothly animate right-side wave opening (ANC 100% -> flat beam; 100% Transp -> wide wave)
+    val targetRightSpread = when (displayedMode) {
+        SennheiserNoiseMode.OFF -> 0.72f
+        SennheiserNoiseMode.ADAPTIVE -> 0.56f
+        SennheiserNoiseMode.CUSTOM -> 0.06f + 0.76f * transparencyFrac
+    }
+    val rightSpread by animateFloatAsState(
+        targetValue = targetRightSpread,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "sennRightSpread"
+    )
+
+    val targetOffBlend = if (isOff) 1f else 0f
+    val offBlend by animateFloatAsState(
+        targetValue = targetOffBlend,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "sennOffBlend"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "sennWaveAnim")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sennWavePhase"
+    )
+
+    // Theme-harmonized acoustic ribbon colors
+    val cyanBright = when {
+        isM3E -> accentColor
+        isScp -> Color(0xFF00B4FF)
+        else -> lerp(Color(0xFF00B4FF), accentColor, 0.35f)
+    }
+    val cyanDeep = when {
+        isM3E -> lerp(accentColor, Color.Black, 0.45f)
+        isScp -> Color(0xFF005C99)
+        else -> lerp(Color(0xFF005C99), accentColor, 0.35f)
+    }
+    val offBright = Color(0xFFB8BEC8)
+    val offDeep = Color(0xFF454B54)
+
+    val activeBright = lerp(cyanBright, offBright, offBlend)
+    val activeDeep = lerp(cyanDeep, offDeep, offBlend)
+
+    SectionCard(title = stringResource(R.string.section_noise_control)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = if (isOff) MaterialTheme.colorScheme.onSurfaceVariant else accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.label_ambient_sound_control),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+
+                if (state.isConnected && !state.isTestMode) {
+                    IconButton(
+                        onClick = {
+                            performSystemHaptic(context, view, stronger = false)
+                            onRefresh()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.cd_sync_state),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // 3-way mode selector adapted to each UI theme:
+            // - HyperOS: 14dp rounded outline chip with tinted blue fill + 1.5dp accent border
+            // - One UI: fully rounded pill (CircleShape) with soft fill / solid blue active fill
+            // - Smart Control Plus (SCP): original 8dp solid blue active button, borderless inactive
+            // - M3 Expressive: morphing corner pill (20dp active / 12dp inactive) with M3E dynamic primary
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SennheiserNoiseMode.entries.forEach { mode ->
+                    val selected = displayedMode == mode
+                    val cornerDp by animateDpAsState(
+                        targetValue = when {
+                            isOneUi -> 22.dp
+                            isScp -> 8.dp
+                            isM3E -> if (selected) 20.dp else 12.dp
+                            else -> 14.dp // HyperOS
+                        },
+                        animationSpec = tween(200),
+                        label = "sennSegCorner"
+                    )
+                    val targetBg = when {
+                        isHyperOs -> if (selected) accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.03f)
+                        isOneUi -> if (selected) accentColor else Color.White.copy(alpha = 0.08f)
+                        isScp -> if (selected) accentColor else Color.Transparent
+                        else -> if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    }
+                    val targetBorder = when {
+                        isHyperOs -> if (selected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+                        else -> Color.Transparent
+                    }
+                    val targetBorderWidth = if (isHyperOs) (if (selected) 1.5.dp else 1.dp) else 0.dp
+                    val targetText = when {
+                        isHyperOs -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                        isOneUi -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
+                        isScp -> if (selected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                        else -> if (selected) onAccentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    val bgColor by animateColorAsState(targetValue = targetBg, animationSpec = tween(200), label = "sennSegBg")
+                    val borderColor by animateColorAsState(targetValue = targetBorder, animationSpec = tween(200), label = "sennSegBorder")
+                    val textColor by animateColorAsState(targetValue = targetText, animationSpec = tween(200), label = "sennSegText")
+                    val segShape = RoundedCornerShape(cornerDp)
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(segShape)
+                            .background(bgColor)
+                            .then(
+                                if (targetBorderWidth > 0.dp) Modifier.border(targetBorderWidth, borderColor, segShape)
+                                else Modifier
+                            )
+                            .clickable {
+                                performSystemHaptic(context, view, stronger = false)
+                                onApply(mode, displayedLevel)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(mode.labelRes),
+                            color = textColor,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Smart Control Plus style acoustic wave ribbon
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(108.dp)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val cy = h / 2f
+
+                    // Subtle vertical center axis
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.16f),
+                        start = Offset(w / 2f, 2.dp.toPx()),
+                        end = Offset(w / 2f, h - 2.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+
+                    val maxHalfHeight = h * 0.40f
+                    val strandCount = 13
+                    val halfCount = strandCount / 2
+                    val steps = 64
+
+                    for (idx in -halfCount..halfCount) {
+                        val u = idx.toFloat() / halfCount.toFloat()
+                        val absU = abs(u)
+                        val strandColor = lerp(activeDeep, activeBright, absU)
+                            .copy(alpha = 0.26f + 0.70f * absU)
+                        val strokeW = (0.85f + 0.65f * absU).dp.toPx()
+
+                        val path = Path()
+                        for (s in 0..steps) {
+                            val t = s.toFloat() / steps.toFloat()
+                            val x = t * w
+
+                            val centerDist = (t - 0.50f) / 0.18f
+                            val pinch = 1f - 0.88f * exp((-centerDist * centerDist).toDouble()).toFloat()
+                            val leftEnv = (0.78f + 0.22f * sin(t * 2.0 * PI * 1.4).toFloat()) * pinch
+                            val rightEnv = if (t >= 0.50f) {
+                                val rightT = ((t - 0.50f) / 0.50f).coerceIn(0f, 1f)
+                                val smoothOpen = rightT * rightT * (3f - 2f * rightT)
+                                0.08f + rightSpread * smoothOpen
+                            } else {
+                                leftEnv
+                            }
+                            val activeEnv = if (t < 0.50f) leftEnv else rightEnv
+
+                            val offCrest1 = exp(-(((t - 0.14f) / 0.16f) * ((t - 0.14f) / 0.16f)).toDouble()).toFloat()
+                            val offCrest2 = exp(-(((t - 0.51f) / 0.14f) * ((t - 0.51f) / 0.14f)).toDouble()).toFloat()
+                            val offCrest3 = exp(-(((t - 0.80f) / 0.18f) * ((t - 0.80f) / 0.18f)).toDouble()).toFloat()
+                            val offEnv = (0.14f + 0.72f * offCrest1 + 0.86f * offCrest2 + 0.52f * offCrest3).coerceAtMost(1.0f)
+
+                            val env = activeEnv * (1f - offBlend) + offEnv * offBlend
+                            val rippleAmp = when {
+                                isOff -> 0.025f
+                                isAdaptive -> 0.055f
+                                else -> 0.035f
+                            }
+                            val ripple = rippleAmp * sin(
+                                (t * 2.0 * PI * 1.5).toFloat() + wavePhase + u * 0.5f
+                            )
+                            val y = cy + u * maxHalfHeight * (env + ripple)
+                            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
+                            color = strandColor,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Bipolar readout: ANC 100% | 0% Прозорість <-> ANC 0% | 0% Прозорість <-> ANC 0% | 100% Прозорість
+            val mutedText = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ANC $ancPercent%",
+                    color = if (isCustom && ancPercent > 0) accentColor else mutedText,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (isCustom && ancPercent > 0) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = 16.sp
+                )
+                Text(
+                    text = stringResource(R.string.trans_pct_prefix_fmt, transparencyPercent),
+                    color = if (isCustom && transparencyPercent > 0) accentColor else mutedText,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (isCustom && transparencyPercent > 0) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = 16.sp
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Theme-adapted thin bipolar slider:
+            // - Thin track across all themes, active accent fill from center dot outward
+            // - HyperOS: crisp white circular thumb with accent ring
+            // - One UI: soft large white thumb with outer halo
+            // - SCP: original solid Sennheiser blue circular thumb
+            // - M3E: expressive vertical pill thumb in M3 dynamic primary color
+            val displayedSliderFrac = if (isOff) 0.5f else transparencyFrac
+            val mutedThumb = Color(0xFF8C929E)
+            val centerDotColor = if (isCustom) accentColor else mutedThumb
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .alpha(if (isOff) 0.50f else 1f)
+                    .onSizeChanged { sz -> sliderWidthPx = sz.width.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(isCustom) {
+                        if (!isCustom) return@pointerInput
+                        detectTapGestures { offset ->
+                            val padPx = 11.dp.toPx()
+                            val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
+                            val raw = (((offset.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
+                            val snapped = if (abs(raw - 50f) <= 4f) 50 else raw.roundToInt().coerceIn(0, 100)
+                            sliderFloat = snapped.toFloat()
+                            performSystemHaptic(context, view, stronger = false)
+                            onApply(SennheiserNoiseMode.CUSTOM, snapped)
+                        }
+                    }
+                    .pointerInput(isCustom) {
+                        if (!isCustom) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isDragging = true
+                                val padPx = 11.dp.toPx()
+                                val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
+                                sliderFloat = (((offset.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val padPx = 11.dp.toPx()
+                                val usable = (sliderWidthPx - padPx * 2f).coerceAtLeast(1f)
+                                val raw = (((change.position.x - padPx) / usable).coerceIn(0f, 1f) * 100f)
+                                sliderFloat = raw
+                                val bucket = when {
+                                    raw <= 2f -> 0
+                                    abs(raw - 50f) <= 3.5f -> 1
+                                    raw >= 98f -> 2
+                                    else -> -1
+                                }
+                                if (bucket != -1 && bucket != lastDetentBucket) {
+                                    performSystemHaptic(context, view, stronger = false)
+                                }
+                                lastDetentBucket = bucket
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                val snapped = if (abs(sliderFloat - 50f) <= 4f) {
+                                    50
+                                } else {
+                                    sliderFloat.roundToInt().coerceIn(0, 100)
+                                }
+                                sliderFloat = snapped.toFloat()
+                                lastDetentBucket = -1
+                                performSystemHaptic(context, view, stronger = false)
+                                onApply(SennheiserNoiseMode.CUSTOM, snapped)
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                lastDetentBucket = -1
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val padPx = 11.dp.toPx()
+                    val leftX = padPx
+                    val rightX = size.width - padPx
+                    val centerX = (leftX + rightX) / 2f
+                    val cy = size.height / 2f
+                    val thumbX = leftX + (rightX - leftX) * displayedSliderFrac
+
+                    // Thin base track
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.20f),
+                        start = Offset(leftX, cy),
+                        end = Offset(rightX, cy),
+                        strokeWidth = 2.5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    // Active accent fill from center dot outward toward thumb
+                    if (isCustom && abs(thumbX - centerX) > 1f) {
+                        drawLine(
+                            color = accentColor,
+                            start = Offset(centerX, cy),
+                            end = Offset(thumbX, cy),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Center detent dot
+                    drawCircle(
+                        color = centerDotColor,
+                        radius = 3.5.dp.toPx(),
+                        center = Offset(centerX, cy)
+                    )
+
+                    // Theme-specific thumb
+                    if (!isOff) {
+                        when {
+                            isM3E -> {
+                                // M3 Expressive vertical rounded handle
+                                val barW = 4.dp.toPx()
+                                val barH = 22.dp.toPx()
+                                drawRoundRect(
+                                    color = if (isCustom) accentColor else mutedThumb,
+                                    topLeft = Offset(thumbX - barW / 2f, cy - barH / 2f),
+                                    size = Size(barW, barH),
+                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                )
+                            }
+                            isOneUi -> {
+                                // One UI soft halo + crisp white circular thumb
+                                if (isCustom) {
+                                    drawCircle(
+                                        color = accentColor.copy(alpha = 0.26f),
+                                        radius = 12.dp.toPx(),
+                                        center = Offset(thumbX, cy)
+                                    )
+                                }
+                                drawCircle(
+                                    color = if (isCustom) Color.White else mutedThumb,
+                                    radius = 8.5.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                            isHyperOs -> {
+                                // HyperOS white circular thumb with thin accent border
+                                drawCircle(
+                                    color = if (isCustom) Color.White else mutedThumb,
+                                    radius = 8.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                                if (isCustom) {
+                                    drawCircle(
+                                        color = accentColor,
+                                        radius = 8.dp.toPx(),
+                                        center = Offset(thumbX, cy),
+                                        style = Stroke(width = 2.dp.toPx())
+                                    )
+                                }
+                            }
+                            else -> {
+                                // Smart Control Plus original solid blue circular thumb
+                                drawCircle(
+                                    color = if (isCustom) accentColor else mutedThumb,
+                                    radius = 8.5.dp.toPx(),
+                                    center = Offset(thumbX, cy)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+
+        }
+    }
+}
+
+/**
+ * Fires gentle linear-motor haptic feedback synced with Android & Xiaomi HyperOS system settings:
+ * - Respects Settings.System.HAPTIC_FEEDBACK_ENABLED (disabled -> silent).
+ * - Scales amplitude by HyperOS `haptic_feedback_infinite_intensity` (or `haptic_feedback_intensity`).
+ * - Uses PRIMITIVE_LOW_TICK / PRIMITIVE_TICK on Android 12+ linear motors instead of heavy KEYBOARD_TAP.
+ */
+private fun performSystemHaptic(context: Context, view: View, stronger: Boolean = false) {
+    try {
+        val cr = context.contentResolver
+        val enabled = Settings.System.getInt(cr, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
+        if (enabled == 0) return
+
+        val infiniteIntensity = runCatching {
+            Settings.System.getFloat(cr, "haptic_feedback_infinite_intensity", -1f)
+        }.getOrDefault(-1f)
+
+        val levelFactor = when {
+            infiniteIntensity >= 0f -> (infiniteIntensity / 1.5f).coerceIn(0f, 1f)
+            else -> {
+                val intLevel = runCatching {
+                    Settings.System.getInt(cr, "haptic_feedback_intensity", 2)
+                }.getOrDefault(2)
+                (intLevel / 3f).coerceIn(0f, 1f)
+            }
+        }
+        if (levelFactor <= 0.01f) return
+
+        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        val vibrator = vm?.defaultVibrator
+        if (vibrator != null && vibrator.hasVibrator()) {
+            val primitive = when {
+                !stronger && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) ->
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) ->
+                    VibrationEffect.Composition.PRIMITIVE_TICK
+                else -> -1
+            }
+            if (primitive != -1) {
+                val baseScale = if (stronger) 0.42f else 0.26f
+                val finalScale = (baseScale * levelFactor).coerceIn(0.10f, 0.55f)
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(primitive, finalScale)
+                    .compose()
+                vibrator.vibrate(effect)
+                return
+            }
+        }
+
+        // Lightest built-in View fallback
+        view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
+    } catch (_: Throwable) {
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable {
+                performSystemHaptic(context, view, stronger = false)
+                onClick()
+            }
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 19.sp
+            )
+            Text(
+                text = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+private fun requestAddQuickSettingsTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val statusBarManager = context.getSystemService(StatusBarManager::class.java)
+        if (statusBarManager != null) {
+            runCatching {
+                statusBarManager.requestAddTileService(
+                    ComponentName(context, HeadphoneQuickTileService::class.java),
+                    context.getString(R.string.qs_tile_label),
+                    AndroidIcon.createWithResource(context, R.drawable.ic_accentum_plus),
+                    context.mainExecutor
+                ) { resultCode ->
+                    when (resultCode) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
+                            Toast.makeText(context, context.getString(R.string.qs_tile_added), Toast.LENGTH_SHORT).show()
+                        }
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                            Toast.makeText(context, context.getString(R.string.qs_tile_already), Toast.LENGTH_SHORT).show()
+                        }
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
+                            // User cancelled the system dialog
+                        }
+                        else -> {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.qs_tile_manual_hint),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+                return
+            }
+        }
+    }
+    Toast.makeText(
+        context,
+        context.getString(R.string.qs_tile_manual_hint),
+        Toast.LENGTH_LONG
+    ).show()
+}
