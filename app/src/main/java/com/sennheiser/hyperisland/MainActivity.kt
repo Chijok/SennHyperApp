@@ -696,15 +696,19 @@ private fun SennHyperAppRoot(
                             source = BatterySource.SIMULATED,
                             lastUpdatedMs = System.currentTimeMillis()
                         )
-                        else -> state.copy(
-                            isConnected = false,
-                            isTestMode = false,
-                            model = previewModel,
-                            batteryLevel = -1,
-                            codecName = "",
-                            codecStatusNote = "",
-                            source = BatterySource.UNKNOWN
-                        )
+                        else -> {
+                            val lastRealModel = prefs.resolveLastConnectedModel()
+                            state.copy(
+                                isConnected = false,
+                                isTestMode = false,
+                                deviceName = prefs.lastConnectedDeviceName,
+                                model = lastRealModel,
+                                batteryLevel = -1,
+                                codecName = "",
+                                codecStatusNote = "",
+                                source = BatterySource.UNKNOWN
+                            )
+                        }
                     }
                     StatsTabContent(
                     context = context,
@@ -3151,7 +3155,7 @@ private fun HyperIslandPreview(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(154.dp)
-                        .graphicsLayer { alpha = if (isConnected) 1f else 0.42f }
+                        .graphicsLayer { alpha = if (isConnected) 1f else 0.55f }
                 )
             }
 
@@ -3226,7 +3230,7 @@ private fun HyperIslandPreview(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(36.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -3258,7 +3262,7 @@ private fun HyperIslandPreview(
                             imageVector = Icons.Rounded.Headphones,
                             contentDescription = null,
                             tint = if (isConnected) Color(tokens.onSurface) else Color(tokens.onSurfaceVariant),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     Spacer(Modifier.width(8.dp))
