@@ -22,6 +22,7 @@ import android.os.VibratorManager
 import android.view.View
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
