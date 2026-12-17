@@ -234,6 +234,11 @@ import kotlin.math.roundToInt
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.sennheiser.hyperisland.R
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 
 private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
 private const val DEV_CHIJOK_URL = "https://github.com/Chijok"
@@ -472,6 +477,63 @@ private fun SennHyperAppRoot(
     val statsScrollState = rememberScrollState()
     val appearanceScrollState = rememberScrollState()
     val settingsScrollState = rememberScrollState()
+
+    // Pull-down to expand top headphone showcase in Stats tab (Smart Control style)
+    val statsHeroExpandAnim = remember { Animatable(0f) }
+    val heroDragRangePx = with(LocalDensity.current) { 210.dp.toPx() }
+    val statsPullNestedScroll = remember(statsScrollState, heroDragRangePx, pagerScope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < 0f && statsHeroExpandAnim.value > 0f) {
+                    val current = statsHeroExpandAnim.value
+                    val next = (current + available.y / heroDragRangePx).coerceIn(0f, 1f)
+                    val consumedY = (next - current) * heroDragRangePx
+                    pagerScope.launch { statsHeroExpandAnim.snapTo(next) }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f && statsScrollState.value == 0) {
+                    val current = statsHeroExpandAnim.value
+                    if (current < 1f) {
+                        val next = (current + (available.y * 0.85f) / heroDragRangePx).coerceIn(0f, 1f)
+                        pagerScope.launch { statsHeroExpandAnim.snapTo(next) }
+                        return Offset(0f, available.y)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val cur = statsHeroExpandAnim.value
+                if (cur > 0.001f && cur < 0.999f) {
+                    val target = when {
+                        available.y > 420f -> 1f
+                        available.y < -420f -> 0f
+                        cur >= 0.35f -> 1f
+                        else -> 0f
+                    }
+                    pagerScope.launch {
+                        statsHeroExpandAnim.animateTo(
+                            targetValue = target,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    }
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
     var diagnosticsScrollY by remember { mutableIntStateOf(0) }
     var highlightNotifPermsToken by remember { mutableIntStateOf(0) }
     var highlightNotifPerms by remember { mutableStateOf(false) }
@@ -598,6 +660,7 @@ private fun SennHyperAppRoot(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (tab == AppTab.STATS) Modifier.nestedScroll(statsPullNestedScroll) else Modifier)
                 .verticalScroll(tabScrollState)
                 .padding(
                     start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
@@ -642,6 +705,19 @@ private fun SennHyperAppRoot(
                     displayMode = batteryDisplayMode,
                     colorTheme = batteryColorTheme,
                     autoHideSeconds = autoHideSeconds.roundToInt(),
+                    heroExpandFraction = statsHeroExpandAnim.value,
+                    onToggleHeroExpand = {
+                        val target = if (statsHeroExpandAnim.value >= 0.5f) 0f else 1f
+                        pagerScope.launch {
+                            statsHeroExpandAnim.animateTo(
+                                targetValue = target,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    },
                     blockOrder = statsBlockOrder,
                     isEditingOrder = isEditingStatsOrder,
                     onToggleEditOrder = { isEditingStatsOrder = !isEditingStatsOrder },
@@ -866,6 +942,8 @@ private fun StatsTabContent(
     displayMode: BatteryDisplayMode,
     colorTheme: BatteryColorTheme,
     autoHideSeconds: Int,
+    heroExpandFraction: Float = 0f,
+    onToggleHeroExpand: () -> Unit = {},
     blockOrder: List<String>,
     isEditingOrder: Boolean,
     onToggleEditOrder: () -> Unit,
@@ -875,12 +953,17 @@ private fun StatsTabContent(
 ) {
     val view = LocalView.current
 
-    // Fixed top section: Hyper Island preview + Test/Hide buttons
+    // Fixed top section: Pull-to-expand Hero showcase / Hyper Island preview + Test/Hide buttons
     HyperIslandPreview(
         context = context,
         state = state,
         displayMode = displayMode,
-        colorTheme = colorTheme
+        colorTheme = colorTheme,
+        expandFraction = heroExpandFraction,
+        onToggleExpand = {
+            performSystemHaptic(context, view, stronger = false)
+            onToggleHeroExpand()
+        }
     )
 
     Row(
@@ -2888,11 +2971,14 @@ private fun HyperIslandPreview(
     context: Context,
     state: HeadphoneState,
     displayMode: BatteryDisplayMode,
-    colorTheme: BatteryColorTheme
+    colorTheme: BatteryColorTheme,
+    expandFraction: Float = 0f,
+    onToggleExpand: () -> Unit = {}
 ) {
     val isConnected = state.isConnected
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else -1
-    val codecLabel = if (isConnected && !state.isTestMode) state.codecName else state.codecName
+    val codecLabel = state.codecName
+    val f = expandFraction.coerceIn(0f, 1f)
 
     val leftBmp = remember(isConnected, state.model, displayLevel, displayMode, colorTheme) {
         if (!isConnected) {
@@ -2928,66 +3014,239 @@ private fun HyperIslandPreview(
     }
 
     val tokens = DesignSystem.forTheme(LocalAppUiTheme.current, context)
-    val previewShape = RoundedCornerShape(tokens.cardCornerDp.dp)
+    val accentColor = MaterialTheme.colorScheme.primary
+    val previewShape = RoundedCornerShape(lerp(tokens.cardCornerDp.dp, 26.dp, f))
+    val compactAlpha = (1f - f * 2.4f).coerceIn(0f, 1f)
+    val expandedAlpha = ((f - 0.22f) / 0.78f).coerceIn(0f, 1f)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = lerp(70.dp, 316.dp, f))
             .clip(previewShape)
             .background(Color(tokens.islandBackground))
             .border(1.dp, Color(tokens.islandStroke), previewShape)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .clickable(onClick = onToggleExpand)
+            .padding(
+                horizontal = lerp(16.dp, 20.dp, f),
+                vertical = lerp(12.dp, 18.dp, f)
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Image(
-                bitmap = leftBmp,
-                contentDescription = if (isConnected) state.model.displayName else stringResource(R.string.status_disconnected),
-                modifier = Modifier.size(46.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when {
-                        !isConnected -> stringResource(R.string.status_disconnected)
-                        displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && displayLevel in 0..100 ->
-                            "$displayLevel% · ${state.model.displayName}"
-                        else -> state.model.displayName
-                    },
-                    color = Color(tokens.onSurface),
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold
+        if (compactAlpha > 0.01f) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = compactAlpha }
+            ) {
+                Image(
+                    bitmap = leftBmp,
+                    contentDescription = if (isConnected) state.model.displayName else stringResource(R.string.status_disconnected),
+                    modifier = Modifier.size(46.dp)
                 )
-                Text(
-                    text = if (!isConnected) {
-                        stringResource(R.string.status_headphones_disconnected)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            !isConnected -> stringResource(R.string.status_disconnected)
+                            displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && displayLevel in 0..100 ->
+                                "$displayLevel% · ${state.model.displayName}"
+                            else -> state.model.displayName
+                        },
+                        color = Color(tokens.onSurface),
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (!isConnected) {
+                            stringResource(R.string.status_headphones_disconnected)
+                        } else {
+                            listOfNotNull(
+                                state.ancDisplayShortLabel(LocalContext.current).takeIf { state.model.supportsAnc },
+                                codecLabel.takeIf { it.isNotBlank() },
+                                if (displayLevel in 0..100) stringResource(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
+                            ).joinToString(" · ")
+                        },
+                        color = Color(tokens.onSurfaceVariant),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Image(
+                    bitmap = rightBmp,
+                    contentDescription = if (isConnected && displayLevel in 0..100) stringResource(R.string.battery_desc_fmt, displayLevel) else stringResource(R.string.status_disconnected),
+                    modifier = if (isConnected && (
+                            displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                                displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                            )
+                    ) {
+                        Modifier.width(56.dp).height(34.dp)
                     } else {
-                        listOfNotNull(
-                            state.ancDisplayShortLabel(LocalContext.current).takeIf { state.model.supportsAnc },
-                            codecLabel.takeIf { it.isNotBlank() },
-                            if (displayLevel in 0..100) stringResource(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
-                        ).joinToString(" · ")
-                    },
-                    color = Color(tokens.onSurfaceVariant),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                        Modifier.size(44.dp)
+                    }
                 )
             }
-            Image(
-                bitmap = rightBmp,
-                contentDescription = if (isConnected && displayLevel in 0..100) stringResource(R.string.battery_desc_fmt, displayLevel) else stringResource(R.string.status_disconnected),
-                modifier = if (isConnected && (
-                        displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-                            displayMode == BatteryDisplayMode.ONE_UI_BATTERY
-                        )
-                ) {
-                    Modifier.width(56.dp).height(34.dp)
-                } else {
-                    Modifier.size(44.dp)
+        }
+
+        if (expandedAlpha > 0.01f) {
+            val ringColor = if (!isConnected) {
+                Color(tokens.onSurfaceVariant).copy(alpha = 0.35f)
+            } else {
+                when (colorTheme) {
+                    BatteryColorTheme.DYNAMIC -> when {
+                        displayLevel in 0..19 -> Color(0xFFFF4D4F)
+                        displayLevel in 20..39 -> Color(0xFFFFB020)
+                        else -> Color(0xFF34C759)
+                    }
+                    else -> accentColor
                 }
-            )
+            }
+            val sweepAngle = if (isConnected && displayLevel in 0..100) (displayLevel / 100f) * 360f else 0f
+            val heroTitle = if (isConnected) {
+                state.deviceName.ifBlank { state.model.fullTitle() }
+            } else {
+                stringResource(R.string.status_disconnected)
+            }
+            val btStatusText = if (isConnected) {
+                if (codecLabel.isNotBlank()) "Bluetooth · $codecLabel" else "Bluetooth"
+            } else {
+                stringResource(R.string.status_headphones_disconnected)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = expandedAlpha
+                        val sc = 0.90f + 0.10f * expandedAlpha
+                        scaleX = sc
+                        scaleY = sc
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(lerp(110.dp, 180.dp, f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = state.model.imageRes),
+                        contentDescription = heroTitle,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(lerp(110.dp, 176.dp, f))
+                            .graphicsLayer { alpha = if (isConnected) 1f else 0.42f }
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = heroTitle,
+                    color = Color(tokens.onSurface),
+                    fontSize = 23.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bluetooth,
+                            contentDescription = null,
+                            tint = if (isConnected) accentColor else Color(tokens.onSurfaceVariant),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = btStatusText,
+                            color = if (isConnected) accentColor else Color(tokens.onSurfaceVariant),
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 3.2.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx)
+                                )
+                                if (sweepAngle > 0f) {
+                                    drawArc(
+                                        color = ringColor,
+                                        startAngle = -90f,
+                                        sweepAngle = sweepAngle,
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Headphones,
+                                contentDescription = null,
+                                tint = if (isConnected) Color(tokens.onSurface) else Color(tokens.onSurfaceVariant),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (isConnected && displayLevel in 0..100) "$displayLevel%" else "—",
+                            color = Color(tokens.onSurface),
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(tokens.onSurfaceVariant).copy(alpha = 0.28f))
+                    )
+                }
+            }
         }
     }
 }

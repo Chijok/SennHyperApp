@@ -130,7 +130,7 @@
             android:name=".qs.HeadphoneQuickTileService"
             android:exported="true"
             android:icon="@drawable/ic_accentum_plus"
-            android:label="Навушники"
+            android:label="@string/qs_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
