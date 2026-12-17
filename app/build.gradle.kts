@@ -12,8 +12,8 @@ android {
         applicationId = "com.sennheiser.hyperisland"
         minSdk = 31
         targetSdk = 36
-        versionCode = 118
-        versionName = "1.22.4"
+        versionCode = 120
+        versionName = "1.23.0"
         manifestPlaceholders["appName"] = "SennHyperApp"
     }
 
@@ -64,6 +64,12 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    dependenciesInfo {
+        // Disables dependency metadata block so F-Droid builds are reproducible
+        includeInApk = false
+        includeInBundle = false
     }
 }
 

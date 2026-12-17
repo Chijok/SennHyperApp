@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
+import com.sennheiser.hyperisland.R
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
@@ -58,20 +59,20 @@ object LiveUpdatesCompat {
         runCatching { context.startActivity(fallback) }
     }
 
-    fun formatCriticalText(mode: BatteryDisplayMode, state: HeadphoneState): String {
+    fun formatCriticalText(context: Context, mode: BatteryDisplayMode, state: HeadphoneState): String {
         if (!state.isConnected) return "✕"
-        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel else "—"
+        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
         return when (mode) {
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
                 if (state.model.supportsAnc && state.batteryLevel in 0..100) {
-                    "${state.batteryLevel}% ${state.ancDisplayShortLabel}"
+                    "${state.batteryLevel}% ${state.ancDisplayShortLabel(context)}"
                 } else {
                     batteryPart
                 }
             }
             BatteryDisplayMode.INSIDE_RING_ONLY -> {
-                if (state.model.supportsAnc) state.ancDisplayShortLabel
-                else if (state.batteryLevel in 0..100) "≈${state.estimatedHoursLeft}г"
+                if (state.model.supportsAnc) state.ancDisplayShortLabel(context)
+                else if (state.batteryLevel in 0..100) context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)
                 else batteryPart
             }
             else -> batteryPart
@@ -79,6 +80,7 @@ object LiveUpdatesCompat {
     }
 
     fun apply(
+        context: Context,
         builder: Notification.Builder,
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
@@ -109,15 +111,15 @@ object LiveUpdatesCompat {
         val criticalText: String
 
         if (!state.isConnected) {
-            primaryTitle = "Відключено"
-            secondarySubtitle = "Навушники не підключено"
+            primaryTitle = context.getString(R.string.status_disconnected)
+            secondarySubtitle = context.getString(R.string.status_headphones_disconnected)
             criticalText = "✕"
             builder.setContentTitle(primaryTitle)
             builder.setContentText(secondarySubtitle)
             applyPlatformPromotion(builder, criticalText)
         } else {
-            val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel else "—"
-            criticalText = formatCriticalText(displayMode, state)
+            val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
+            criticalText = formatCriticalText(context, displayMode, state)
 
             if (useCompactStyle) {
                 // Compact Live Update: truly 1-line body (no redundant ANC text since buttons already show active dot)
@@ -131,7 +133,7 @@ object LiveUpdatesCompat {
             } else {
                 // Expanded Live Update: battery + model in title, codec + estimated runtime in body (no redundant ANC text)
                 primaryTitle = "$batteryPart · ${state.model.displayName}"
-                val runtimeLine = if (state.batteryLevel in 0..100) "≈ ${state.estimatedHoursLeft} год роботи" else ""
+                val runtimeLine = if (state.batteryLevel in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
                 val singleLine = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
                 val twoLines = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
                 secondarySubtitle = singleLine

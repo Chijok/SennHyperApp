@@ -24,6 +24,7 @@ import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.prefs.AppPreferences
+import com.sennheiser.hyperisland.R
 
 class IslandOverlayManager(private val context: Context) {
 
@@ -139,7 +140,7 @@ class IslandOverlayManager(private val context: Context) {
 
         val titleView = TextView(context).apply {
             text = if (!state.isConnected) {
-                "Відключено"
+                context.getString(R.string.status_disconnected)
             } else if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && batteryLabel.isNotEmpty()) {
                 "${state.deviceName} · $batteryLabel"
             } else {
@@ -153,15 +154,15 @@ class IslandOverlayManager(private val context: Context) {
 
         val subtitleView = TextView(context).apply {
             text = if (!state.isConnected) {
-                "Навушники не підключено"
+                context.getString(R.string.status_headphones_disconnected)
             } else if (state.batteryLevel in 0..100) {
                 listOfNotNull(
                     state.ancDisplayShortLabel.takeIf { state.model.supportsAnc },
                     state.codecName.takeIf { it.isNotBlank() },
-                    "≈ ${state.estimatedHoursLeft} год"
+                    context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft)
                 ).joinToString(" · ")
             } else {
-                "Підключено по Bluetooth"
+                context.getString(R.string.status_connected)
             }
             setTextColor(tokens.onSurfaceVariant)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)

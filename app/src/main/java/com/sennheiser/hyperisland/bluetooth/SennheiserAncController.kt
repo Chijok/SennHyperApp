@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.sennheiser.hyperisland.R
 
 object SennheiserAncController {
 
@@ -105,7 +106,7 @@ object SennheiserAncController {
                     return@Thread
                 }
                 Log.d(TAG, "Live GAIA v3 session connected to $deviceAddress")
-                mainHandler.post { onDebugStatus("Активний (GAIA v3)") }
+                mainHandler.post { onDebugStatus(context.getString(R.string.status_active_gaia)) }
 
                 // Subscribe to Noise Control (feature 13) and Audio/Codec (feature 4) push notifications,
                 // then request initial state snapshot.
@@ -156,7 +157,7 @@ object SennheiserAncController {
                         onAdaptive = { ad -> curAdaptive = ad },
                         onLevel = { lv -> curLevel = lv },
                         onCodec = { code ->
-                            val (label, note) = mapGaiaCodecByte(code)
+                            val (label, note) = mapGaiaCodecByte(context, code)
                             if (label.isNotBlank() || note.isNotBlank()) {
                                 mainHandler.post { onCodecUpdate(label, note) }
                             }
@@ -186,7 +187,7 @@ object SennheiserAncController {
                                 curAdaptive -> SennheiserNoiseMode.ADAPTIVE
                                 else -> SennheiserNoiseMode.CUSTOM
                             }
-                            val summary = "Live · синхронізовано"
+                            val summary = context.getString(R.string.status_live_synced)
                             mainHandler.post {
                                 onNoiseState(
                                     SennheiserNoiseControlSnapshot(resolvedMode, resolvedLevel),
@@ -207,7 +208,7 @@ object SennheiserAncController {
             } catch (t: Throwable) {
                 if (liveSessionRunning.get() && liveSessionToken == myToken) {
                     Log.w(TAG, "Live GAIA v3 session ended: ${t.message}")
-                    mainHandler.post { onDebugStatus("Зайнятий (SCP)") }
+                    mainHandler.post { onDebugStatus(context.getString(R.string.status_busy_scp)) }
                 }
             } finally {
                 try { socket?.close() } catch (_: Throwable) {}
@@ -329,11 +330,11 @@ object SennheiserAncController {
         onResult: (success: Boolean, statusMessage: String) -> Unit
     ) {
         if (!model.supportsAnc) {
-            onResult(false, "${model.displayName} не підтримує ANC")
+            onResult(false, context.getString(R.string.msg_no_anc_support_fmt, model.displayName))
             return
         }
         if (deviceAddress.isBlank() || deviceAddress.contains("XX")) {
-            onResult(false, "Тестовий режим (немає реального Bluetooth)")
+            onResult(false, context.getString(R.string.msg_no_real_bt))
             return
         }
 
@@ -347,11 +348,11 @@ object SennheiserAncController {
                 return
             }
             HeadphoneBrand.JBL -> {
-                onResult(false, "Перемикайте ANC через JBL Headphones")
+                onResult(false, context.getString(R.string.msg_use_jbl_app))
                 return
             }
             HeadphoneBrand.HOCO -> {
-                onResult(false, "Керування ANC недоступне для Hoco")
+                onResult(false, context.getString(R.string.msg_no_anc_hoco))
                 return
             }
             HeadphoneBrand.SENNHEISER -> {
@@ -373,11 +374,11 @@ object SennheiserAncController {
         onResult: (success: Boolean, statusMessage: String) -> Unit
     ) {
         if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) {
-            onResult(false, "${model.displayName} не підтримує розширене керування шумом Sennheiser")
+            onResult(false, context.getString(R.string.msg_no_senn_noise_fmt, model.displayName))
             return
         }
         if (deviceAddress.isBlank() || deviceAddress.contains("XX")) {
-            onResult(false, "Тестовий режим (немає реального Bluetooth)")
+            onResult(false, context.getString(R.string.msg_no_real_bt))
             return
         }
 
@@ -385,12 +386,12 @@ object SennheiserAncController {
 
         executor.execute {
             val fastStatusText = when (noiseMode) {
-                SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
-                SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
+                SennheiserNoiseMode.OFF -> context.getString(R.string.msg_applied_anc_off)
+                SennheiserNoiseMode.ADAPTIVE -> context.getString(R.string.msg_applied_fmt, context.getString(R.string.senn_adaptive_full))
                 SennheiserNoiseMode.CUSTOM -> {
                     val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
                     val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
-                    "Застосовано: ANC ${ancPct}% · Проз. ${trPct}%"
+                    context.getString(R.string.msg_applied_fmt, context.getString(R.string.senn_anc_trans_fmt, ancPct, trPct))
                 }
             }
 
@@ -447,7 +448,7 @@ object SennheiserAncController {
                 val device = btManager.adapter?.getRemoteDevice(deviceAddress)
                 if (device == null) {
                     mainHandler.removeCallbacks(watchdog)
-                    mainHandler.post { onResult(false, "Пристрій не знайдено") }
+                    mainHandler.post { onResult(false, context.getString(R.string.msg_device_not_found)) }
                     return@execute
                 }
 
@@ -483,12 +484,12 @@ object SennheiserAncController {
                 socket.close()
 
                 val statusText = when (noiseMode) {
-                    SennheiserNoiseMode.OFF -> "Застосовано: Шумопоглинання вимкнено"
-                    SennheiserNoiseMode.ADAPTIVE -> "Застосовано: Адаптивний ANC"
+                    SennheiserNoiseMode.OFF -> context.getString(R.string.msg_applied_anc_off)
+                    SennheiserNoiseMode.ADAPTIVE -> context.getString(R.string.msg_applied_fmt, context.getString(R.string.senn_adaptive_full))
                     SennheiserNoiseMode.CUSTOM -> {
                         val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
                         val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
-                        "Застосовано: ANC ${ancPct}% · Проз. ${trPct}%"
+                        context.getString(R.string.msg_applied_fmt, context.getString(R.string.senn_anc_trans_fmt, ancPct, trPct))
                     }
                 }
                 Log.d(TAG, "Sent Sennheiser GAIA v3 noise control ($noiseMode, level=$clampedLevel) to $deviceAddress")
@@ -501,7 +502,7 @@ object SennheiserAncController {
                 }
                 Log.w(TAG, "Sennheiser GAIA v3 noise control failed: ${t.message}")
                 mainHandler.post {
-                    onResult(false, "Не вдалося надіслати (закрийте Smart Control у фоні)")
+                    onResult(false, context.getString(R.string.msg_send_failed_close_sc))
                 }
             }
         }
@@ -630,7 +631,7 @@ object SennheiserAncController {
                     mainHandler.post {
                         onResult(
                             SennheiserNoiseControlSnapshot(resolvedMode, resolvedLevel),
-                            "Синхронізовано з навушниками"
+                            context.getString(R.string.status_synced_headphones)
                         )
                     }
                 } else {
@@ -767,7 +768,7 @@ object SennheiserAncController {
                 }
 
                 if (parsedCode != null) {
-                    val (label, note) = mapGaiaCodecByte(parsedCode)
+                    val (label, note) = mapGaiaCodecByte(context, parsedCode)
                     Log.d(TAG, "GAIA v3 0x0800 codec byte=0x${parsedCode.toString(16)} -> $label ($note)")
                     mainHandler.post { onResult(label, note) }
                 } else {
@@ -805,7 +806,7 @@ object SennheiserAncController {
         return null
     }
 
-    private fun mapGaiaCodecByte(code: Int): Pair<String, String> {
+    private fun mapGaiaCodecByte(context: Context, code: Int): Pair<String, String> {
         return when (code) {
             0x00 -> "SBC" to ""
             0x01 -> "AAC" to ""
@@ -815,8 +816,8 @@ object SennheiserAncController {
             0x08 -> "aptX Adaptive" to ""
             0x09 -> "aptX Lossless" to ""
             0x0A -> "LC3" to ""
-            0xFF -> "" to "Очікування аудіо (idle)"
-            else -> "Кодек #$code" to ""
+            0xFF -> "" to context.getString(R.string.status_idle_audio)
+            else -> context.getString(R.string.codec_unknown_fmt, code) to ""
         }
     }
 
@@ -849,7 +850,7 @@ object SennheiserAncController {
                 val device = btManager.adapter?.getRemoteDevice(deviceAddress)
                 if (device == null) {
                     mainHandler.removeCallbacks(watchdog)
-                    mainHandler.post { onResult(false, "Пристрій не знайдено") }
+                    mainHandler.post { onResult(false, context.getString(R.string.msg_device_not_found)) }
                     return@execute
                 }
 
@@ -896,13 +897,13 @@ object SennheiserAncController {
                 socket!!.close()
                 mainHandler.removeCallbacks(watchdog)
                 Log.d(TAG, "Sent Soundcore RFCOMM ($mode) to $deviceAddress")
-                mainHandler.post { onResult(true, "Застосовано: ${mode.fullLabel}") }
+                mainHandler.post { onResult(true, context.getString(R.string.msg_applied_fmt, mode.fullLabel(context))) }
             } catch (t: Throwable) {
                 mainHandler.removeCallbacks(watchdog)
                 try { socket?.close() } catch (_: Throwable) {}
                 Log.w(TAG, "Soundcore RFCOMM failed: ${t.message}")
                 mainHandler.post {
-                    onResult(false, "Не вдалося надіслати (закрийте soundcore у фоні)")
+                    onResult(false, context.getString(R.string.msg_send_failed_close_soundcore))
                 }
             }
         }
@@ -946,7 +947,7 @@ object SennheiserAncController {
                 val device = btManager.adapter?.getRemoteDevice(deviceAddress)
                 if (device == null) {
                     mainHandler.removeCallbacks(watchdog)
-                    mainHandler.post { onResult(false, "Пристрій не знайдено") }
+                    mainHandler.post { onResult(false, context.getString(R.string.msg_device_not_found)) }
                     return@execute
                 }
 
@@ -991,13 +992,13 @@ object SennheiserAncController {
                 socket!!.close()
                 mainHandler.removeCallbacks(watchdog)
                 Log.d(TAG, "Sent Sony MDR ($mode, v1=${connectedUuid.toString().lowercase().startsWith(SONY_MDR_V1_PREFIX)}) to $deviceAddress")
-                mainHandler.post { onResult(true, "Застосовано: ${mode.fullLabel}") }
+                mainHandler.post { onResult(true, context.getString(R.string.msg_applied_fmt, mode.fullLabel(context))) }
             } catch (t: Throwable) {
                 mainHandler.removeCallbacks(watchdog)
                 try { socket?.close() } catch (_: Throwable) {}
                 Log.w(TAG, "Sony MDR RFCOMM failed: ${t.message}")
                 mainHandler.post {
-                    onResult(false, "Не вдалося надіслати (закрийте Sound Connect у фоні)")
+                    onResult(false, context.getString(R.string.msg_send_failed_close_sony))
                 }
             }
         }
@@ -1153,7 +1154,7 @@ object SennheiserAncController {
                 try { socket?.close() } catch (_: Throwable) {}
 
                 if (parsedCodecByte != null) {
-                    val (label, note) = mapSonyCodecByte(parsedCodecByte!!)
+                    val (label, note) = mapSonyCodecByte(context, parsedCodecByte!!)
                     Log.d(TAG, "Sony MDR codec byte=0x${parsedCodecByte!!.toString(16)} -> $label ($note)")
                     mainHandler.post { onResult(label, note) }
                 } else {
@@ -1213,9 +1214,9 @@ object SennheiserAncController {
         return result
     }
 
-    private fun mapSonyCodecByte(code: Int): Pair<String, String> {
+    private fun mapSonyCodecByte(context: Context, code: Int): Pair<String, String> {
         return when (code) {
-            0x00 -> "" to "Очікування аудіо (idle)"
+            0x00 -> "" to context.getString(R.string.status_idle_audio)
             0x01 -> "SBC" to ""
             0x02 -> "AAC" to ""
             0x10 -> "LDAC" to ""

@@ -71,6 +71,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.sennheiser.hyperisland.model.AppUiTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.sennheiser.hyperisland.R
 
 @Composable
 fun AudioOutputSwitcherDialog(
@@ -341,7 +343,7 @@ private fun MaterialExpressiveOutputSheet(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Медіа",
+            text = stringResource(R.string.output_media),
             color = Color.White,
             fontSize = 22.sp,
             lineHeight = 28.sp,
@@ -350,7 +352,7 @@ private fun MaterialExpressiveOutputSheet(
         Spacer(Modifier.height(18.dp))
 
         routes.forEach { route ->
-            val displayName = if (!route.isBluetooth && !route.isWired) "Цей телефон" else route.name
+            val displayName = if (!route.isBluetooth && !route.isWired) stringResource(R.string.this_phone) else route.name
             if (route.isSelected) {
                 InteractiveVolumePill(
                     fraction = volumeFraction,
@@ -441,7 +443,7 @@ private fun MaterialExpressiveOutputSheet(
             )
             Spacer(Modifier.width(14.dp))
             Text(
-                text = "Під'єднати пристрій",
+                text = stringResource(R.string.output_pair_device),
                 color = Color.White,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium
@@ -457,7 +459,7 @@ private fun MaterialExpressiveOutputSheet(
         ) {
             if (!hasRoutingPerm) {
                 Text(
-                    text = "Системне меню",
+                    text = stringResource(R.string.output_system_menu),
                     color = accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -476,7 +478,7 @@ private fun MaterialExpressiveOutputSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Готово",
+                    text = stringResource(R.string.btn_done),
                     color = onAccent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -505,7 +507,7 @@ private fun HyperOsOutputSheet(
     onHaptic: (stronger: Boolean) -> Unit
 ) {
     val cardShape = RoundedCornerShape(32.dp)
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Не відтворюється" }
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_not_playing) }
     val subtitleText = remember(media.artist, media.album) {
         when {
             media.artist.isNotBlank() && media.album.isNotBlank() -> "${media.artist} - ${media.album}"
@@ -612,7 +614,7 @@ private fun HyperOsOutputSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "Попередній трек",
+                            contentDescription = stringResource(R.string.cd_prev_track),
                             tint = Color.White,
                             modifier = Modifier.size(31.dp)
                         )
@@ -623,7 +625,7 @@ private fun HyperOsOutputSheet(
                     ) {
                         Icon(
                             imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                            contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                             tint = Color.White,
                             modifier = Modifier.size(37.dp)
                         )
@@ -634,7 +636,7 @@ private fun HyperOsOutputSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Наступний трек",
+                            contentDescription = stringResource(R.string.cd_next_track),
                             tint = Color.White,
                             modifier = Modifier.size(31.dp)
                         )
@@ -738,7 +740,7 @@ private fun HyperOsOutputSheet(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.VolumeUp,
-                    contentDescription = "Гучність",
+                    contentDescription = stringResource(R.string.cd_volume),
                     tint = Color(0xFF666973),
                     modifier = Modifier.size(18.dp)
                 )
@@ -791,7 +793,7 @@ private fun HyperOsOutputSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Системний перемикач →",
+                    text = stringResource(R.string.output_system_switcher_arrow),
                     color = Color(0xFF8AB4FF),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -823,7 +825,7 @@ private fun OneUiOutputSheet(
     onHaptic: (stronger: Boolean) -> Unit
 ) {
     val cardShape = RoundedCornerShape(28.dp)
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіа для відновлення" }
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_to_resume) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Floating top-right settings gear (One UI Media Output header)
@@ -839,7 +841,7 @@ private fun OneUiOutputSheet(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Налаштування виводу",
+                    contentDescription = stringResource(R.string.cd_output_settings),
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )
@@ -922,7 +924,7 @@ private fun OneUiOutputSheet(
                 ) {
                     Icon(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -933,7 +935,7 @@ private fun OneUiOutputSheet(
 
             // Device cards with embedded white pill slider inside active card
             routes.forEach { route ->
-                val displayName = if (!route.isBluetooth && !route.isWired) "Цей телефон" else route.name
+                val displayName = if (!route.isBluetooth && !route.isWired) stringResource(R.string.this_phone) else route.name
                 val itemBg = if (route.isSelected) Color(0xFF1E222A) else Color(0xFF171B22)
                 Row(
                     modifier = Modifier
@@ -984,7 +986,7 @@ private fun OneUiOutputSheet(
             ) {
                 if (!hasRoutingPerm) {
                     Text(
-                        text = "Системне меню →",
+                        text = stringResource(R.string.output_system_menu_arrow),
                         color = Color(0xFF3E91FF),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -996,7 +998,7 @@ private fun OneUiOutputSheet(
                 }
 
                 Text(
-                    text = "Готово",
+                    text = stringResource(R.string.btn_done),
                     color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1049,14 +1051,14 @@ private fun SmartControlOutputSheet(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Вивід аудіо",
+                    text = stringResource(R.string.output_audio_title),
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = "Готово",
+                text = stringResource(R.string.btn_done),
                 color = accent,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1139,7 +1141,7 @@ private fun SmartControlOutputSheet(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Під'єднати пристрій",
+                    text = stringResource(R.string.output_pair_device),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -1157,7 +1159,7 @@ private fun SmartControlOutputSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Системне",
+                        text = stringResource(R.string.output_system_short),
                         color = accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium

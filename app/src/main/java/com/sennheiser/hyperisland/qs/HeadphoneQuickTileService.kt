@@ -11,8 +11,8 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.R
+import androidx.core.content.ContextCompat
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.prefs.AppPreferences
@@ -72,11 +72,11 @@ class HeadphoneQuickTileService : TileService() {
             val batt = if (rawState.batteryLevel in 0..100) "${rawState.batteryLevel}%" else if (prefs.enableTestMode) "80%" else ""
             val anc = if (model.supportsAnc) rawState.ancDisplayShortLabel else ""
             tile.subtitle = listOf(batt, anc).filter { it.isNotBlank() }.joinToString(" · ")
-                .ifBlank { "Підключено" }
+                .ifBlank { getString(R.string.status_connected) }
         } else {
             tile.state = Tile.STATE_INACTIVE
-            tile.label = "Навушники"
-            tile.subtitle = "Відключено"
+            tile.label = getString(R.string.qs_tile_label)
+            tile.subtitle = getString(R.string.status_disconnected)
         }
         tile.updateTile()
     }

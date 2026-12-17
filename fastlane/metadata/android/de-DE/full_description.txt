@@ -1,0 +1,14 @@
+SennHyperApp zeigt den Akkustand, die geschätzte Laufzeit, den aktiven Bluetooth-Audiocodec (AAC, aptX, aptX HD, aptX Adaptive, LDAC, LC3) und ANC-Steuerung in Xiaomi Hyper Island, Android 16/17 Live Updates, ColorOS/OxygenOS Live Alerts und Samsung One UI Now Bar.
+
+Unterstützte Kopfhörer:
+• Sennheiser (ACCENTUM, MOMENTUM, PXC, HD-Serie) mit Live-GAIA-v3-ANC & Transparenz-Regler
+• soundcore Space-Serie (Space One, Space One Pro, Space Q45, Liberty 4 NC) mit ANC & Codec-Erkennung
+• Sony WH/WF-Serie (WH-1000XM4/XM5/XM6, WF-1000XM4/XM5, LinkBuds, ULT WEAR)
+• JBL & Hoco Kopfhörer (Akku- & Codec-Anzeige)
+
+Funktionen:
+• Keine Internet-Berechtigung — 100 % offline & Open Source (Apache 2.0)
+• Schnelleinstellungen-Kachel & schwebendes Kontrollfeld
+• Eigenes Audioausgabe-Menü & Mediensteuerung
+• UI-Themes: Auto, HyperOS, One UI, Smart Control, Material Expressive
+• Warnungen bei niedrigem Akkustand

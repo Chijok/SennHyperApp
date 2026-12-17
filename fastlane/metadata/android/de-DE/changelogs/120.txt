@@ -1,0 +1,2 @@
+• Vollständige Mehrsprachigkeit hinzugefügt: Englisch (Standard), Ukrainisch, Deutsch, Polnisch, Spanisch und Französisch
+• Fastlane-Metadaten für alle 6 Sprachen aktualisiert

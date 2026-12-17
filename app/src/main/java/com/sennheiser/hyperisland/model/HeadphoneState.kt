@@ -1,23 +1,43 @@
 package com.sennheiser.hyperisland.model
 
+import android.content.Context
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import com.sennheiser.hyperisland.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
-enum class BatterySource(val label: String) {
+enum class BatterySource(val label: String, @StringRes val labelRes: Int? = null) {
     HFP("Bluetooth HFP"),
     BLE_GATT("BLE Battery Service"),
-    SIMULATED("Тестовий режим"),
-    UNKNOWN("Невідомо")
+    SIMULATED("Test mode", R.string.status_test_mode),
+    UNKNOWN("Unknown", R.string.status_unknown);
+
+    fun label(context: Context): String = labelRes?.let { context.getString(it) } ?: label
 }
 
-enum class AncMode(val shortLabel: String, val fullLabel: String) {
-    ANC("ANC", "Шумопоглинання"),
-    TRANSPARENCY("Проз.", "Режим прозорості"),
-    OFF("Вимк", "ANC вимкнено")
+enum class AncMode(
+    val shortLabel: String,
+    val fullLabel: String,
+    @StringRes val shortLabelRes: Int,
+    @StringRes val fullLabelRes: Int
+) {
+    ANC("ANC", "Noise Cancellation", R.string.anc_short, R.string.anc_full),
+    TRANSPARENCY("Transp.", "Transparency Mode", R.string.trans_short, R.string.trans_full),
+    OFF("Off", "ANC Off", R.string.off_short, R.string.off_full);
+
+    fun shortLabel(context: Context): String = context.getString(shortLabelRes)
+    fun fullLabel(context: Context): String = context.getString(fullLabelRes)
+}
+
+enum class SennheiserNoiseMode(val label: String, @StringRes val labelRes: Int) {
+    ADAPTIVE("Adapt.", R.string.senn_adaptive_short),
+    CUSTOM("Custom", R.string.senn_custom_short),
+    OFF("Off", R.string.off_word);
+
+    fun label(context: Context): String = context.getString(labelRes)
 }
 
 enum class SennheiserNoiseMode(val label: String) {
@@ -27,12 +47,21 @@ enum class SennheiserNoiseMode(val label: String) {
 }
 
 /** Theme of the SennHyperApp interface itself. */
-enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: String) {
-    AUTO("auto", "Авто", "HyperOS, One UI або Material Expressive"),
-    HYPER_OS("hyper_os", "HyperOS", "Чорний фон · Синій Xiaomi"),
-    ONE_UI("one_ui", "One UI 8.5/9", "Samsung Glass UI · Плаваючі панелі"),
-    SMART_CONTROL("smart_control", "Smart Control", "OLED-чорний · Синій Sennheiser"),
-    MATERIAL_YOU("material_you", "Material Expressive", "Динамічна палітра M3 Expressive");
+enum class AppUiTheme(
+    val prefValue: String,
+    val label: String,
+    val subtitle: String,
+    @StringRes val labelRes: Int? = null,
+    @StringRes val subtitleRes: Int
+) {
+    AUTO("auto", "Auto", "HyperOS, One UI or Material Expressive", R.string.theme_auto_label, R.string.theme_auto_desc),
+    HYPER_OS("hyper_os", "HyperOS", "Pure black · Xiaomi Blue", null, R.string.theme_hyperos_desc),
+    ONE_UI("one_ui", "One UI 8.5/9", "Samsung Glass UI · Floating panels", null, R.string.theme_oneui_desc),
+    SMART_CONTROL("smart_control", "Smart Control", "OLED black · Sennheiser Blue", null, R.string.theme_scp_desc),
+    MATERIAL_YOU("material_you", "Material Expressive", "Dynamic M3 Expressive palette", null, R.string.theme_m3e_desc);
+
+    fun label(context: Context): String = labelRes?.let { context.getString(it) } ?: label
+    fun subtitle(context: Context): String = context.getString(subtitleRes)
 
     companion object {
         fun fromPref(value: String?): AppUiTheme {
@@ -42,11 +71,17 @@ enum class AppUiTheme(val prefValue: String, val label: String, val subtitle: St
 }
 
 /** Color style for the battery indicator on Hyper Island. */
-enum class BatteryColorTheme(val prefValue: String, val label: String) {
-    DYNAMIC("dynamic", "Динамічний"),
+enum class BatteryColorTheme(
+    val prefValue: String,
+    val label: String,
+    @StringRes val labelRes: Int? = null
+) {
+    DYNAMIC("dynamic", "Dynamic", R.string.color_dynamic),
     SENNHEISER_BLUE("sennheiser_blue", "Smart Control"),
     HYPER_OS("hyper_os", "HyperOS"),
     ONE_UI("one_ui", "One UI");
+
+    fun label(context: Context): String = labelRes?.let { context.getString(it) } ?: label
 
     companion object {
         fun fromPref(value: String?): BatteryColorTheme {
@@ -55,12 +90,18 @@ enum class BatteryColorTheme(val prefValue: String, val label: String) {
     }
 }
 
-enum class BatteryDisplayMode(val prefValue: String, val shortTitle: String) {
+enum class BatteryDisplayMode(
+    val prefValue: String,
+    val shortTitle: String,
+    @StringRes val shortTitleRes: Int? = null
+) {
     HYPER_OS_BATTERY("hyperos_battery", "HyperOS"),
     ONE_UI_BATTERY("oneui_battery", "One UI"),
     RING_AROUND_ICON_RIGHT_TEXT("smart_control", "Smart Control"),
-    LEFT_TEXT_CLEAN_RING("left_text", "% зліва"),
-    INSIDE_RING_ONLY("inside_ring", "% у кільці");
+    LEFT_TEXT_CLEAN_RING("left_text", "% on left", R.string.display_left_text),
+    INSIDE_RING_ONLY("inside_ring", "% in ring", R.string.display_inside_ring);
+
+    fun shortTitle(context: Context): String = shortTitleRes?.let { context.getString(it) } ?: shortTitle
 
     companion object {
         fun fromPref(value: String?): BatteryDisplayMode {
@@ -262,47 +303,55 @@ data class HeadphoneState(
         }
 
     val ancDisplayFullLabel: String
-        get() {
-            if (!model.supportsAnc) return ""
-            if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) return ancMode.fullLabel
-            val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
-            val ancPct = (50 - lvl).coerceAtLeast(0) * 2
-            val trPct = (lvl - 50).coerceAtLeast(0) * 2
-            return when (sennheiserNoiseMode) {
-                SennheiserNoiseMode.OFF -> "ANC вимкнено"
-                SennheiserNoiseMode.ADAPTIVE -> when {
-                    trPct > 0 -> "Адапт. · Проз. $trPct%"
-                    ancPct > 0 -> "Адапт. · ANC $ancPct%"
-                    else -> "Адаптивний ANC"
-                }
-                SennheiserNoiseMode.CUSTOM -> when {
-                    trPct > 0 -> "Прозорість $trPct%"
-                    ancPct > 0 -> "ANC $ancPct%"
-                    else -> "ANC 0% · Проз. 0%"
-                }
-            }
-        }
+        get() = ancDisplayFullLabel(null)
 
     val ancDisplayShortLabel: String
-        get() {
-            if (!model.supportsAnc) return ""
-            if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) return ancMode.shortLabel
-            val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
-            val ancPct = (50 - lvl).coerceAtLeast(0) * 2
-            val trPct = (lvl - 50).coerceAtLeast(0) * 2
-            return when (sennheiserNoiseMode) {
-                SennheiserNoiseMode.OFF -> "Вимк"
-                SennheiserNoiseMode.ADAPTIVE -> when {
-                    trPct > 0 -> "Адапт. · Проз."
-                    else -> "Адапт."
-                }
-                SennheiserNoiseMode.CUSTOM -> when {
-                    trPct > 0 -> "Проз. $trPct%"
-                    ancPct > 0 -> "ANC $ancPct%"
-                    else -> "ANC 0%"
-                }
+        get() = ancDisplayShortLabel(null)
+
+    fun ancDisplayFullLabel(context: Context?): String {
+        if (!model.supportsAnc) return ""
+        if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) {
+            return context?.let { ancMode.fullLabel(it) } ?: ancMode.fullLabel
+        }
+        val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
+        val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+        val trPct = (lvl - 50).coerceAtLeast(0) * 2
+        return when (sennheiserNoiseMode) {
+            SennheiserNoiseMode.OFF -> context?.getString(R.string.off_full) ?: "ANC Off"
+            SennheiserNoiseMode.ADAPTIVE -> when {
+                trPct > 0 -> context?.getString(R.string.senn_adaptive_trans_fmt, trPct) ?: "Adapt. · Transp. $trPct%"
+                ancPct > 0 -> context?.getString(R.string.senn_adaptive_anc_fmt, ancPct) ?: "Adapt. · ANC $ancPct%"
+                else -> context?.getString(R.string.senn_adaptive_full) ?: "Adaptive ANC"
+            }
+            SennheiserNoiseMode.CUSTOM -> when {
+                trPct > 0 -> context?.getString(R.string.trans_pct_fmt, trPct) ?: "Transparency $trPct%"
+                ancPct > 0 -> "ANC $ancPct%"
+                else -> context?.getString(R.string.senn_zero_both) ?: "ANC 0% · Transp. 0%"
             }
         }
+    }
+
+    fun ancDisplayShortLabel(context: Context?): String {
+        if (!model.supportsAnc) return ""
+        if (!isConnected || model.brand != HeadphoneBrand.SENNHEISER) {
+            return context?.let { ancMode.shortLabel(it) } ?: ancMode.shortLabel
+        }
+        val lvl = sennheiserTransparencyLevel.coerceIn(0, 100)
+        val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+        val trPct = (lvl - 50).coerceAtLeast(0) * 2
+        return when (sennheiserNoiseMode) {
+            SennheiserNoiseMode.OFF -> context?.getString(R.string.off_short) ?: "Off"
+            SennheiserNoiseMode.ADAPTIVE -> when {
+                trPct > 0 -> context?.getString(R.string.senn_adaptive_trans_short) ?: "Adapt. · Transp."
+                else -> context?.getString(R.string.senn_adaptive_short) ?: "Adapt."
+            }
+            SennheiserNoiseMode.CUSTOM -> when {
+                trPct > 0 -> "${context?.getString(R.string.trans_short) ?: "Transp."} $trPct%"
+                ancPct > 0 -> "ANC $ancPct%"
+                else -> "ANC 0%"
+            }
+        }
+    }
 }
 
 object HeadphoneStateStore {

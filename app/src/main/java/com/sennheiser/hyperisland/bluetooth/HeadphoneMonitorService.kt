@@ -106,7 +106,7 @@ class HeadphoneMonitorService : Service() {
                     ensureSennheiserLiveSession(force = false)
                 } else {
                     SennheiserAncController.stopLiveSession()
-                    HeadphoneStateStore.updateRfcommStatus("Неактивний")
+                    HeadphoneStateStore.updateRfcommStatus(getString(R.string.status_inactive))
                 }
             }
 
@@ -207,7 +207,7 @@ class HeadphoneMonitorService : Service() {
                     val disconnectedPreview = HeadphoneState(
                         isConnected = false,
                         isTestMode = true,
-                        deviceName = "Відключено",
+                        deviceName = getString(R.string.status_disconnected),
                         deviceAddress = "",
                         model = selectedModel,
                         batteryLevel = -1,
@@ -378,8 +378,8 @@ class HeadphoneMonitorService : Service() {
 
         val notification = Notification.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_accentum_plus)
-            .setContentTitle("SennHyperApp активний")
-            .setContentText("Очікування підключення навушників")
+            .setContentTitle(getString(R.string.svc_notif_title))
+            .setContentText(getString(R.string.svc_notif_text))
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -682,7 +682,7 @@ class HeadphoneMonitorService : Service() {
         ancCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
         ancCollapseRunnable = null
         islandAncExpanded = false
-        HeadphoneStateStore.updateAncMode(mode, "Перемикання...")
+        HeadphoneStateStore.updateAncMode(mode, getString(R.string.status_switching))
         HeadphoneQuickTileService.requestUpdate(this)
         val current = HeadphoneStateStore.state.value
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
@@ -690,7 +690,48 @@ class HeadphoneMonitorService : Service() {
                 HeadphoneStateStore.updateAncStatus(message)
             }
         } else {
-            HeadphoneStateStore.updateAncStatus("Тестовий режим: ${mode.fullLabel}")
+            HeadphoneStateStore.updateAncStatus(getString(R.string.msg_test_mode_prefix_fmt, mode.fullLabel(this)))
+        }
+
+        if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
+            if (wasExpanded) {
+                collapseAncPickerInPlace(HeadphoneStateStore.state.value)
+                if (autoDismissRunnable == null) {
+                    scheduleAutoDismiss()
+                }
+            } else {
+                dispatchIsland(HeadphoneStateStore.state.value, expandIsland = false)
+                extendAutoDismiss(10_000L)
+            }
+        }
+    }
+
+    private fun handleSennheiserNoiseControlChange(mode: SennheiserNoiseMode, transparencyLevel: Int) {
+        val clampedLevel = transparencyLevel.coerceIn(0, 100)
+        HeadphoneStateStore.updateSennheiserNoiseControl(mode, clampedLevel, getString(R.string.status_switching))
+        HeadphoneQuickTileService.requestUpdate(this)
+        val current = HeadphoneStateStore.state.value
+        if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
+            SennheiserAncController.applySennheiserNoiseControl(
+                context = this,
+                deviceAddress = current.deviceAddress,
+                noiseMode = mode,
+                transparencyLevel = clampedLevel,
+                model = current.model
+            ) { _, message ->
+                HeadphoneStateStore.updateAncStatus(message)
+            }
+        } else {
+            val previewLabel = when (mode) {
+                SennheiserNoiseMode.OFF -> getString(R.string.off_full)
+                SennheiserNoiseMode.ADAPTIVE -> getString(R.string.senn_adaptive_full)
+                SennheiserNoiseMode.CUSTOM -> {
+                    val ancPct = ((50 - clampedLevel).coerceAtLeast(0) * 2)
+                    val trPct = ((clampedLevel - 50).coerceAtLeast(0) * 2)
+                    getString(R.string.senn_anc_trans_fmt, ancPct, trPct)
+                }
+            }
+            HeadphoneStateStore.updateAncStatus(getString(R.string.msg_test_mode_prefix_fmt, previewLabel))
         }
 
         if (current.isConnected && (autoDismissRunnable != null || current.isTestMode)) {
@@ -746,7 +787,7 @@ class HeadphoneMonitorService : Service() {
         if (current.model.brand != HeadphoneBrand.SENNHEISER || !current.model.supportsAnc) return
         if (isAppInForeground && !SennheiserAncController.isLiveSessionActiveFor(current.deviceAddress)) {
             if (force) {
-                HeadphoneStateStore.updateAncStatus("Підключення Live GAIA...")
+                HeadphoneStateStore.updateAncStatus(getString(R.string.msg_connecting_live_gaia))
             }
             ensureSennheiserLiveSession(force = force)
             return
@@ -755,7 +796,7 @@ class HeadphoneMonitorService : Service() {
         if (!force && (now - lastSennNoiseQueryMs) < 4000L) return
         lastSennNoiseQueryMs = now
         if (force) {
-            HeadphoneStateStore.updateAncStatus("Оновлення стану з навушників...")
+            HeadphoneStateStore.updateAncStatus(getString(R.string.msg_reading_from_headphones))
         }
         SennheiserAncController.querySennheiserNoiseControl(
             context = this,
@@ -768,13 +809,13 @@ class HeadphoneMonitorService : Service() {
                     transparencyLevel = snapshot.transparencyLevel,
                     statusText = statusMessage
                 )
-                HeadphoneStateStore.updateRfcommStatus("Активний (GAIA v3)")
+                HeadphoneStateStore.updateRfcommStatus(getString(R.string.status_active_gaia))
                 val latest = HeadphoneStateStore.state.value
                 if (latest.isConnected && (autoDismissRunnable != null || latest.isTestMode)) {
                     dispatchIsland(latest, expandIsland = false)
                 }
             } else if (force) {
-                HeadphoneStateStore.updateAncStatus("Не вдалося зчитати стан (закрийте Smart Control у фоні)")
+                HeadphoneStateStore.updateAncStatus(getString(R.string.msg_read_failed_close_sc))
             }
         }
     }
@@ -787,7 +828,7 @@ class HeadphoneMonitorService : Service() {
         if (SennheiserAncController.isLiveSessionActiveOrConnectingFor(current.deviceAddress)) return
         if (!force && liveAttemptedThisForeground) return
         liveAttemptedThisForeground = true
-        HeadphoneStateStore.updateRfcommStatus("Підключення...")
+        HeadphoneStateStore.updateRfcommStatus(getString(R.string.status_connecting))
         SennheiserAncController.startLiveSession(
             context = this,
             deviceAddress = current.deviceAddress,

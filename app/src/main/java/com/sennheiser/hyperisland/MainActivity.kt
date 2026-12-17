@@ -231,16 +231,19 @@ import com.sennheiser.hyperisland.media.MediaCustomAction
 import com.sennheiser.hyperisland.media.MediaPlaybackController
 import com.sennheiser.hyperisland.media.MediaPlaybackState
 import kotlin.math.roundToInt
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.sennheiser.hyperisland.R
 
 private const val GITHUB_REPO_URL = "https://github.com/Chijok/SennHyperApp/"
 private const val DEV_CHIJOK_URL = "https://github.com/Chijok"
 private const val DEV_COLLALAOO_URL = "https://github.com/Collalaoo"
 private const val KEEP_ANDROID_OPEN_URL = "https://keepandroidopen.org/uk/"
 
-private enum class AppTab(val label: String) {
-    STATS("Статистика"),
-    APPEARANCE("Оформлення"),
-    SETTINGS("Налаштування")
+private enum class AppTab(@StringRes val labelRes: Int) {
+    STATS(R.string.tab_stats),
+    APPEARANCE(R.string.tab_appearance),
+    SETTINGS(R.string.tab_settings)
 }
 
 private val LocalAppUiTheme = staticCompositionLocalOf { AppUiTheme.HYPER_OS }
@@ -545,7 +548,7 @@ private fun SennHyperAppRoot(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = activeTab.label,
+                            text = stringResource(activeTab.labelRes),
                             style = if (oneUi) OneUi.type.caption else androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
                             color = accentColor,
                             maxLines = 1
@@ -554,7 +557,7 @@ private fun SennHyperAppRoot(
                 }
                 if (collapsedAlpha > 0.01f) {
                     Text(
-                        text = activeTab.label,
+                        text = stringResource(activeTab.labelRes),
                         color = MaterialTheme.colorScheme.onBackground,
                         fontSize = 17.sp,
                         lineHeight = 22.sp,
@@ -775,9 +778,9 @@ private fun SennHyperAppRoot(
                         val activeVals = if (effStep == 10) lowBatteryThresholds10 else lowBatteryThresholds5
                         val valsText = activeVals.joinToString(", ") { "$it%" }
                         when (lowBatteryStepMode) {
-                            AppPreferences.STEP_MODE_5 -> "Крок 5% · $valsText"
-                            AppPreferences.STEP_MODE_10 -> "Крок 10% · $valsText"
-                            else -> "Авто ($effStep%) · $valsText"
+                            AppPreferences.STEP_MODE_5 -> stringResource(R.string.low_batt_step_5_fmt, valsText)
+                            AppPreferences.STEP_MODE_10 -> stringResource(R.string.low_batt_step_10_fmt, valsText)
+                            else -> stringResource(R.string.low_batt_step_auto_fmt, effStep, valsText)
                         }
                     },
                     onLowBatteryAlertsChange = {
@@ -900,7 +903,7 @@ private fun StatsTabContent(
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(6.dp))
-            Text("Тест (${autoHideSeconds}с)", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.btn_test_fmt, autoHideSeconds), fontWeight = FontWeight.SemiBold)
         }
 
         OutlinedButton(
@@ -913,7 +916,7 @@ private fun StatsTabContent(
         ) {
             Icon(Icons.Rounded.Close, contentDescription = null)
             Spacer(Modifier.width(4.dp))
-            Text("Приховати")
+            Text(stringResource(R.string.btn_hide))
         }
     }
 
@@ -1078,36 +1081,36 @@ private fun StatsTabContent(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     when (blockId) {
                 "STATUS" -> {
-                    val statusVal = if (state.isConnected) (if (state.isTestMode) "Тестовий режим" else "Підключено") else "Відключено"
+                    val statusVal = if (state.isConnected) (if (state.isTestMode) stringResource(R.string.status_test_mode) else stringResource(R.string.status_connected)) else stringResource(R.string.status_disconnected)
                     val modelVal = if (state.isConnected) state.model.displayName else "—"
-                    val battVal = if (state.batteryLevel in 0..100) "${state.batteryLevel}% (≈ ${state.estimatedHoursLeft} год)" else "—"
+                    val battVal = if (state.batteryLevel in 0..100) stringResource(R.string.battery_pct_hours_fmt, state.batteryLevel, state.estimatedHoursLeft) else "—"
                     val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
                     val rfcommVal = when {
                         !state.isConnected -> "—"
-                        state.isTestMode -> "Тестовий режим"
+                        state.isTestMode -> stringResource(R.string.status_test_mode)
                         state.rfcommStatus.isNotBlank() -> state.rfcommStatus
-                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> "Очікування"
-                        else -> "За запитом"
+                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> stringResource(R.string.status_waiting)
+                        else -> stringResource(R.string.status_on_demand)
                     }
                     if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
                         ExpressiveSegmentedGroup(
-                            title = "Стан підключення",
+                            title = stringResource(R.string.section_connection_status),
                             items = listOf(
-                                { StatRow("Статус", statusVal) },
-                                { StatRow("Модель", modelVal) },
-                                { StatRow("Заряд", battVal) },
-                                { StatRow("Кодек", codecVal) },
-                                { StatRow("Джерело заряду", state.source.label) },
+                                { StatRow(stringResource(R.string.stat_status), statusVal) },
+                                { StatRow(stringResource(R.string.stat_model), modelVal) },
+                                { StatRow(stringResource(R.string.stat_battery), battVal) },
+                                { StatRow(stringResource(R.string.stat_codec), codecVal) },
+                                { StatRow(stringResource(R.string.stat_battery_source), state.source.label(context)) },
                                 { StatRow("RFCOMM", rfcommVal) }
                             )
                         )
                     } else {
-                        SectionCard(title = "Стан підключення") {
-                            StatRow("Статус", statusVal)
-                            StatRow("Модель", modelVal)
-                            StatRow("Заряд", battVal)
-                            StatRow("Кодек", codecVal)
-                            StatRow("Джерело заряду", state.source.label)
+                        SectionCard(title = stringResource(R.string.section_connection_status)) {
+                            StatRow(stringResource(R.string.stat_status), statusVal)
+                            StatRow(stringResource(R.string.stat_model), modelVal)
+                            StatRow(stringResource(R.string.stat_battery), battVal)
+                            StatRow(stringResource(R.string.stat_codec), codecVal)
+                            StatRow(stringResource(R.string.stat_battery_source), state.source.label(context))
                             StatRow("RFCOMM", rfcommVal)
                         }
                     }
@@ -1125,7 +1128,7 @@ private fun StatsTabContent(
                                 .height(48.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Text("Відкрити ${state.model.brand.companionAppName}", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.btn_open_companion_fmt, state.model.brand.companionAppName), fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(8.dp))
                             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
@@ -1148,10 +1151,10 @@ private fun StatsTabContent(
                             }
                         )
                     } else {
-                        SectionCard(title = "Керування ANC") {
+                        SectionCard(title = stringResource(R.string.section_anc_control)) {
                             if (!state.model.supportsAnc) {
                                 Text(
-                                    text = "${state.model.displayName} не підтримує активне шумозаглушення (ANC).",
+                                    text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.5.sp,
                                     lineHeight = 17.sp
@@ -1165,7 +1168,7 @@ private fun StatsTabContent(
                                         ThemedChip(
                                             selected = state.ancMode == mode,
                                             onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                                            label = mode.shortLabel,
+                                            label = stringResource(mode.shortLabelRes),
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -1179,7 +1182,7 @@ private fun StatsTabContent(
                     SystemMediaPlayerCard(
                         context = context,
                         media = mediaState,
-                        deviceLabel = if (state.isConnected) state.deviceName else "Цей пристрій",
+                        deviceLabel = if (state.isConnected) state.deviceName else stringResource(R.string.this_device),
                         onOpenNotifPermissionGuide = onOpenNotifPermissionGuide,
                         onOpenOutputSwitcher = onOpenOutputSwitcher
                     )
@@ -1306,7 +1309,7 @@ private fun StatsTabContent(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = if (isEditingOrder) "Готово" else "Змінити порядок",
+            text = if (isEditingOrder) stringResource(R.string.btn_done) else stringResource(R.string.btn_reorder),
             color = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium
@@ -1332,7 +1335,7 @@ private fun AppearanceTabContent(
     val accentColor = MaterialTheme.colorScheme.primary
 
     SectionCard(
-        title = if (isLiveUpdatesMode) "Стиль капсули (Live Updates / Now Bar)" else "Стиль згорнутого острівця"
+        title = if (isLiveUpdatesMode) stringResource(R.string.section_pill_live) else stringResource(R.string.section_pill_island)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BatteryDisplayMode.entries.forEach { mode ->
@@ -1364,11 +1367,11 @@ private fun AppearanceTabContent(
         }
     }
 
-    SectionCard(title = if (isLiveUpdatesMode) "Стиль Live Updates / Now Bar" else "Дизайн розгорнутої картки") {
+    SectionCard(title = if (isLiveUpdatesMode) stringResource(R.string.section_card_live) else stringResource(R.string.section_card_island)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
-                title = "Розширений",
-                subtitle = if (isLiveUpdatesMode) "Заряд + модель · кодек і залишок часу" else "Фото, кодек, ANC та кнопка додатку",
+                title = stringResource(R.string.style_expanded_title),
+                subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_expanded_sub_live) else stringResource(R.string.style_expanded_sub_island),
                 isNewStyle = true,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -1381,8 +1384,8 @@ private fun AppearanceTabContent(
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
-                title = "Компактний",
-                subtitle = if (isLiveUpdatesMode) "Короткий 1 рядок · модель і кодек" else "Компактна картка · розкладна кнопка ANC",
+                title = stringResource(R.string.style_compact_title),
+                subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_compact_sub_live) else stringResource(R.string.style_compact_sub_island),
                 isNewStyle = false,
                 isLiveUpdatesMode = isLiveUpdatesMode,
                 model = previewModel,
@@ -1397,13 +1400,13 @@ private fun AppearanceTabContent(
         }
     }
 
-    SectionCard(title = "Колір індикатора острівця") {
+    SectionCard(title = stringResource(R.string.section_indicator_color)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ColorThemeCard(
-                title = "Динамічний",
+                title = stringResource(R.string.color_dynamic),
                 dotColors = listOf(Color(0xFF34C759), Color(0xFFFF9F0A), Color(0xFFFF3B30)),
                 selected = colorTheme == BatteryColorTheme.DYNAMIC,
                 accentColor = accentColor,
@@ -1482,7 +1485,7 @@ private fun SettingsTabContent(
     val designPack = remember(activeVendor) { DesignAssets.forVendor(activeVendor) }
     val canPromote = LiveUpdatesCompat.canPostPromotedNotifications(context)
     val materialYouDot = remember { Color(HeadphoneIconRenderer.getMaterialYouAccent(context)) }
-    val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: "Не визначено" }
+    val hyperOsVersion = remember { HyperIslandNotifier.getHyperOsVersion() ?: context.getString(R.string.status_unknown) }
     val hasFocusPerm = remember { HyperIslandNotifier.hasFocusNotificationPermission(context) }
     val hasOverlayPerm = Settings.canDrawOverlays(context)
     val hasBtPerm = ContextCompat.checkSelfPermission(
@@ -1494,7 +1497,7 @@ private fun SettingsTabContent(
     val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
 
     // 1. App UI Theme Selector
-    SectionCard(title = "Тема додатку") {
+    SectionCard(title = stringResource(R.string.section_app_theme)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppUiTheme.entries.forEach { theme ->
                 val swatchColor = when (theme) {
@@ -1531,9 +1534,9 @@ private fun SettingsTabContent(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Text(theme.labelRes?.let { stringResource(it) } ?: theme.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(2.dp))
-                        Text(theme.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text(stringResource(theme.subtitleRes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     if (selected) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
@@ -1548,8 +1551,8 @@ private fun SettingsTabContent(
                     thickness = 0.7.dp
                 )
                 ToggleRow(
-                    title = "Плаваючий бар навігації",
-                    subtitle = "Стиль HyperOS 4 (автоувімкнення на OS4+)",
+                    title = stringResource(R.string.floating_nav_title),
+                    subtitle = stringResource(R.string.floating_nav_sub_hyperos),
                     checked = hyperOsFloatingBarEnabled,
                     onCheckedChange = onHyperOsFloatingBarChange
                 )
@@ -1562,8 +1565,8 @@ private fun SettingsTabContent(
                     thickness = 0.7.dp
                 )
                 ToggleRow(
-                    title = "Плаваючий бар навігації",
-                    subtitle = "Капсула Material Expressive з анімацією",
+                    title = stringResource(R.string.floating_nav_title),
+                    subtitle = stringResource(R.string.floating_nav_sub_m3e),
                     checked = expressiveFloatingBarEnabled,
                     onCheckedChange = onExpressiveFloatingBarChange
                 )
@@ -1575,12 +1578,12 @@ private fun SettingsTabContent(
     val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
     if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
         ExpressiveSegmentedGroup(
-            title = "Режими та таймер",
+            title = stringResource(R.string.section_modes_timer),
             items = listOf(
                 {
                     ToggleRow(
-                        title = "Нативний Xiaomi Hyper Island",
-                        subtitle = "Системні сповіщення HyperOS 2/3/4",
+                        title = stringResource(R.string.mode_hyper_title),
+                        subtitle = stringResource(R.string.mode_hyper_sub),
                         checked = nativeIslandEnabled,
                         enabled = !anyNativeOn || nativeIslandEnabled,
                         onCheckedChange = onNativeIslandChange
@@ -1589,7 +1592,7 @@ private fun SettingsTabContent(
                 {
                     ToggleRow(
                         title = "Google Live Updates API",
-                        subtitle = "Android 16 Live Updates (стиль Material)",
+                        subtitle = stringResource(R.string.mode_live_sub),
                         checked = liveUpdatesEnabled,
                         enabled = !anyNativeOn || liveUpdatesEnabled,
                         onCheckedChange = onLiveUpdatesChange
@@ -1598,7 +1601,7 @@ private fun SettingsTabContent(
                 {
                     ToggleRow(
                         title = "Samsung Now Bar",
-                        subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
+                        subtitle = stringResource(R.string.mode_now_sub),
                         checked = nowBarEnabled,
                         enabled = !anyNativeOn || nowBarEnabled,
                         onCheckedChange = onNowBarChange
@@ -1606,19 +1609,19 @@ private fun SettingsTabContent(
                 },
                 {
                     ToggleRow(
-                        title = "Overlay-острівець (резерв)",
-                        subtitle = "Додаткова капсула поверх камери",
+                        title = stringResource(R.string.mode_overlay_title),
+                        subtitle = stringResource(R.string.mode_overlay_sub),
                         checked = overlayEnabled,
                         onCheckedChange = onOverlayChange
                     )
                 },
                 {
                     ToggleRow(
-                        title = "Тестовий режим",
+                        title = stringResource(R.string.status_test_mode),
                         subtitle = if (testModeToggleEnabled) {
-                            "Заповнювати демо-даними без підключених навушників"
+                            stringResource(R.string.mode_test_sub_on)
                         } else {
-                            "Недоступно, поки підключені реальні навушники"
+                            stringResource(R.string.mode_test_sub_off)
                         },
                         checked = testModeEnabled && testModeToggleEnabled,
                         enabled = testModeToggleEnabled,
@@ -1627,15 +1630,15 @@ private fun SettingsTabContent(
                 },
                 {
                     ToggleRow(
-                        title = "Власне меню виводу аудіо",
-                        subtitle = "Тематичне меню гучності та пристроїв замість системного",
+                        title = stringResource(R.string.mode_output_title),
+                        subtitle = stringResource(R.string.mode_output_sub),
                         checked = customOutputMenuEnabled,
                         onCheckedChange = onCustomOutputMenuChange
                     )
                 },
                 {
                     ToggleRow(
-                        title = "Попередження про низький заряд",
+                        title = stringResource(R.string.mode_low_batt_title),
                         subtitle = lowBatterySummary,
                         checked = lowBatteryAlertsEnabled,
                         onCheckedChange = onLowBatteryAlertsChange,
@@ -1644,15 +1647,15 @@ private fun SettingsTabContent(
                 },
                 {
                     SettingsNavRow(
-                        title = "Плитка в центрі керування",
-                        subtitle = "Додати швидкий перемикач навушників у шторку",
+                        title = stringResource(R.string.mode_qs_tile_title),
+                        subtitle = stringResource(R.string.mode_qs_tile_sub),
                         onClick = { requestAddQuickSettingsTile(context) }
                     )
                 },
                 {
                     Column {
                         Text(
-                            text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
+                            text = stringResource(R.string.autohide_fmt, autoHideSeconds.roundToInt()),
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 13.sp,
                             lineHeight = 18.sp
@@ -1668,12 +1671,12 @@ private fun SettingsTabContent(
             )
         )
     } else {
-        SectionCard(title = "Режими та таймер") {
+        SectionCard(title = stringResource(R.string.section_modes_timer)) {
             val isOneUiCard = effectiveTheme == AppUiTheme.ONE_UI
 
             ToggleRow(
-                title = "Нативний Xiaomi Hyper Island",
-                subtitle = "Системні сповіщення HyperOS 2/3/4",
+                title = stringResource(R.string.mode_hyper_title),
+                subtitle = stringResource(R.string.mode_hyper_sub),
                 checked = nativeIslandEnabled,
                 enabled = !anyNativeOn || nativeIslandEnabled,
                 onCheckedChange = onNativeIslandChange
@@ -1683,7 +1686,7 @@ private fun SettingsTabContent(
 
             ToggleRow(
                 title = "Google Live Updates API",
-                subtitle = "Android 16 Live Updates (стиль Material)",
+                subtitle = stringResource(R.string.mode_live_sub),
                 checked = liveUpdatesEnabled,
                 enabled = !anyNativeOn || liveUpdatesEnabled,
                 onCheckedChange = onLiveUpdatesChange
@@ -1693,7 +1696,7 @@ private fun SettingsTabContent(
 
             ToggleRow(
                 title = "Samsung Now Bar",
-                subtitle = "One UI 7/8+ (працює поверх Live Updates API)",
+                subtitle = stringResource(R.string.mode_now_sub),
                 checked = nowBarEnabled,
                 enabled = !anyNativeOn || nowBarEnabled,
                 onCheckedChange = onNowBarChange
@@ -1706,8 +1709,8 @@ private fun SettingsTabContent(
             )
 
             ToggleRow(
-                title = "Overlay-острівець (резерв)",
-                subtitle = "Додаткова капсула поверх камери",
+                title = stringResource(R.string.mode_overlay_title),
+                subtitle = stringResource(R.string.mode_overlay_sub),
                 checked = overlayEnabled,
                 onCheckedChange = onOverlayChange
             )
@@ -1715,11 +1718,11 @@ private fun SettingsTabContent(
             else Spacer(Modifier.height(12.dp))
 
             ToggleRow(
-                title = "Тестовий режим",
+                title = stringResource(R.string.status_test_mode),
                 subtitle = if (testModeToggleEnabled) {
-                    "Заповнювати демо-даними без підключених навушників"
+                    stringResource(R.string.mode_test_sub_on)
                 } else {
-                    "Недоступно, поки підключені реальні навушники"
+                    stringResource(R.string.mode_test_sub_off)
                 },
                 checked = testModeEnabled && testModeToggleEnabled,
                 enabled = testModeToggleEnabled,
@@ -1729,8 +1732,8 @@ private fun SettingsTabContent(
             else Spacer(Modifier.height(12.dp))
 
             ToggleRow(
-                title = "Власне меню виводу аудіо",
-                subtitle = "Тематичне меню гучності та пристроїв замість системного",
+                title = stringResource(R.string.mode_output_title),
+                subtitle = stringResource(R.string.mode_output_sub),
                 checked = customOutputMenuEnabled,
                 onCheckedChange = onCustomOutputMenuChange
             )
@@ -1738,7 +1741,7 @@ private fun SettingsTabContent(
             else Spacer(Modifier.height(12.dp))
 
             ToggleRow(
-                title = "Попередження про низький заряд",
+                title = stringResource(R.string.mode_low_batt_title),
                 subtitle = lowBatterySummary,
                 checked = lowBatteryAlertsEnabled,
                 onCheckedChange = onLowBatteryAlertsChange,
@@ -1748,14 +1751,14 @@ private fun SettingsTabContent(
             else Spacer(Modifier.height(12.dp))
 
             SettingsNavRow(
-                title = "Плитка в центрі керування",
-                subtitle = "Додати швидкий перемикач навушників у шторку",
+                title = stringResource(R.string.mode_qs_tile_title),
+                subtitle = stringResource(R.string.mode_qs_tile_sub),
                 onClick = { requestAddQuickSettingsTile(context) }
             )
 
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Автоприховування острівця: ${autoHideSeconds.roundToInt()} сек",
+                text = stringResource(R.string.autohide_fmt, autoHideSeconds.roundToInt()),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
@@ -1788,7 +1791,7 @@ private fun SettingsTabContent(
     val diagItems: List<@Composable () -> Unit> = buildList {
         add {
             DiagnosticRow(
-                label = "Система",
+                label = stringResource(R.string.diag_system),
                 value = systemInfo.displayName,
                 ok = systemInfo.vendor != SystemVendor.STOCK_ANDROID,
                 optional = hasAnySupportedApi
@@ -1798,9 +1801,9 @@ private fun SettingsTabContent(
             DiagnosticRow(
                 label = "Live Updates API",
                 value = when {
-                    !luSupported -> "Потрібен Android 16+"
-                    canPromote -> "Підтримується"
-                    else -> "Дозволити →"
+                    !luSupported -> stringResource(R.string.diag_needs_android16)
+                    canPromote -> stringResource(R.string.diag_supported)
+                    else -> stringResource(R.string.diag_allow_arrow)
                 },
                 ok = luSupported && canPromote,
                 optional = !luSupported && hasAnySupportedApi,
@@ -1816,10 +1819,10 @@ private fun SettingsTabContent(
             DiagnosticRow(
                 label = "Now Bar",
                 value = when {
-                    !systemInfo.isOneUi -> "Лише One UI 7+"
-                    !luSupported -> "Потрібен Android 16+"
-                    canPromote -> "Підтримується"
-                    else -> "Дозволити →"
+                    !systemInfo.isOneUi -> stringResource(R.string.diag_only_oneui7)
+                    !luSupported -> stringResource(R.string.diag_needs_android16)
+                    canPromote -> stringResource(R.string.diag_supported)
+                    else -> stringResource(R.string.diag_allow_arrow)
                 },
                 ok = nowBarApiSupported && canPromote,
                 optional = !nowBarApiSupported && hasAnySupportedApi,
@@ -1833,9 +1836,9 @@ private fun SettingsTabContent(
         }
         add {
             DiagnosticRow(
-                label = "Now Bar (Параметри розробника)",
-                subtitle = "One UI: увімкніть «Живі сповіщення для всіх програм»",
-                value = if (devOptionsEnabled) "Відкрити →" else "Розробнику →",
+                label = stringResource(R.string.diag_nowbar_dev),
+                subtitle = stringResource(R.string.diag_nowbar_dev_sub),
+                value = if (devOptionsEnabled) stringResource(R.string.diag_open_arrow) else stringResource(R.string.diag_dev_arrow),
                 ok = false,
                 optional = !systemInfo.isOneUi && !nowBarEnabled,
                 onClick = {
@@ -1852,8 +1855,8 @@ private fun SettingsTabContent(
         }
         add {
             DiagnosticRow(
-                label = "Дозвіл Bluetooth",
-                value = if (hasBtPerm) "Надано" else "Надати →",
+                label = stringResource(R.string.diag_bt_perm),
+                value = if (hasBtPerm) stringResource(R.string.diag_granted) else stringResource(R.string.diag_grant_arrow),
                 ok = hasBtPerm,
                 onClick = if (!hasBtPerm) {
                     {
@@ -1865,8 +1868,8 @@ private fun SettingsTabContent(
         }
         add {
             DiagnosticRow(
-                label = "Поверх інших вікон",
-                value = if (hasOverlayPerm) "Надано" else "Увімкнути →",
+                label = stringResource(R.string.diag_overlay_perm),
+                value = if (hasOverlayPerm) stringResource(R.string.diag_granted) else stringResource(R.string.diag_enable_arrow),
                 ok = hasOverlayPerm,
                 optional = !overlayEnabled,
                 onClick = {
@@ -1882,15 +1885,15 @@ private fun SettingsTabContent(
         add {
             DiagnosticRow(
                 label = "Focus Notification",
-                value = if (hasFocusPerm) "Дозволено" else "Debug / Системне",
+                value = if (hasFocusPerm) stringResource(R.string.diag_focus_allowed) else stringResource(R.string.diag_focus_debug),
                 ok = hasFocusPerm,
                 optional = !systemInfo.isHyperOs && hasAnySupportedApi
             )
         }
         add {
             DiagnosticRow(
-                label = "Без обмежень батареї",
-                value = if (ignoringBatteryOpt) "Увімкнено" else "Налаштувати →",
+                label = stringResource(R.string.diag_battery_opt),
+                value = if (ignoringBatteryOpt) stringResource(R.string.diag_enabled) else stringResource(R.string.diag_configure_arrow),
                 ok = ignoringBatteryOpt,
                 onClick = {
                     performSystemHaptic(context, settingsView)
@@ -1904,8 +1907,8 @@ private fun SettingsTabContent(
         }
         add {
             DiagnosticRow(
-                label = "Читання сповіщень (плеєр)",
-                value = if (hasNotifAccess) "Надано" else "Увімкнути →",
+                label = stringResource(R.string.diag_notif_access),
+                value = if (hasNotifAccess) stringResource(R.string.diag_granted) else stringResource(R.string.diag_enable_arrow),
                 ok = hasNotifAccess,
                 highlighted = highlightNotifPerms,
                 onClick = {
@@ -1916,12 +1919,12 @@ private fun SettingsTabContent(
         }
         add {
             DiagnosticRow(
-                label = "Зміна пристроїв виводу медіа",
-                subtitle = if (!routingPermSupported) "Потрібен Android 15+ для перемикання в додатку" else null,
+                label = stringResource(R.string.diag_media_routing),
+                subtitle = if (!routingPermSupported) stringResource(R.string.diag_media_routing_sub) else null,
                 value = when {
                     !routingPermSupported -> "Android 15+"
-                    hasRoutingPerm -> "Надано"
-                    else -> "Відкрити →"
+                    hasRoutingPerm -> stringResource(R.string.diag_granted)
+                    else -> stringResource(R.string.diag_open_arrow)
                 },
                 ok = hasRoutingPerm,
                 optional = !customOutputMenuEnabled || !routingPermSupported,
@@ -1935,8 +1938,8 @@ private fun SettingsTabContent(
         }
         add {
             DiagnosticRow(
-                label = "Обмежені налаштування",
-                value = "Відкрити →",
+                label = stringResource(R.string.diag_restricted_settings),
+                value = stringResource(R.string.diag_open_arrow),
                 ok = hasNotifAccess,
                 highlighted = highlightNotifPerms,
                 onClick = {
@@ -1959,9 +1962,9 @@ private fun SettingsTabContent(
             }
     ) {
         if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
-            ExpressiveSegmentedGroup(title = "Дозволи та діагностика", items = diagItems)
+            ExpressiveSegmentedGroup(title = stringResource(R.string.section_diagnostics), items = diagItems)
         } else {
-            SectionCard(title = "Дозволи та діагностика") {
+            SectionCard(title = stringResource(R.string.section_diagnostics)) {
                 diagItems.forEach { it() }
             }
         }
@@ -1969,11 +1972,11 @@ private fun SettingsTabContent(
 
     // 4. Expandable Model Selection Card (collapses into single bar, expands in-place)
     val selectedModelObj = HeadphoneModel.fromPref(selectedModelPref)
-    val modelSummary = selectedModelObj?.fullTitle() ?: "Авто (визначення за Bluetooth)"
+    val modelSummary = selectedModelObj?.fullTitle() ?: stringResource(R.string.auto_detect_bt)
     var modelExpanded by remember { mutableStateOf(false) }
 
     ExpandableSectionCard(
-        title = "Модель навушників",
+        title = stringResource(R.string.section_headphone_model),
         summary = modelSummary,
         expanded = modelExpanded,
         onToggle = {
@@ -1984,7 +1987,7 @@ private fun SettingsTabContent(
         ThemedChip(
             selected = selectedModelPref == "auto",
             onClick = { onModelPrefChange("auto") },
-            label = "Авто (визначення за Bluetooth)"
+            label = stringResource(R.string.auto_detect_bt)
         )
         HeadphoneBrand.entries.forEach { brand ->
             val brandModels = HeadphoneModel.entries.filter { it.brand == brand }
@@ -2013,11 +2016,11 @@ private fun SettingsTabContent(
 
     // 5. Expandable Bluetooth Device Card (collapses into single bar, expands in-place)
     val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
-    val deviceSummary = if (pinnedMac.isEmpty()) "Авто (усі підтримувані)" else (activeDevice?.first ?: pinnedMac)
+    val deviceSummary = if (pinnedMac.isEmpty()) stringResource(R.string.auto_all_supported) else (activeDevice?.first ?: pinnedMac)
     var deviceExpanded by remember { mutableStateOf(false) }
 
     ExpandableSectionCard(
-        title = "Bluetooth і пристрій",
+        title = stringResource(R.string.section_bt_device),
         summary = deviceSummary,
         expanded = deviceExpanded,
         onToggle = {
@@ -2026,7 +2029,7 @@ private fun SettingsTabContent(
         }
     ) {
         Text(
-            text = "Оберіть конкретну пару навушників або залиште автоматичне розпізнавання (Sennheiser, soundcore, Sony, JBL):",
+            text = stringResource(R.string.bt_device_hint),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             lineHeight = 16.sp
@@ -2035,7 +2038,7 @@ private fun SettingsTabContent(
         ThemedChip(
             selected = pinnedMac.isEmpty(),
             onClick = { onPinnedMacChange("") },
-            label = "Авто (усі підтримувані)"
+            label = stringResource(R.string.auto_all_supported)
         )
         pairedDevices.forEach { (name, mac) ->
             Spacer(Modifier.height(6.dp))
@@ -2051,7 +2054,7 @@ private fun SettingsTabContent(
     val appVersionText = remember(context) {
         "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.22.0")
     }
-    SectionCard(title = "Про додаток") {
+    SectionCard(title = stringResource(R.string.section_about)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -2077,7 +2080,7 @@ private fun SettingsTabContent(
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Розробники",
+                text = stringResource(R.string.about_developers),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp,
@@ -2114,7 +2117,7 @@ private fun SettingsTabContent(
                 GeminiAvatarItem(
                     onClick = {
                         performSystemHaptic(context, settingsView, stronger = false)
-                        Toast.makeText(context, "Gemini · AI-співавтор", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.about_gemini_toast), Toast.LENGTH_SHORT).show()
                     }
                 )
             }
@@ -2135,7 +2138,7 @@ private fun SettingsTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("GitHub Репозиторій", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.about_github_repo), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
                 Text("github.com/Chijok/SennHyperApp", color = accentColor, fontSize = 12.sp, lineHeight = 16.sp)
             }
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
@@ -2143,9 +2146,9 @@ private fun SettingsTabContent(
     }
 
     // 7. Why Play Protect may flag the app (Keep Android Open)
-    SectionCard(title = "Чому додаток блокує Play Захист") {
+    SectionCard(title = stringResource(R.string.section_play_protect)) {
         Text(
-            text = "SennHyperApp — незалежний проєкт із відкритим кодом, що розповсюджується поза Google Play і не має дозволу на інтернет. Play Захист може показувати попередження через політику обов'язкової реєстрації розробників Android.",
+            text = stringResource(R.string.play_protect_desc),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.5.sp,
             lineHeight = 18.sp
@@ -2159,7 +2162,7 @@ private fun SettingsTabContent(
                 .clickable {
                     performSystemHaptic(context, settingsView, stronger = false)
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEEP_ANDROID_OPEN_URL)))
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(context.getString(R.string.keep_android_open_url))))
                     }
                 }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -2174,7 +2177,7 @@ private fun SettingsTabContent(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "keepandroidopen.org/uk",
+                    text = stringResource(R.string.keep_android_open_url).removePrefix("https://").trimEnd('/'),
                     color = accentColor,
                     fontSize = 12.sp,
                     lineHeight = 16.sp
@@ -2359,7 +2362,7 @@ private fun ExpandedCardStyleVisual(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "SennHyperApp · зараз",
+                                text = stringResource(R.string.preview_live_now),
                                 color = Color(0xFF94A3B8),
                                 fontSize = 9.sp,
                                 maxLines = 1
@@ -2377,7 +2380,7 @@ private fun ExpandedCardStyleVisual(
                                 text = if (!isNewStyle) {
                                     "${model.displayName} · $codecName"
                                 } else {
-                                    "$codecName\n≈ ${(batteryLevel / 100f * model.ratedHours).roundToInt()} год роботи"
+                                    stringResource(R.string.hours_runtime_fmt, (batteryLevel / 100f * model.ratedHours).roundToInt()).let { "$codecName\n$it" }
                                 },
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 10.sp,
@@ -2410,13 +2413,13 @@ private fun ExpandedCardStyleVisual(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (ancMode == AncMode.TRANSPARENCY) "● Проз." else "Проз.",
+                            text = if (ancMode == AncMode.TRANSPARENCY) "● ${stringResource(R.string.trans_short)}" else stringResource(R.string.trans_short),
                             color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (ancMode == AncMode.OFF) "● Вимк" else "Вимк",
+                            text = if (ancMode == AncMode.OFF) "● ${stringResource(R.string.off_short)}" else stringResource(R.string.off_short),
                             color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
@@ -2452,8 +2455,8 @@ private fun ExpandedCardStyleVisual(
                 }
                 val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
                 val thirdLine = listOfNotNull(
-                    ancMode.fullLabel.takeIf { model.supportsAnc },
-                    "≈ $estHours год"
+                    stringResource(ancMode.fullLabelRes).takeIf { model.supportsAnc },
+                    stringResource(R.string.hours_approx_fmt, estHours)
                 ).joinToString(" · ")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2568,13 +2571,13 @@ private fun ExpandedCardStyleVisual(
                 }
                 val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
                 val secondLine = buildString {
-                    append("≈ $estHours год")
+                    append(previewContext.getString(R.string.hours_approx_fmt, estHours))
                     if (codecName.isNotBlank()) {
                         append(" · ")
                         append(codecName)
                     } else if (model.supportsAnc) {
                         append(" · ")
-                        append(ancMode.shortLabel)
+                        append(ancMode.shortLabel(previewContext))
                     }
                 }
                 Row(
@@ -2651,17 +2654,17 @@ private fun LiveUpdateStyleOptionPill(
     }
     val chipText = when (mode) {
         BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-            if (model.supportsAnc) "$batteryLevel% ${ancMode.shortLabel}" else "$batteryLevel%"
+            if (model.supportsAnc) "$batteryLevel% ${stringResource(ancMode.shortLabelRes)}" else "$batteryLevel%"
         BatteryDisplayMode.INSIDE_RING_ONLY ->
-            if (model.supportsAnc) ancMode.shortLabel else "≈30г"
+            if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else stringResource(R.string.hours_approx_short_fmt, 30)
         else -> "$batteryLevel%"
     }
     val modeLabel = when (mode) {
-        BatteryDisplayMode.HYPER_OS_BATTERY -> "Батарея HyperOS"
-        BatteryDisplayMode.ONE_UI_BATTERY -> "Капсула One UI"
-        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> "Фото в кільці"
-        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> "Кільце + ANC"
-        BatteryDisplayMode.INSIDE_RING_ONLY -> "Відсоток у кільці"
+        BatteryDisplayMode.HYPER_OS_BATTERY -> stringResource(R.string.display_hyperos_battery)
+        BatteryDisplayMode.ONE_UI_BATTERY -> stringResource(R.string.display_oneui_battery)
+        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> stringResource(R.string.display_photo_ring)
+        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> stringResource(R.string.display_ring_anc)
+        BatteryDisplayMode.INSIDE_RING_ONLY -> stringResource(R.string.display_inside_ring)
     }
 
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
@@ -2816,7 +2819,7 @@ private fun VisualStyleOptionPill(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = mode.shortTitle,
+                text = mode.shortTitleRes?.let { stringResource(it) } ?: mode.shortTitle,
                 color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -2940,14 +2943,14 @@ private fun HyperIslandPreview(
         ) {
             Image(
                 bitmap = leftBmp,
-                contentDescription = if (isConnected) state.model.displayName else "Відключено",
+                contentDescription = if (isConnected) state.model.displayName else stringResource(R.string.status_disconnected),
                 modifier = Modifier.size(46.dp)
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when {
-                        !isConnected -> "Відключено"
+                        !isConnected -> stringResource(R.string.status_disconnected)
                         displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING && displayLevel in 0..100 ->
                             "$displayLevel% · ${state.model.displayName}"
                         else -> state.model.displayName
@@ -2959,12 +2962,12 @@ private fun HyperIslandPreview(
                 )
                 Text(
                     text = if (!isConnected) {
-                        "Навушники не підключено"
+                        stringResource(R.string.status_headphones_disconnected)
                     } else {
                         listOfNotNull(
-                            state.ancDisplayShortLabel.takeIf { state.model.supportsAnc },
+                            state.ancDisplayShortLabel(LocalContext.current).takeIf { state.model.supportsAnc },
                             codecLabel.takeIf { it.isNotBlank() },
-                            if (displayLevel in 0..100) "≈ ${state.estimatedHoursLeft} год" else null
+                            if (displayLevel in 0..100) stringResource(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
                         ).joinToString(" · ")
                     },
                     color = Color(tokens.onSurfaceVariant),
@@ -2974,7 +2977,7 @@ private fun HyperIslandPreview(
             }
             Image(
                 bitmap = rightBmp,
-                contentDescription = if (isConnected && displayLevel in 0..100) "Заряд $displayLevel%" else "Відключено",
+                contentDescription = if (isConnected && displayLevel in 0..100) stringResource(R.string.battery_desc_fmt, displayLevel) else stringResource(R.string.status_disconnected),
                 modifier = if (isConnected && (
                         displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
                             displayMode == BatteryDisplayMode.ONE_UI_BATTERY
@@ -3276,7 +3279,7 @@ private fun LowBatteryAlertConfigDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Низький заряд",
+                            text = stringResource(R.string.low_batt_title),
                             fontSize = 17.sp,
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -3284,7 +3287,7 @@ private fun LowBatteryAlertConfigDialog(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Пороги появи острівця",
+                            text = stringResource(R.string.low_batt_thresholds),
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             color = Color.White.copy(alpha = 0.62f)
@@ -3307,7 +3310,7 @@ private fun LowBatteryAlertConfigDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Крок батареї",
+                        text = stringResource(R.string.low_batt_step),
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,
@@ -3318,7 +3321,7 @@ private fun LowBatteryAlertConfigDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val modes = listOf(
-                            AppPreferences.STEP_MODE_AUTO to "Авто",
+                            AppPreferences.STEP_MODE_AUTO to stringResource(R.string.theme_auto_label),
                             AppPreferences.STEP_MODE_5 to "5%",
                             AppPreferences.STEP_MODE_10 to "10%"
                         )
@@ -3364,9 +3367,9 @@ private fun LowBatteryAlertConfigDialog(
                     if (stepMode == AppPreferences.STEP_MODE_AUTO) {
                         Text(
                             text = if (modelUsesStep10ByDefault) {
-                                "Для $modelDisplayName обрано крок 10% (20%, 10%)"
+                                stringResource(R.string.low_batt_hint_10_fmt, modelDisplayName)
                             } else {
-                                "Для $modelDisplayName обрано крок 5% (15%, 10%, 5%)"
+                                stringResource(R.string.low_batt_hint_5_fmt, modelDisplayName)
                             },
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp,
@@ -3377,7 +3380,7 @@ private fun LowBatteryAlertConfigDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Показувати острівець при заряді",
+                        text = stringResource(R.string.low_batt_show_at),
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,
@@ -3432,7 +3435,7 @@ private fun LowBatteryAlertConfigDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Готово",
+                        text = stringResource(R.string.btn_done),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
@@ -3652,9 +3655,9 @@ private fun ThemedBottomNavBar(
     val navBottomInsetDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val isThreeButtonNav = navBottomInsetDp >= 36.dp
     val navItemsTriple = listOf(
-        Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
-        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
-        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, stringResource(AppTab.STATS.labelRes)),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, stringResource(AppTab.APPEARANCE.labelRes)),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
     )
 
     if (uiTheme == AppUiTheme.MATERIAL_YOU) {
@@ -3868,9 +3871,9 @@ private fun ThemedBottomNavBar(
         else -> Color(0xFF6E737D)
     }
     val items = listOf(
-        Triple(AppTab.STATS, Icons.Rounded.Headphones, AppTab.STATS.label),
-        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, AppTab.APPEARANCE.label),
-        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, AppTab.SETTINGS.label)
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, stringResource(AppTab.STATS.labelRes)),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, stringResource(AppTab.APPEARANCE.labelRes)),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
     )
 
     if (uiTheme == AppUiTheme.ONE_UI) {
@@ -4556,7 +4559,7 @@ private fun MediaCustomActionButton(
 private fun SystemMediaPlayerCard(
     context: Context,
     media: MediaPlaybackState,
-    deviceLabel: String = "Цей пристрій",
+    deviceLabel: String = "",
     onOpenNotifPermissionGuide: () -> Unit = {},
     onOpenOutputSwitcher: () -> Unit = { MediaPlaybackController.openAudioOutputSwitcher(context) }
 ) {
@@ -4654,7 +4657,7 @@ private fun OneUiMediaPlayerCard(
         label = "oneUiWavePhase"
     )
 
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
     val combinedTitle = if (media.artist.isNotBlank()) "$titleText · ${media.artist}" else titleText
 
     var barWidthPx by remember { mutableStateOf(1f) }
@@ -4977,7 +4980,7 @@ private fun OneUiMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Попередній трек",
+                        contentDescription = stringResource(R.string.cd_prev_track),
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
                     )
@@ -4998,7 +5001,7 @@ private fun OneUiMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                         tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )
@@ -5019,7 +5022,7 @@ private fun OneUiMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний трек",
+                        contentDescription = stringResource(R.string.cd_next_track),
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
                     )
@@ -5046,7 +5049,7 @@ private fun OneUiMediaPlayerCard(
             if (!media.hasNotificationAccess) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    text = stringResource(R.string.media_grant_notif_access),
                     color = Color(0xFF3E91FF),
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -5113,10 +5116,10 @@ private fun HyperOsMediaPlayerCard(
     val brightnessScale = (0.36f + media.artworkBrightness * 0.64f).coerceIn(0.38f, 0.94f)
     val activeAlpha = if (media.isPlaying) brightnessScale * pulse else brightnessScale * 0.50f
 
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
     val artistText = media.artist.ifBlank {
-        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
-        else "Керування активним плеєром"
+        if (media.hasNotificationAccess) (if (media.isPlaying) stringResource(R.string.media_system_playback) else stringResource(R.string.media_paused))
+        else stringResource(R.string.media_control_active)
     }
 
     val shape = RoundedCornerShape(24.dp)
@@ -5265,7 +5268,7 @@ private fun HyperOsMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Cast,
-                        contentDescription = "Аудіопристрій",
+                        contentDescription = stringResource(R.string.audio_device),
                         tint = Color(0xFFB4B9C4),
                         modifier = Modifier.size(21.dp)
                     )
@@ -5308,7 +5311,7 @@ private fun HyperOsMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Попередній трек",
+                        contentDescription = stringResource(R.string.cd_prev_track),
                         tint = Color.White,
                         modifier = Modifier.size(30.dp)
                     )
@@ -5320,7 +5323,7 @@ private fun HyperOsMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                         tint = Color.White,
                         modifier = Modifier.size(36.dp)
                     )
@@ -5332,7 +5335,7 @@ private fun HyperOsMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний трек",
+                        contentDescription = stringResource(R.string.cd_next_track),
                         tint = Color.White,
                         modifier = Modifier.size(30.dp)
                     )
@@ -5477,7 +5480,7 @@ private fun HyperOsMediaPlayerCard(
             if (!media.hasNotificationAccess) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    text = stringResource(R.string.media_grant_notif_access),
                     color = Color(0xFF4788FE),
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -5519,10 +5522,10 @@ private fun MaterialYouMediaPlayerCard(
         label = "wavePhase"
     )
 
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
     val artistText = media.artist.ifBlank {
-        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
-        else "Керування активним плеєром"
+        if (media.hasNotificationAccess) (if (media.isPlaying) stringResource(R.string.media_system_playback) else stringResource(R.string.media_paused))
+        else stringResource(R.string.media_control_active)
     }
 
     val cardShape = RoundedCornerShape(28.dp)
@@ -5608,8 +5611,10 @@ private fun MaterialYouMediaPlayerCard(
                     }
                 }
 
-                val isPhoneOutput = deviceLabel.equals("Цей пристрій", ignoreCase = true) ||
-                    deviceLabel.equals("Цей телефон", ignoreCase = true)
+                val thisDeviceStr = stringResource(R.string.this_device)
+                val thisPhoneStr = stringResource(R.string.this_phone)
+                val isPhoneOutput = deviceLabel.isBlank() || deviceLabel.equals(thisDeviceStr, ignoreCase = true) ||
+                    deviceLabel.equals(thisPhoneStr, ignoreCase = true)
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -5620,7 +5625,7 @@ private fun MaterialYouMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = if (isPhoneOutput) Icons.Rounded.Smartphone else Icons.Rounded.Headphones,
-                        contentDescription = "Аудіопристрій",
+                        contentDescription = stringResource(R.string.audio_device),
                         tint = onAccent,
                         modifier = Modifier.size(15.dp)
                     )
@@ -5682,7 +5687,7 @@ private fun MaterialYouMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                        contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                         tint = onAccent,
                         modifier = Modifier.size(26.dp)
                     )
@@ -5703,7 +5708,7 @@ private fun MaterialYouMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Попередній трек",
+                        contentDescription = stringResource(R.string.cd_prev_track),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -5805,7 +5810,7 @@ private fun MaterialYouMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний трек",
+                        contentDescription = stringResource(R.string.cd_next_track),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -5830,7 +5835,7 @@ private fun MaterialYouMediaPlayerCard(
             if (!media.hasNotificationAccess) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    text = stringResource(R.string.media_grant_notif_access),
                     color = accent,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -5857,10 +5862,10 @@ private fun SmartControlMediaPlayerCard(
 ) {
     val mediaView = LocalView.current
     val accent = Color(0xFF009CDE)
-    val titleText = media.title.ifBlank { if (media.isPlaying) "Відтворюється аудіо" else "Медіаплеєр" }
+    val titleText = media.title.ifBlank { if (media.isPlaying) stringResource(R.string.media_playing_audio) else stringResource(R.string.media_title_default) }
     val artistText = media.artist.ifBlank {
-        if (media.hasNotificationAccess) (if (media.isPlaying) "Системне відтворення" else "На паузі")
-        else "Керування активним плеєром"
+        if (media.hasNotificationAccess) (if (media.isPlaying) stringResource(R.string.media_system_playback) else stringResource(R.string.media_paused))
+        else stringResource(R.string.media_control_active)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "sennAcousticRibbon")
@@ -6032,7 +6037,7 @@ private fun SmartControlMediaPlayerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Cast,
-                        contentDescription = "Аудіопристрій",
+                        contentDescription = stringResource(R.string.audio_device),
                         tint = accent,
                         modifier = Modifier.size(21.dp)
                     )
@@ -6076,7 +6081,7 @@ private fun SmartControlMediaPlayerCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "Попередній трек",
+                            contentDescription = stringResource(R.string.cd_prev_track),
                             tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
@@ -6097,7 +6102,7 @@ private fun SmartControlMediaPlayerCard(
                     ) {
                         Icon(
                             imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (media.isPlaying) "Пауза" else "Відтворити",
+                            contentDescription = if (media.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                             tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
@@ -6114,7 +6119,7 @@ private fun SmartControlMediaPlayerCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Наступний трек",
+                            contentDescription = stringResource(R.string.cd_next_track),
                             tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
@@ -6222,7 +6227,7 @@ private fun SmartControlMediaPlayerCard(
             if (!media.hasNotificationAccess) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Надати доступ до сповіщень для назви треку й обкладинки →",
+                    text = stringResource(R.string.media_grant_notif_access),
                     color = accent,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -6327,7 +6332,7 @@ private fun SennheiserNoiseControlCard(
     val activeBright = lerp(cyanBright, offBright, offBlend)
     val activeDeep = lerp(cyanDeep, offDeep, offBlend)
 
-    SectionCard(title = "Керування шумом") {
+    SectionCard(title = stringResource(R.string.section_noise_control)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -6346,7 +6351,7 @@ private fun SennheiserNoiseControlCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Керування навколишнім звуком",
+                        text = stringResource(R.string.label_ambient_sound_control),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.5.sp,
                         lineHeight = 16.sp
@@ -6363,7 +6368,7 @@ private fun SennheiserNoiseControlCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Синхронізувати стан",
+                            contentDescription = stringResource(R.string.cd_sync_state),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(17.dp)
                         )
@@ -6434,7 +6439,7 @@ private fun SennheiserNoiseControlCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = mode.label,
+                            text = stringResource(mode.labelRes),
                             color = textColor,
                             fontSize = 13.5.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -6538,7 +6543,7 @@ private fun SennheiserNoiseControlCard(
                     lineHeight = 16.sp
                 )
                 Text(
-                    text = "$transparencyPercent% Прозорість",
+                    text = stringResource(R.string.trans_pct_prefix_fmt, transparencyPercent),
                     color = if (isCustom && transparencyPercent > 0) accentColor else mutedText,
                     fontSize = 12.5.sp,
                     fontWeight = if (isCustom && transparencyPercent > 0) FontWeight.SemiBold else FontWeight.Normal,
@@ -6824,16 +6829,16 @@ private fun requestAddQuickSettingsTile(context: Context) {
             runCatching {
                 statusBarManager.requestAddTileService(
                     ComponentName(context, HeadphoneQuickTileService::class.java),
-                    "Навушники",
+                    context.getString(R.string.qs_tile_label),
                     AndroidIcon.createWithResource(context, R.drawable.ic_accentum_plus),
                     context.mainExecutor
                 ) { resultCode ->
                     when (resultCode) {
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
-                            Toast.makeText(context, "Плитку додано до центру керування", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.qs_tile_added), Toast.LENGTH_SHORT).show()
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
-                            Toast.makeText(context, "Плитка вже є в центрі керування", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.qs_tile_already), Toast.LENGTH_SHORT).show()
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
                             // User cancelled the system dialog
@@ -6841,7 +6846,7 @@ private fun requestAddQuickSettingsTile(context: Context) {
                         else -> {
                             Toast.makeText(
                                 context,
-                                "Відкрийте шторку → Редагувати → додайте плитку «Навушники»",
+                                context.getString(R.string.qs_tile_manual_hint),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -6853,7 +6858,7 @@ private fun requestAddQuickSettingsTile(context: Context) {
     }
     Toast.makeText(
         context,
-        "Відкрийте шторку → Редагувати → додайте плитку «Навушники»",
+        context.getString(R.string.qs_tile_manual_hint),
         Toast.LENGTH_LONG
     ).show()
 }

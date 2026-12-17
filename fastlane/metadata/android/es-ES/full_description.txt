@@ -1,0 +1,14 @@
+SennHyperApp muestra en tiempo real la batería de tus auriculares, la autonomía estimada, el códec Bluetooth activo (AAC, aptX, aptX HD, aptX Adaptive, LDAC, LC3) y el control de ANC en Xiaomi Hyper Island, Android 16/17 Live Updates, ColorOS/OxygenOS Live Alerts y Samsung One UI Now Bar.
+
+Auriculares compatibles:
+• Sennheiser (series ACCENTUM, MOMENTUM, PXC, HD) con ANC GAIA v3 y control deslizante de transparencia
+• soundcore serie Space (Space One, Space One Pro, Space Q45, Liberty 4 NC) con ANC y detección de códec
+• Sony serie WH/WF (WH-1000XM4/XM5/XM6, WF-1000XM4/XM5, LinkBuds, ULT WEAR)
+• Auriculares JBL y Hoco (monitoreo de batería y códec)
+
+Características:
+• Sin permiso de internet — 100 % sin conexión y código abierto (Apache 2.0)
+• Mosaico de Ajustes rápidos y panel de control flotante
+• Selector de salida de audio personalizado y controles multimedia
+• Temas: Auto, HyperOS, One UI, Smart Control, Material Expressive
+• Alertas de batería baja

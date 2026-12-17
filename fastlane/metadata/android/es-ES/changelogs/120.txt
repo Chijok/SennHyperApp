@@ -1,0 +1,2 @@
+• Soporte completo para 6 idiomas: inglés (predeterminado), ucraniano, alemán, polaco, español y francés
+• Metadatos de Fastlane actualizados para los 6 idiomas en F-Droid
