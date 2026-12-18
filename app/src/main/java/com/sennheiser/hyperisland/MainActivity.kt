@@ -667,6 +667,7 @@ private fun SennHyperAppRoot(
             AppTab.SETTINGS -> settingsScrollState
         }
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val pageMaxHeight = maxHeight
             val layoutColumns = when {
                 maxWidth >= 1050.dp -> 3
                 maxWidth >= 600.dp -> 2
@@ -763,7 +764,7 @@ private fun SennHyperAppRoot(
                         }
                     },
                     layoutColumns = layoutColumns,
-                    availableHeight = maxHeight,
+                    availableHeight = pageMaxHeight,
                     rightScrollState = tabScrollState,
                     bottomContentPad = bottomPad
                 )
