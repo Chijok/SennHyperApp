@@ -119,6 +119,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -588,9 +589,14 @@ private fun SennHyperAppRoot(
                 AppTab.APPEARANCE -> appearanceScrollState
                 AppTab.SETTINGS -> settingsScrollState
             }
+            val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+            val disableHeaderCollapse = isWideScreen && activeTab == AppTab.STATS
             val collapseRangePx = with(LocalDensity.current) { 56.dp.toPx() }
-            val collapseFraction by remember(activeScrollState) {
-                derivedStateOf { (activeScrollState.value / collapseRangePx).coerceIn(0f, 1f) }
+            val collapseFraction by remember(activeScrollState, disableHeaderCollapse) {
+                derivedStateOf {
+                    if (disableHeaderCollapse) 0f
+                    else (activeScrollState.value / collapseRangePx).coerceIn(0f, 1f)
+                }
             }
             val headerHeight = lerp(66.dp, 44.dp, collapseFraction)
             val expandedAlpha = (1f - collapseFraction * 1.45f).coerceIn(0f, 1f)
@@ -1412,54 +1418,6 @@ private fun StatsTabContent(
                             )
                         }
                 )
-                if (isWide) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                            .border(1.dp, accentCol.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = itemIdx > 0) {
-                                    performSystemHaptic(context, view, stronger = false)
-                                    latestOnMove(itemIdx, itemIdx - 1)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = null,
-                                tint = if (itemIdx > 0) accentCol else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = itemIdx < blockOrder.lastIndex) {
-                                    performSystemHaptic(context, view, stronger = false)
-                                    latestOnMove(itemIdx, itemIdx + 1)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = if (itemIdx < blockOrder.lastIndex) accentCol else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
             }
         }
         }
@@ -4490,12 +4448,16 @@ private fun ThemedBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = if (isThreeButtonNav) 10.dp else 4.dp),
+                .padding(
+                    start = 28.dp,
+                    end = 28.dp,
+                    bottom = if (isThreeButtonNav) 10.dp else 4.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .widthIn(min = 264.dp, max = 296.dp)
+                    .widthIn(min = 296.dp, max = 324.dp)
                     .fillMaxWidth()
                     .height(66.dp)
                     .clip(CircleShape)
