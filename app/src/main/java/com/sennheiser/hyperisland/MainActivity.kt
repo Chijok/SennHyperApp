@@ -125,6 +125,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -665,16 +666,26 @@ private fun SennHyperAppRoot(
             AppTab.APPEARANCE -> appearanceScrollState
             AppTab.SETTINGS -> settingsScrollState
         }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val layoutColumns = when {
+                maxWidth >= 1050.dp -> 3
+                maxWidth >= 600.dp -> 2
+                else -> 1
+            }
+            val isWideStats = tab == AppTab.STATS && layoutColumns >= 2
+            val horizPad = if (layoutColumns >= 2) 24.dp else if (oneUi) OneUiDimens.PageMargin else 20.dp
+            val bottomPad = if (useFloatingBottomBar) 96.dp + rootNavBottomDp else 16.dp
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (tab == AppTab.STATS) Modifier.nestedScroll(statsPullNestedScroll) else Modifier)
-                .verticalScroll(tabScrollState)
+                .then(if (tab == AppTab.STATS && !isWideStats) Modifier.nestedScroll(statsPullNestedScroll) else Modifier)
+                .then(if (!isWideStats) Modifier.verticalScroll(tabScrollState) else Modifier)
                 .padding(
-                    start = if (oneUi) OneUiDimens.PageMargin else 20.dp,
-                    end = if (oneUi) OneUiDimens.PageMargin else 20.dp,
+                    start = horizPad,
+                    end = horizPad,
                     top = 6.dp,
-                    bottom = if (useFloatingBottomBar) 96.dp + rootNavBottomDp else 16.dp
+                    bottom = if (isWideStats) 0.dp else bottomPad
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -750,7 +761,10 @@ private fun SennHyperAppRoot(
                         } else {
                             MediaPlaybackController.openAudioOutputSwitcher(context)
                         }
-                    }
+                    },
+                    layoutColumns = layoutColumns,
+                    rightScrollState = tabScrollState,
+                    bottomContentPad = bottomPad
                 )
                 }
 
@@ -778,7 +792,8 @@ private fun SennHyperAppRoot(
                         batteryColorTheme = it
                         prefs.batteryColorTheme = it
                         HeadphoneMonitorService.refreshIsland(context)
-                    }
+                    },
+                    layoutColumns = layoutColumns
                 )
 
                 AppTab.SETTINGS -> SettingsTabContent(
@@ -890,9 +905,11 @@ private fun SennHyperAppRoot(
                     },
                     onRequestPermissions = onRequestPermissions,
                     highlightNotifPerms = highlightNotifPerms,
-                    onDiagnosticsPositioned = { diagnosticsScrollY = it }
+                    onDiagnosticsPositioned = { diagnosticsScrollY = it },
+                    layoutColumns = layoutColumns
                 )
             }
+        }
         }
         }
         }
@@ -961,63 +978,16 @@ private fun StatsTabContent(
     onToggleEditOrder: () -> Unit,
     onMoveBlock: (fromIndex: Int, toIndex: Int) -> Unit,
     onOpenNotifPermissionGuide: () -> Unit = {},
-    onOpenOutputSwitcher: () -> Unit = {}
+    onOpenOutputSwitcher: () -> Unit = {},
+    layoutColumns: Int = 1,
+    rightScrollState: ScrollState = rememberScrollState(),
+    bottomContentPad: Dp = 16.dp
 ) {
     val view = LocalView.current
-
-    // Fixed top section: Pull-to-expand Hero showcase / Hyper Island preview + Test/Hide buttons
-    HyperIslandPreview(
-        context = context,
-        state = state,
-        displayMode = displayMode,
-        colorTheme = colorTheme,
-        expandFractionProvider = heroExpandFractionProvider,
-        onToggleExpand = {
-            performSystemHaptic(context, view, stronger = false)
-            onToggleHeroExpand()
-        }
-    )
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Button(
-            onClick = {
-                performSystemHaptic(context, view, stronger = true)
-                HeadphoneMonitorService.triggerTestIsland(context, 84)
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
-        ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.btn_test_fmt, autoHideSeconds), fontWeight = FontWeight.SemiBold)
-        }
-
-        OutlinedButton(
-            onClick = {
-                performSystemHaptic(context, view, stronger = true)
-                HeadphoneMonitorService.dismissTestIsland(context)
-            },
-            modifier = Modifier.height(50.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.btn_hide))
-        }
-    }
-
+    val isWide = layoutColumns >= 2
     val mediaState by MediaPlaybackController.state.collectAsState()
 
-    // Reorderable blocks below preview & test buttons (launcher-widget-style continuous Drag & Drop)
+    // Reorderable blocks state (launcher-widget-style continuous Drag & Drop)
     var draggedBlockId by remember { mutableStateOf<String?>(null) }
     var dragStartIndex by remember { mutableIntStateOf(-1) }
     var targetIndex by remember { mutableIntStateOf(-1) }
@@ -1037,7 +1007,60 @@ private fun StatsTabContent(
         }
     }
 
-    blockOrder.forEachIndexed { itemIdx, blockId ->
+    val heroAndActions: @Composable () -> Unit = {
+        HyperIslandPreview(
+            context = context,
+            state = state,
+            displayMode = displayMode,
+            colorTheme = colorTheme,
+            expandFractionProvider = if (isWide) ({ 1f }) else heroExpandFractionProvider,
+            onToggleExpand = {
+                if (!isWide) {
+                    performSystemHaptic(context, view, stronger = false)
+                    onToggleHeroExpand()
+                }
+            }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = {
+                    performSystemHaptic(context, view, stronger = true)
+                    HeadphoneMonitorService.triggerTestIsland(context, 84)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.btn_test_fmt, autoHideSeconds), fontWeight = FontWeight.SemiBold)
+            }
+
+            OutlinedButton(
+                onClick = {
+                    performSystemHaptic(context, view, stronger = true)
+                    HeadphoneMonitorService.dismissTestIsland(context)
+                },
+                modifier = Modifier.height(50.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.btn_hide))
+            }
+        }
+    }
+
+    val renderStatsBlock: @Composable (Int, String) -> Unit = { itemIdx, blockId ->
         key(blockId) {
         val isDragging = draggedBlockId == blockId
         val slotShape = when {
@@ -1377,38 +1400,170 @@ private fun StatsTabContent(
         }
     }
 
-    // Bottom reorder button (like Smart Control)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isEditingOrder) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
-            .border(
-                width = 1.dp,
-                color = if (isEditingOrder) MaterialTheme.colorScheme.primary else Color(0x22FFFFFF),
-                shape = RoundedCornerShape(14.dp)
+    val reorderButton: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isEditingOrder) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+                .border(
+                    width = 1.dp,
+                    color = if (isEditingOrder) MaterialTheme.colorScheme.primary else Color(0x22FFFFFF),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .clickable {
+                    performSystemHaptic(context, view, stronger = false)
+                    onToggleEditOrder()
+                }
+                .padding(vertical = 12.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SwapVert,
+                contentDescription = null,
+                tint = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
-            .clickable {
-                performSystemHaptic(context, view, stronger = false)
-                onToggleEditOrder()
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (isEditingOrder) stringResource(R.string.btn_done) else stringResource(R.string.btn_reorder),
+                color = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+
+    if (!isWide) {
+        heroAndActions()
+        blockOrder.forEachIndexed { idx, id -> renderStatsBlock(idx, id) }
+        reorderButton()
+    } else {
+        val tileMaxWidth = if (layoutColumns == 3) 368.dp else 396.dp
+        val maxGridWidth = tileMaxWidth * layoutColumns + 16.dp * (layoutColumns - 1)
+        val leftPaneScroll = rememberScrollState()
+        val middlePaneScroll = rememberScrollState()
+
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth()
+                    .widthIn(max = maxGridWidth),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                // Pinned top-left column: always-expanded hero card + Test/Hide buttons
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(leftPaneScroll)
+                        .padding(bottom = bottomContentPad),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    heroAndActions()
+                }
+
+                if (layoutColumns == 2) {
+                    // 2-column Fold / Landscape / Small Tablet: scrollable widget column on the right
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rightScrollState)
+                            .padding(bottom = bottomContentPad),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        blockOrder.forEachIndexed { idx, id -> renderStatsBlock(idx, id) }
+                        reorderButton()
+                    }
+                } else {
+                    // 3-column Tablet / Desktop: top-to-bottom, left-to-right across middle & right columns
+                    val midCount = (blockOrder.size / 2).coerceAtLeast(2).coerceAtMost(blockOrder.size)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(middlePaneScroll)
+                            .padding(bottom = bottomContentPad),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        for (idx in 0 until midCount) {
+                            renderStatsBlock(idx, blockOrder[idx])
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rightScrollState)
+                            .padding(bottom = bottomContentPad),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        for (idx in midCount until blockOrder.size) {
+                            renderStatsBlock(idx, blockOrder[idx])
+                        }
+                        reorderButton()
+                    }
+                }
             }
-            .padding(vertical = 12.dp, horizontal = 16.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveCardGrid(
+    columns: Int,
+    maxTileWidth: Dp = 400.dp,
+    items: List<@Composable () -> Unit>
+) {
+    if (columns <= 1) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            items.forEach { it() }
+        }
+        return
+    }
+    val colCount = columns.coerceAtLeast(2)
+    val buckets = if (colCount == 2 && items.size == 3) {
+        listOf(listOf(items[0]), listOf(items[1], items[2]))
+    } else {
+        val perCol = (items.size + colCount - 1) / colCount
+        (0 until colCount).map { colIdx ->
+            val start = colIdx * perCol
+            val end = (start + perCol).coerceAtMost(items.size)
+            if (start < items.size) items.subList(start, end) else emptyList()
+        }.filter { it.isNotEmpty() }
+    }
+    val maxGridWidth = maxTileWidth * buckets.size + 16.dp * (buckets.size - 1).coerceAtLeast(0)
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Icon(
-            imageVector = Icons.Rounded.SwapVert,
-            contentDescription = null,
-            tint = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = if (isEditingOrder) stringResource(R.string.btn_done) else stringResource(R.string.btn_reorder),
-            color = if (isEditingOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = maxGridWidth),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            buckets.forEach { colItems ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    colItems.forEach { it() }
+                }
+            }
+        }
     }
 }
 
@@ -1425,10 +1580,13 @@ private fun AppearanceTabContent(
     customExpandedEnabled: Boolean,
     onCustomExpandedChange: (Boolean) -> Unit,
     colorTheme: BatteryColorTheme,
-    onColorThemeChange: (BatteryColorTheme) -> Unit
+    onColorThemeChange: (BatteryColorTheme) -> Unit,
+    layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
 
+    val appearanceCards = listOf<@Composable () -> Unit>(
+        {
     SectionCard(
         title = if (isLiveUpdatesMode) stringResource(R.string.section_pill_live) else stringResource(R.string.section_pill_island)
     ) {
@@ -1462,6 +1620,8 @@ private fun AppearanceTabContent(
         }
     }
 
+        },
+        {
     SectionCard(title = if (isLiveUpdatesMode) stringResource(R.string.section_card_live) else stringResource(R.string.section_card_island)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExpandedCardStyleVisual(
@@ -1495,6 +1655,8 @@ private fun AppearanceTabContent(
         }
     }
 
+        },
+        {
     SectionCard(title = stringResource(R.string.section_indicator_color)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1534,6 +1696,14 @@ private fun AppearanceTabContent(
             )
         }
     }
+        }
+    )
+
+    AdaptiveCardGrid(
+        columns = layoutColumns,
+        maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
+        items = appearanceCards
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1573,7 +1743,8 @@ private fun SettingsTabContent(
     onPinnedMacChange: (String) -> Unit,
     onRequestPermissions: () -> Unit,
     highlightNotifPerms: Boolean = false,
-    onDiagnosticsPositioned: (Int) -> Unit = {}
+    onDiagnosticsPositioned: (Int) -> Unit = {},
+    layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
     val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
@@ -1591,6 +1762,9 @@ private fun SettingsTabContent(
 
     val pairedDevices = remember(hasBtPerm) { loadPairedDevices(context, hasBtPerm) }
 
+    val settingsView = LocalView.current
+    val settingsCards = listOf<@Composable () -> Unit>(
+        {
     // 1. App UI Theme Selector
     SectionCard(title = stringResource(R.string.section_app_theme)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1669,6 +1843,8 @@ private fun SettingsTabContent(
         }
     }
 
+        },
+        {
     // 2. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
     val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
     if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
@@ -1867,10 +2043,11 @@ private fun SettingsTabContent(
         }
     }
 
+        },
+        {
     val hasNotifAccess = MediaPlaybackController.hasNotificationAccess(context)
     val routingPermSupported = MediaPlaybackController.isMediaRoutingControlSupported()
     val hasRoutingPerm = MediaPlaybackController.hasMediaRoutingControlPermission(context)
-    val settingsView = LocalView.current
 
     // 3. Unified Permissions & System Diagnostics
     val luSupported = LiveUpdatesCompat.isPlatformLiveUpdatesSupported()
@@ -2065,6 +2242,8 @@ private fun SettingsTabContent(
         }
     }
 
+        },
+        {
     // 4. Expandable Model Selection Card (collapses into single bar, expands in-place)
     val selectedModelObj = HeadphoneModel.fromPref(selectedModelPref)
     val modelSummary = selectedModelObj?.fullTitle() ?: stringResource(R.string.auto_detect_bt)
@@ -2109,6 +2288,8 @@ private fun SettingsTabContent(
         }
     }
 
+        },
+        {
     // 5. Expandable Bluetooth Device Card (collapses into single bar, expands in-place)
     val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
     val deviceSummary = if (pinnedMac.isEmpty()) stringResource(R.string.auto_all_supported) else (activeDevice?.first ?: pinnedMac)
@@ -2145,6 +2326,8 @@ private fun SettingsTabContent(
         }
     }
 
+        },
+        {
     // 6. About, Version, Developers & GitHub Repository
     val appVersionText = remember(context) {
         "v" + (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.22.0")
@@ -2240,6 +2423,8 @@ private fun SettingsTabContent(
         }
     }
 
+        },
+        {
     // 7. Why Play Protect may flag the app (Keep Android Open)
     SectionCard(title = stringResource(R.string.section_play_protect)) {
         Text(
@@ -2281,6 +2466,14 @@ private fun SettingsTabContent(
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
         }
     }
+        }
+    )
+
+    AdaptiveCardGrid(
+        columns = layoutColumns,
+        maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
+        items = settingsCards
+    )
 }
 
 @Composable

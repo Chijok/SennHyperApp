@@ -54,8 +54,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:resizeableActivity="false"
-            android:screenOrientation="portrait"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.SennheiserHyperIsland">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
