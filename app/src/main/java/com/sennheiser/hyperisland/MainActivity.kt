@@ -763,6 +763,7 @@ private fun SennHyperAppRoot(
                         }
                     },
                     layoutColumns = layoutColumns,
+                    availableHeight = maxHeight,
                     rightScrollState = tabScrollState,
                     bottomContentPad = bottomPad
                 )
@@ -980,6 +981,7 @@ private fun StatsTabContent(
     onOpenNotifPermissionGuide: () -> Unit = {},
     onOpenOutputSwitcher: () -> Unit = {},
     layoutColumns: Int = 1,
+    availableHeight: Dp = 720.dp,
     rightScrollState: ScrollState = rememberScrollState(),
     bottomContentPad: Dp = 16.dp
 ) {
@@ -1442,6 +1444,36 @@ private fun StatsTabContent(
     } else {
         val tileMaxWidth = if (layoutColumns == 3) 368.dp else 396.dp
         val maxGridWidth = tileMaxWidth * layoutColumns + 16.dp * (layoutColumns - 1)
+        val usableHeightDp = (availableHeight.value - bottomContentPad.value - 8f).coerceAtLeast(320f)
+
+        fun estBlockHeight(blockId: String): Float = when (blockId) {
+            "MEDIA" -> 196f
+            "ANC" -> when {
+                !state.model.supportsAnc -> 96f
+                state.model.brand == HeadphoneBrand.SENNHEISER -> 284f
+                else -> 150f
+            }
+            "STATUS" -> 276f
+            "SMART_CONTROL" -> 62f
+            else -> 160f
+        }
+
+        // Fill columns top-to-bottom, then left-to-right using actual available viewport height;
+        // Column 0 starts with the pinned expanded hero card + Test/Hide buttons (~346dp),
+        // and any widgets that fit underneath flow right into Column 0 before spilling to the next column.
+        val colHeights = MutableList(layoutColumns) { 0f }
+        colHeights[0] = 346f
+        val colBlocks = List(layoutColumns) { mutableListOf<Pair<Int, String>>() }
+        var curCol = 0
+        blockOrder.forEachIndexed { idx, id ->
+            val h = estBlockHeight(id)
+            while (curCol < layoutColumns - 1 && colHeights[curCol] + h > usableHeightDp) {
+                curCol++
+            }
+            colBlocks[curCol].add(idx to id)
+            colHeights[curCol] += h + 16f
+        }
+
         val leftPaneScroll = rememberScrollState()
         val middlePaneScroll = rememberScrollState()
 
@@ -1457,59 +1489,29 @@ private fun StatsTabContent(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                // Pinned top-left column: always-expanded hero card + Test/Hide buttons
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(leftPaneScroll)
-                        .padding(bottom = bottomContentPad),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    heroAndActions()
-                }
-
-                if (layoutColumns == 2) {
-                    // 2-column Fold / Landscape / Small Tablet: scrollable widget column on the right
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rightScrollState)
-                            .padding(bottom = bottomContentPad),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        blockOrder.forEachIndexed { idx, id -> renderStatsBlock(idx, id) }
-                        reorderButton()
+                for (colIdx in 0 until layoutColumns) {
+                    val colScroll = when {
+                        colIdx == layoutColumns - 1 -> rightScrollState
+                        colIdx == 0 -> leftPaneScroll
+                        else -> middlePaneScroll
                     }
-                } else {
-                    // 3-column Tablet / Desktop: top-to-bottom, left-to-right across middle & right columns
-                    val midCount = (blockOrder.size / 2).coerceAtLeast(2).coerceAtMost(blockOrder.size)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .verticalScroll(middlePaneScroll)
+                            .verticalScroll(colScroll)
                             .padding(bottom = bottomContentPad),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        for (idx in 0 until midCount) {
-                            renderStatsBlock(idx, blockOrder[idx])
+                        if (colIdx == 0) {
+                            heroAndActions()
                         }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rightScrollState)
-                            .padding(bottom = bottomContentPad),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        for (idx in midCount until blockOrder.size) {
-                            renderStatsBlock(idx, blockOrder[idx])
+                        colBlocks[colIdx].forEach { (idx, id) ->
+                            renderStatsBlock(idx, id)
                         }
-                        reorderButton()
+                        if (colIdx == layoutColumns - 1) {
+                            reorderButton()
+                        }
                     }
                 }
             }
