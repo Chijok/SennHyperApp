@@ -23,6 +23,7 @@ import android.view.View
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -759,7 +760,7 @@ private fun SennHyperAppRoot(
                     isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled),
                     previewLevel = previewLevel,
                     ancMode = state.ancMode,
-                    codecName = state.codecName.ifBlank { previewModel.defaultPreviewCodec },
+                    codecName = state.effectiveCodecLabel.ifBlank { previewModel.defaultPreviewCodec },
                     displayMode = batteryDisplayMode,
                     onDisplayModeChange = {
                         batteryDisplayMode = it
@@ -1178,7 +1179,7 @@ private fun StatsTabContent(
                     val statusVal = if (state.isConnected) (if (state.isTestMode) stringResource(R.string.status_test_mode) else stringResource(R.string.status_connected)) else stringResource(R.string.status_disconnected)
                     val modelVal = if (state.isConnected) state.model.displayName else "—"
                     val battVal = if (state.batteryLevel in 0..100) stringResource(R.string.battery_pct_hours_fmt, state.batteryLevel, state.estimatedHoursLeft) else "—"
-                    val codecVal = state.codecName.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    val codecVal = state.effectiveCodecLabel.ifBlank { state.codecStatusNote.ifBlank { "—" } }
                     val rfcommVal = when {
                         !state.isConnected -> "—"
                         state.isTestMode -> stringResource(R.string.status_test_mode)
@@ -2988,7 +2989,7 @@ private fun HyperIslandPreview(
 ) {
     val isConnected = state.isConnected
     val displayLevel = if (state.batteryLevel in 0..100) state.batteryLevel else -1
-    val codecLabel = state.codecName
+    val codecLabel = state.effectiveCodecLabel
     val f = expandFractionProvider().coerceIn(0f, 1f)
 
     val leftBmp = remember(isConnected, state.model, displayLevel, displayMode, colorTheme) {
@@ -3209,7 +3210,7 @@ private fun HyperIslandPreview(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Bluetooth,
+                        imageVector = if (state.isUsbAudio) Icons.Rounded.Usb else Icons.Rounded.Bluetooth,
                         contentDescription = null,
                         tint = if (isConnected) islandColor else Color(tokens.onSurfaceVariant),
                         modifier = Modifier.size(15.dp)

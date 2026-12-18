@@ -14,6 +14,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.usb.UsbManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -57,6 +61,8 @@ class HeadphoneMonitorService : Service() {
     private var lastBroadcastCodecName: String = ""
     private var pendingCodecQueryRunnable: Runnable? = null
     private var pendingBatteryFallbackRunnable: Runnable? = null
+    private var audioManager: AudioManager? = null
+    private var usbAudioCallback: AudioDeviceCallback? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -66,7 +72,9 @@ class HeadphoneMonitorService : Service() {
 
         startForegroundNotification()
         registerDynamicBatteryReceiver()
+        registerUsbAudioCallback()
         syncConnectedDevices(showIsland = false, markDisconnectedIfNone = false)
+        syncUsbHeadphoneState(showIsland = false)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -238,6 +246,13 @@ class HeadphoneMonitorService : Service() {
         cancelPendingRepost()
         cancelPendingCodecQuery()
         cancelPendingBatteryFallback()
+        usbAudioCallback?.let { cb ->
+            try {
+                audioManager?.unregisterAudioDeviceCallback(cb)
+            } catch (_: Throwable) {
+            }
+        }
+        usbAudioCallback = null
         dynamicReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -395,6 +410,206 @@ class HeadphoneMonitorService : Service() {
         }
     }
 
+    private fun registerUsbAudioCallback() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            audioManager = am
+            val cb = object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                    val hasUsb = addedDevices.any {
+                        it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+                    }
+                    if (hasUsb) {
+                        // Small delay so USB descriptors & AudioManager productName settle cleanly
+                        mainHandler.postDelayed({ syncUsbHeadphoneState(showIsland = true) }, 350L)
+                    }
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                    val hadUsb = removedDevices.any {
+                        it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+                    }
+                    if (hadUsb) {
+                        mainHandler.postDelayed({ handleUsbHeadphoneRemoved() }, 250L)
+                    }
+                }
+            }
+            am.registerAudioDeviceCallback(cb, mainHandler)
+            usbAudioCallback = cb
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun matchesHeadphoneUsbName(name: String): Boolean {
+        if (name.isBlank()) return false
+        if (prefs.matchesDevice(name, null)) return true
+        val curName = HeadphoneStateStore.state.value.deviceName
+        if (curName.isNotBlank() && (name.contains(curName, ignoreCase = true) || curName.contains(name, ignoreCase = true))) {
+            return true
+        }
+        val lastName = prefs.lastConnectedDeviceName
+        if (lastName.isNotBlank() && (name.contains(lastName, ignoreCase = true) || lastName.contains(name, ignoreCase = true))) {
+            return true
+        }
+        return false
+    }
+
+    private fun findConnectedUsbHeadphoneName(): String? {
+        try {
+            val am = audioManager ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+            val usbOutputs = am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                ?.filter { it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE }
+                .orEmpty()
+            if (usbOutputs.isEmpty()) return null
+
+            for (dev in usbOutputs) {
+                val pName = dev.productName?.toString()?.trim().orEmpty()
+                if (matchesHeadphoneUsbName(pName)) return pName
+            }
+
+            // Fallback: inspect UsbManager device descriptors (requires no USB permission)
+            val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
+            usbManager?.deviceList?.values?.forEach { usbDev ->
+                val pName = usbDev.productName?.trim().orEmpty()
+                val mName = usbDev.manufacturerName?.trim().orEmpty()
+                val combined = listOf(mName, pName).filter { it.isNotBlank() }.joinToString(" ")
+                if (matchesHeadphoneUsbName(pName)) return pName
+                if (matchesHeadphoneUsbName(combined)) return pName.ifBlank { combined }
+            }
+        } catch (_: Throwable) {
+        }
+        return null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun findMatchingBondedBluetoothDevice(usbName: String): BluetoothDevice? {
+        return try {
+            val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return null
+            val bonded = btManager.adapter?.bondedDevices.orEmpty()
+            if (bonded.isEmpty()) return null
+
+            val pinnedMac = prefs.targetDeviceMac.trim()
+            if (pinnedMac.isNotEmpty()) {
+                bonded.firstOrNull { it.address.equals(pinnedMac, ignoreCase = true) }?.let { return it }
+            }
+            bonded.firstOrNull { d ->
+                val dn = d.name.orEmpty()
+                dn.isNotBlank() && (dn.equals(usbName, ignoreCase = true) ||
+                    dn.contains(usbName, ignoreCase = true) ||
+                    usbName.contains(dn, ignoreCase = true))
+            }?.let { return it }
+
+            val lastName = prefs.lastConnectedDeviceName
+            if (lastName.isNotBlank()) {
+                bonded.firstOrNull { d -> d.name.equals(lastName, ignoreCase = true) }?.let { return it }
+            }
+            bonded.firstOrNull { d -> prefs.matchesDevice(d.name, d.address) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun syncUsbHeadphoneState(showIsland: Boolean) {
+        val usbName = findConnectedUsbHeadphoneName()
+        if (usbName != null) {
+            handleUsbHeadphoneConnected(usbName, showIsland = showIsland)
+        } else if (HeadphoneStateStore.state.value.isUsbAudio) {
+            handleUsbHeadphoneRemoved()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleUsbHeadphoneConnected(usbName: String, showIsland: Boolean) {
+        if (prefs.enableTestMode) {
+            prefs.enableTestMode = false
+        }
+        val cur = HeadphoneStateStore.state.value
+        val wasUsb = cur.isUsbAudio
+
+        if (cur.isConnected && !cur.isTestMode) {
+            HeadphoneStateStore.updateUsbAudio(true)
+            val updated = HeadphoneStateStore.state.value
+            if (showIsland && !wasUsb) {
+                dispatchIsland(updated, expandIsland = true)
+                scheduleAutoDismiss()
+            } else if (autoDismissRunnable != null) {
+                dispatchIsland(updated, expandIsland = false)
+            }
+            HeadphoneQuickTileService.requestUpdate(this)
+            if (isAppInForeground) {
+                ensureSennheiserLiveSession(force = false)
+            }
+            return
+        }
+
+        val btDevice = findMatchingBondedBluetoothDevice(usbName)
+        val displayName = btDevice?.name?.takeIf { it.isNotBlank() } ?: usbName
+        val resolvedModel = prefs.resolveModel(displayName)
+        prefs.rememberLastConnectedDevice(displayName, resolvedModel)
+
+        val hfpLevel = btDevice?.let { BluetoothBatteryReader.readHfpBatteryLevel(it) } ?: -1
+        val initialLevel = if (hfpLevel in 0..100) hfpLevel else -1
+        val initialSource = if (hfpLevel in 0..100) BatterySource.HFP else BatterySource.UNKNOWN
+
+        val newState = HeadphoneState(
+            isConnected = true,
+            isTestMode = false,
+            deviceName = displayName,
+            deviceAddress = btDevice?.address.orEmpty(),
+            model = resolvedModel,
+            batteryLevel = initialLevel,
+            codecName = "",
+            isUsbAudio = true,
+            codecStatusNote = "",
+            ancMode = cur.ancMode,
+            sennheiserNoiseMode = cur.sennheiserNoiseMode,
+            sennheiserTransparencyLevel = cur.sennheiserTransparencyLevel,
+            lastAncStatus = cur.lastAncStatus,
+            rfcommStatus = "",
+            source = initialSource,
+            lastUpdatedMs = System.currentTimeMillis()
+        )
+        HeadphoneStateStore.update(newState)
+        HeadphoneQuickTileService.requestUpdate(this)
+        if (showIsland) {
+            dispatchIsland(newState, expandIsland = true)
+            scheduleAutoDismiss()
+        }
+
+        if (btDevice != null) {
+            if (initialLevel !in 0..100) {
+                cancelPendingBatteryFallback()
+                val batTask = Runnable {
+                    pendingBatteryFallbackRunnable = null
+                    BluetoothBatteryReader.readBatteryWithFallback(this, btDevice) { level, source ->
+                        if (level in 0..100) {
+                            handleBatteryUpdate(
+                                device = btDevice,
+                                batteryLevel = level,
+                                source = source,
+                                showIsland = (autoDismissRunnable != null),
+                                resetTimer = false
+                            )
+                        }
+                    }
+                }
+                pendingBatteryFallbackRunnable = batTask
+                mainHandler.postDelayed(batTask, 1200L)
+            }
+            if (isAppInForeground) {
+                mainHandler.postDelayed({ ensureSennheiserLiveSession(force = true) }, 1400L)
+            }
+        }
+    }
+
+    private fun handleUsbHeadphoneRemoved() {
+        if (findConnectedUsbHeadphoneName() != null) return
+        val cur = HeadphoneStateStore.state.value
+        if (!cur.isUsbAudio) return
+        HeadphoneStateStore.updateUsbAudio(false)
+        syncConnectedDevices(showIsland = false, markDisconnectedIfNone = true)
+    }
+
     private fun registerDynamicBatteryReceiver() {
         val receiver = BluetoothEventReceiver()
         val filter = IntentFilter().apply {
@@ -420,8 +635,13 @@ class HeadphoneMonitorService : Service() {
                     checkProfileForConnectedDevice(adapter, BluetoothProfile.HEADSET) { hfpDevice ->
                         if (hfpDevice != null) {
                             applySyncedConnectedDevice(hfpDevice, showIsland)
-                        } else if (markDisconnectedIfNone) {
-                            handleDeviceDisconnected()
+                        } else {
+                            val usbName = findConnectedUsbHeadphoneName()
+                            if (usbName != null) {
+                                handleUsbHeadphoneConnected(usbName, showIsland = showIsland)
+                            } else if (markDisconnectedIfNone) {
+                                handleDeviceDisconnected()
+                            }
                         }
                     }
                 }
@@ -560,6 +780,7 @@ class HeadphoneMonitorService : Service() {
             model = resolvedModel,
             batteryLevel = batteryLevel,
             codecName = preservedCodec,
+            isUsbAudio = (findConnectedUsbHeadphoneName() != null),
             codecStatusNote = if (preservedCodec.isNotBlank()) "" else if (sameRealDevice) prev.codecStatusNote else "",
             ancMode = prev.ancMode,
             sennheiserNoiseMode = prev.sennheiserNoiseMode,

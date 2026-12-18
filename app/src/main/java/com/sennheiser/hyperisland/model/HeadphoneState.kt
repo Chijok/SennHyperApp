@@ -278,6 +278,7 @@ data class HeadphoneState(
     val model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
     val batteryLevel: Int = -1,
     val codecName: String = "",
+    val isUsbAudio: Boolean = false,
     val codecStatusNote: String = "",
     val ancMode: AncMode = AncMode.ANC,
     val sennheiserNoiseMode: SennheiserNoiseMode = SennheiserNoiseMode.CUSTOM,
@@ -287,6 +288,9 @@ data class HeadphoneState(
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L
 ) {
+    val effectiveCodecLabel: String
+        get() = if (isUsbAudio) "USB-C" else codecName
+
     val estimatedHoursLeft: Int
         get() = if (batteryLevel in 0..100) {
             ((batteryLevel / 100f) * model.ratedHours)
@@ -364,6 +368,16 @@ object HeadphoneStateStore {
         )
     }
 
+    fun updateUsbAudio(isUsb: Boolean) {
+        val current = _state.value
+        if (current.isUsbAudio != isUsb) {
+            _state.value = current.copy(
+                isUsbAudio = isUsb,
+                lastUpdatedMs = System.currentTimeMillis()
+            )
+        }
+    }
+
     fun updateAncMode(mode: AncMode, statusText: String = "") {
         val current = _state.value
         val nextNoiseMode = when (mode) {
@@ -423,6 +437,7 @@ object HeadphoneStateStore {
             isConnected = false,
             isTestMode = false,
             codecName = "",
+            isUsbAudio = false,
             codecStatusNote = "",
             rfcommStatus = "",
             lastUpdatedMs = System.currentTimeMillis()

@@ -126,7 +126,7 @@ object LiveUpdatesCompat {
                 primaryTitle = batteryPart
                 secondarySubtitle = buildString {
                     append(state.model.displayName)
-                    if (state.codecName.isNotBlank()) append(" · ${state.codecName}")
+                    if (state.effectiveCodecLabel.isNotBlank()) append(" · ${state.effectiveCodecLabel}")
                 }
                 builder.setContentTitle(primaryTitle)
                 builder.setContentText(secondarySubtitle)
@@ -134,8 +134,8 @@ object LiveUpdatesCompat {
                 // Expanded Live Update: battery + model in title, codec + estimated runtime in body (no redundant ANC text)
                 primaryTitle = "$batteryPart · ${state.model.displayName}"
                 val runtimeLine = if (state.batteryLevel in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
-                val singleLine = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
-                val twoLines = listOf(state.codecName, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
+                val singleLine = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
+                val twoLines = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
                 secondarySubtitle = singleLine
                 builder.setContentTitle(primaryTitle)
                 builder.setContentText(singleLine)

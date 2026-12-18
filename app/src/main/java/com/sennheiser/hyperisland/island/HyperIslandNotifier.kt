@@ -89,7 +89,7 @@ class HyperIslandNotifier(private val context: Context) {
         val batteryText = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else "—"
         val subtitleText = listOfNotNull(
             state.ancDisplayFullLabel(context).takeIf { state.model.supportsAnc },
-            state.codecName.takeIf { it.isNotBlank() },
+            state.effectiveCodecLabel.takeIf { it.isNotBlank() },
             if (state.batteryLevel in 0..100) context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft) else null
         ).joinToString(" · ")
 
@@ -206,9 +206,9 @@ class HyperIslandNotifier(private val context: Context) {
         } else {
             buildString {
                 if (state.batteryLevel in 0..100) append(batteryText)
-                if (state.codecName.isNotBlank()) {
+                if (state.effectiveCodecLabel.isNotBlank()) {
                     if (isNotEmpty()) append(" · ")
-                    append(state.codecName)
+                    append(state.effectiveCodecLabel)
                 }
                 if (state.model.supportsAnc) {
                     if (isNotEmpty()) append(" · ")
@@ -390,9 +390,9 @@ class HyperIslandNotifier(private val context: Context) {
             rv.setTextViewText(R.id.tv_island_battery, batteryText)
             rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme))
 
-            if (state.codecName.isNotBlank()) {
+            if (state.effectiveCodecLabel.isNotBlank()) {
                 rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
-                rv.setTextViewText(R.id.tv_island_codec, state.codecName)
+                rv.setTextViewText(R.id.tv_island_codec, state.effectiveCodecLabel)
             } else {
                 rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
             }
@@ -564,12 +564,12 @@ class HyperIslandNotifier(private val context: Context) {
         }
         val cardContent = when {
             !state.isConnected -> context.getString(R.string.status_headphones_disconnected)
-            showExpandedAncPicker -> state.codecName.ifBlank { state.ancDisplayShortLabel(context) }
+            showExpandedAncPicker -> state.effectiveCodecLabel.ifBlank { state.ancDisplayShortLabel(context) }
             state.model.supportsAnc -> buildString {
                 if (state.batteryLevel in 0..100) append(context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft))
-                if (state.codecName.isNotBlank()) {
+                if (state.effectiveCodecLabel.isNotBlank()) {
                     if (isNotEmpty()) append(" · ")
-                    append(state.codecName)
+                    append(state.effectiveCodecLabel)
                 } else {
                     if (isNotEmpty()) append(" · ")
                     append(state.ancDisplayShortLabel(context))

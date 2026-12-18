@@ -579,7 +579,7 @@ private fun QuickControlPanelScreen(
                         lineHeight = 14.sp
                     )
                     Text(
-                        text = state.codecName.ifBlank { "—" },
+                        text = state.effectiveCodecLabel.ifBlank { "—" },
                         color = Color.White,
                         fontSize = 12.5.sp,
                         lineHeight = 19.sp,

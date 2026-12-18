@@ -158,7 +158,7 @@ class IslandOverlayManager(private val context: Context) {
             } else if (state.batteryLevel in 0..100) {
                 listOfNotNull(
                     state.ancDisplayShortLabel.takeIf { state.model.supportsAnc },
-                    state.codecName.takeIf { it.isNotBlank() },
+                    state.effectiveCodecLabel.takeIf { it.isNotBlank() },
                     context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft)
                 ).joinToString(" · ")
             } else {
