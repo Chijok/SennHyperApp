@@ -995,6 +995,7 @@ private fun StatsTabContent(
     var dragStartIndex by remember { mutableIntStateOf(-1) }
     var targetIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
     val blockHeightsPx = remember { mutableStateMapOf<String, Int>() }
     val latestOrder by rememberUpdatedState(blockOrder)
     val latestOnMove by rememberUpdatedState(onMoveBlock)
@@ -1007,6 +1008,7 @@ private fun StatsTabContent(
             dragStartIndex = -1
             targetIndex = -1
             dragOffsetY = 0f
+            dragOffsetX = 0f
         }
     }
 
@@ -1178,6 +1180,7 @@ private fun StatsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
+                        translationX = if (isDragging && isWide) dragOffsetX else 0f
                         translationY = when {
                             isDragging -> dragOffsetY
                             draggedBlockId != null -> otherShiftAnim.value
@@ -1327,6 +1330,7 @@ private fun StatsTabContent(
                                         dragStartIndex = startIdx
                                         targetIndex = startIdx
                                         dragOffsetY = 0f
+                                        dragOffsetX = 0f
                                         performSystemHaptic(context, view, stronger = true)
                                     }
                                 },
@@ -1337,6 +1341,7 @@ private fun StatsTabContent(
                                     dragStartIndex = -1
                                     targetIndex = -1
                                     dragOffsetY = 0f
+                                    dragOffsetX = 0f
                                     if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                                         latestOnMove(fromIdx, toIdx)
                                     }
@@ -1347,6 +1352,7 @@ private fun StatsTabContent(
                                     dragStartIndex = -1
                                     targetIndex = -1
                                     dragOffsetY = 0f
+                                    dragOffsetX = 0f
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
@@ -1369,25 +1375,33 @@ private fun StatsTabContent(
                                     val minOffset = -tops[startIdx] - 32f
                                     val maxOffset = (totalHeight - tops[startIdx] - draggedH) + 32f
                                     dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minOffset, maxOffset)
-
-                                    val draggedCenterY = tops[startIdx] + dragOffsetY + draggedH / 2f
-
-                                    val otherHeights = ArrayList<Float>(order.size - 1)
-                                    for (i in order.indices) {
-                                        if (i != startIdx) otherHeights.add(heights[i])
+                                    if (isWide) {
+                                        dragOffsetX = (dragOffsetX + dragAmount.x).coerceIn(-360f, 360f)
                                     }
+
                                     var bestSlot = startIdx
-                                    var bestDist = Float.MAX_VALUE
-                                    var slotTop = 0f
-                                    for (slot in 0..otherHeights.size) {
-                                        val slotCenter = slotTop + draggedH / 2f
-                                        val dist = kotlin.math.abs(draggedCenterY - slotCenter)
-                                        if (dist < bestDist) {
-                                            bestDist = dist
-                                            bestSlot = slot
+                                    if (isWide && dragOffsetX < -110f) {
+                                        bestSlot = 0
+                                    } else if (isWide && dragOffsetX > 110f && startIdx == 0 && order.size > 1) {
+                                        bestSlot = 1
+                                    } else {
+                                        val draggedCenterY = tops[startIdx] + dragOffsetY + draggedH / 2f
+                                        val otherHeights = ArrayList<Float>(order.size - 1)
+                                        for (i in order.indices) {
+                                            if (i != startIdx) otherHeights.add(heights[i])
                                         }
-                                        if (slot < otherHeights.size) {
-                                            slotTop += otherHeights[slot] + blockSpacingPx
+                                        var bestDist = Float.MAX_VALUE
+                                        var slotTop = 0f
+                                        for (slot in 0..otherHeights.size) {
+                                            val slotCenter = slotTop + draggedH / 2f
+                                            val dist = kotlin.math.abs(draggedCenterY - slotCenter)
+                                            if (dist < bestDist) {
+                                                bestDist = dist
+                                                bestSlot = slot
+                                            }
+                                            if (slot < otherHeights.size) {
+                                                slotTop += otherHeights[slot] + blockSpacingPx
+                                            }
                                         }
                                     }
                                     if (bestSlot != targetIndex) {
@@ -1398,6 +1412,54 @@ private fun StatsTabContent(
                             )
                         }
                 )
+                if (isWide) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                            .border(1.dp, accentCol.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = itemIdx > 0) {
+                                    performSystemHaptic(context, view, stronger = false)
+                                    latestOnMove(itemIdx, itemIdx - 1)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = null,
+                                tint = if (itemIdx > 0) accentCol else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = itemIdx < blockOrder.lastIndex) {
+                                    performSystemHaptic(context, view, stronger = false)
+                                    latestOnMove(itemIdx, itemIdx + 1)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = if (itemIdx < blockOrder.lastIndex) accentCol else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
         }
@@ -1445,25 +1507,25 @@ private fun StatsTabContent(
     } else {
         val tileMaxWidth = if (layoutColumns == 3) 368.dp else 396.dp
         val maxGridWidth = tileMaxWidth * layoutColumns + 16.dp * (layoutColumns - 1)
-        val usableHeightDp = (availableHeight.value - bottomContentPad.value - 8f).coerceAtLeast(320f)
+        val usableHeightDp = (availableHeight.value - 12f).coerceAtLeast(360f)
 
         fun estBlockHeight(blockId: String): Float = when (blockId) {
-            "MEDIA" -> 196f
+            "MEDIA" -> 192f
             "ANC" -> when {
-                !state.model.supportsAnc -> 96f
-                state.model.brand == HeadphoneBrand.SENNHEISER -> 284f
-                else -> 150f
+                !state.model.supportsAnc -> 92f
+                state.model.brand == HeadphoneBrand.SENNHEISER -> 272f
+                else -> 146f
             }
-            "STATUS" -> 276f
-            "SMART_CONTROL" -> 62f
-            else -> 160f
+            "STATUS" -> 268f
+            "SMART_CONTROL" -> 58f
+            else -> 156f
         }
 
         // Fill columns top-to-bottom, then left-to-right using actual available viewport height;
-        // Column 0 starts with the pinned expanded hero card + Test/Hide buttons (~346dp),
+        // Column 0 starts with the pinned expanded hero card + Test/Hide buttons (~334dp),
         // and any widgets that fit underneath flow right into Column 0 before spilling to the next column.
         val colHeights = MutableList(layoutColumns) { 0f }
-        colHeights[0] = 346f
+        colHeights[0] = 334f
         val colBlocks = List(layoutColumns) { mutableListOf<Pair<Int, String>>() }
         var curCol = 0
         blockOrder.forEachIndexed { idx, id ->
@@ -1524,7 +1586,8 @@ private fun StatsTabContent(
 private fun AdaptiveCardGrid(
     columns: Int,
     maxTileWidth: Dp = 400.dp,
-    items: List<@Composable () -> Unit>
+    items: List<@Composable () -> Unit>,
+    weights: List<Float> = emptyList()
 ) {
     if (columns <= 1) {
         Column(
@@ -1535,18 +1598,21 @@ private fun AdaptiveCardGrid(
         }
         return
     }
-    val colCount = columns.coerceAtLeast(2)
-    val buckets = if (colCount == 2 && items.size == 3) {
-        listOf(listOf(items[0]), listOf(items[1], items[2]))
-    } else {
-        val perCol = (items.size + colCount - 1) / colCount
-        (0 until colCount).map { colIdx ->
-            val start = colIdx * perCol
-            val end = (start + perCol).coerceAtMost(items.size)
-            if (start < items.size) items.subList(start, end) else emptyList()
-        }.filter { it.isNotEmpty() }
+    val colCount = columns.coerceAtLeast(2).coerceAtMost(items.size.coerceAtLeast(1))
+    val colHeights = FloatArray(colCount)
+    val buckets = List(colCount) { mutableListOf<@Composable () -> Unit>() }
+    items.forEachIndexed { idx, item ->
+        var targetCol = 0
+        for (c in 1 until colCount) {
+            if (colHeights[c] < colHeights[targetCol]) {
+                targetCol = c
+            }
+        }
+        buckets[targetCol].add(item)
+        colHeights[targetCol] += (weights.getOrNull(idx) ?: 200f) + 16f
     }
-    val maxGridWidth = maxTileWidth * buckets.size + 16.dp * (buckets.size - 1).coerceAtLeast(0)
+    val nonEmpty = buckets.filter { it.isNotEmpty() }
+    val maxGridWidth = maxTileWidth * nonEmpty.size + 16.dp * (nonEmpty.size - 1).coerceAtLeast(0)
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter
@@ -1558,7 +1624,7 @@ private fun AdaptiveCardGrid(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Top
         ) {
-            buckets.forEach { colItems ->
+            nonEmpty.forEach { colItems ->
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1705,7 +1771,8 @@ private fun AppearanceTabContent(
     AdaptiveCardGrid(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
-        items = appearanceCards
+        items = appearanceCards,
+        weights = listOf(380f, 220f, 130f)
     )
 }
 
@@ -2475,7 +2542,8 @@ private fun SettingsTabContent(
     AdaptiveCardGrid(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
-        items = settingsCards
+        items = settingsCards,
+        weights = listOf(220f, 340f, 620f, 95f, 95f, 240f, 160f)
     )
 }
 
@@ -4427,8 +4495,8 @@ private fun ThemedBottomNavBar(
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth(0.78f)
                     .widthIn(min = 264.dp, max = 296.dp)
+                    .fillMaxWidth()
                     .height(66.dp)
                     .clip(CircleShape)
                     .background(Color(0xEB141518))

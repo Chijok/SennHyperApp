@@ -96,8 +96,8 @@ fun OneUiFloatingBottomBar(
 
     BoxWithConstraints(
         modifier
-            .fillMaxWidth(0.76f)
             .widthIn(min = 268.dp, max = 292.dp)
+            .fillMaxWidth()
             .height(58.dp)
             .oneUiGlass(CircleShape)
             .padding(horizontal = pad, vertical = OneUiDimens.SelectedInset),
