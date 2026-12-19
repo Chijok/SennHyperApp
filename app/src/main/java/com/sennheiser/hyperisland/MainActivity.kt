@@ -1009,7 +1009,9 @@ private fun StatsTabContent(
     val latestOrder by rememberUpdatedState(blockOrder)
     val latestOnMove by rememberUpdatedState(onMoveBlock)
     val accentCol = MaterialTheme.colorScheme.primary
-    val blockSpacingPx = with(LocalDensity.current) { 16.dp.toPx() }
+    val density = LocalDensity.current
+    val blockSpacingPx = with(density) { 16.dp.toPx() }
+    var gridContainerOrigin by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(isEditingOrder) {
         if (!isEditingOrder) {
@@ -1074,6 +1076,120 @@ private fun StatsTabContent(
         }
     }
 
+    val renderBlockCardBody: @Composable (String) -> Unit = { blockId ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (blockId) {
+                "STATUS" -> {
+                    val statusVal = if (state.isConnected) (if (state.isTestMode) stringResource(R.string.status_test_mode) else stringResource(R.string.status_connected)) else stringResource(R.string.status_disconnected)
+                    val modelVal = if (state.isConnected) state.model.displayName else "—"
+                    val battVal = if (state.batteryLevel in 0..100) stringResource(R.string.battery_pct_hours_fmt, state.batteryLevel, state.estimatedHoursLeft) else "—"
+                    val codecVal = state.effectiveCodecLabel.ifBlank { state.codecStatusNote.ifBlank { "—" } }
+                    val rfcommVal = when {
+                        !state.isConnected -> "—"
+                        state.isTestMode -> stringResource(R.string.status_test_mode)
+                        state.rfcommStatus.isNotBlank() -> state.rfcommStatus
+                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> stringResource(R.string.status_waiting)
+                        else -> stringResource(R.string.status_on_demand)
+                    }
+                    if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
+                        ExpressiveSegmentedGroup(
+                            title = stringResource(R.string.section_connection_status),
+                            items = listOf(
+                                { StatRow(stringResource(R.string.stat_status), statusVal) },
+                                { StatRow(stringResource(R.string.stat_model), modelVal) },
+                                { StatRow(stringResource(R.string.stat_battery), battVal) },
+                                { StatRow(stringResource(R.string.stat_codec), codecVal) },
+                                { StatRow(stringResource(R.string.stat_battery_source), state.source.label(context)) },
+                                { StatRow("RFCOMM", rfcommVal) }
+                            )
+                        )
+                    } else {
+                        SectionCard(title = stringResource(R.string.section_connection_status)) {
+                            StatRow(stringResource(R.string.stat_status), statusVal)
+                            StatRow(stringResource(R.string.stat_model), modelVal)
+                            StatRow(stringResource(R.string.stat_battery), battVal)
+                            StatRow(stringResource(R.string.stat_codec), codecVal)
+                            StatRow(stringResource(R.string.stat_battery_source), state.source.label(context))
+                            StatRow("RFCOMM", rfcommVal)
+                        }
+                    }
+                }
+
+                "SMART_CONTROL" -> {
+                    if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                performSystemHaptic(context, view, stronger = true)
+                                HyperIslandNotifier.openCompanionApp(context, state.model)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(stringResource(R.string.btn_open_companion_fmt, state.model.brand.companionAppName), fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                "ANC" -> {
+                    if (state.isConnected && state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
+                        SennheiserNoiseControlCard(
+                            state = state,
+                            onApply = { noiseMode, transparencyLevel ->
+                                HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
+                                    context,
+                                    noiseMode,
+                                    transparencyLevel
+                                )
+                            },
+                            onRefresh = {
+                                HeadphoneMonitorService.querySennheiserNoiseControl(context)
+                            }
+                        )
+                    } else {
+                        SectionCard(title = stringResource(R.string.section_anc_control)) {
+                            if (!state.model.supportsAnc) {
+                                Text(
+                                    text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AncMode.entries.forEach { mode ->
+                                        ThemedChip(
+                                            selected = state.ancMode == mode,
+                                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
+                                            label = stringResource(mode.shortLabelRes),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "MEDIA" -> {
+                    SystemMediaPlayerCard(
+                        context = context,
+                        media = mediaState,
+                        deviceLabel = if (state.isConnected) state.deviceName else stringResource(R.string.this_device),
+                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide,
+                        onOpenOutputSwitcher = onOpenOutputSwitcher
+                    )
+                }
+            }
+                }
+    }
+
     val renderStatsBlock: @Composable (Int, String) -> Unit = { itemIdx, blockId ->
         key(blockId) {
         val isDragging = draggedBlockId == blockId
@@ -1089,8 +1205,9 @@ private fun StatsTabContent(
         )
         val idleAlpha by animateFloatAsState(
             targetValue = when {
+                isDragging && isWide -> 0.22f
                 isDragging -> 0.96f
-                draggedBlockId != null -> 0.72f
+                draggedBlockId != null -> 0.78f
                 else -> 1f
             },
             animationSpec = tween(durationMillis = 180),
@@ -1203,14 +1320,14 @@ private fun StatsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        translationX = if (isDragging && isWide) dragOffsetX else 0f
+                        translationX = 0f
                         translationY = when {
-                            isDragging -> dragOffsetY
-                            draggedBlockId != null -> otherShiftAnim.value
+                            isDragging && !isWide -> dragOffsetY
+                            !isWide && draggedBlockId != null -> otherShiftAnim.value
                             else -> 0f
                         }
-                        scaleX = liftScale
-                        scaleY = liftScale
+                        scaleX = if (isWide && isDragging) 1f else liftScale
+                        scaleY = if (isWide && isDragging) 1f else liftScale
                         alpha = idleAlpha
                     }
                     .then(
@@ -1238,117 +1355,7 @@ private fun StatsTabContent(
                         }
                     )
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    when (blockId) {
-                "STATUS" -> {
-                    val statusVal = if (state.isConnected) (if (state.isTestMode) stringResource(R.string.status_test_mode) else stringResource(R.string.status_connected)) else stringResource(R.string.status_disconnected)
-                    val modelVal = if (state.isConnected) state.model.displayName else "—"
-                    val battVal = if (state.batteryLevel in 0..100) stringResource(R.string.battery_pct_hours_fmt, state.batteryLevel, state.estimatedHoursLeft) else "—"
-                    val codecVal = state.effectiveCodecLabel.ifBlank { state.codecStatusNote.ifBlank { "—" } }
-                    val rfcommVal = when {
-                        !state.isConnected -> "—"
-                        state.isTestMode -> stringResource(R.string.status_test_mode)
-                        state.rfcommStatus.isNotBlank() -> state.rfcommStatus
-                        state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc -> stringResource(R.string.status_waiting)
-                        else -> stringResource(R.string.status_on_demand)
-                    }
-                    if (LocalAppUiTheme.current == AppUiTheme.MATERIAL_YOU) {
-                        ExpressiveSegmentedGroup(
-                            title = stringResource(R.string.section_connection_status),
-                            items = listOf(
-                                { StatRow(stringResource(R.string.stat_status), statusVal) },
-                                { StatRow(stringResource(R.string.stat_model), modelVal) },
-                                { StatRow(stringResource(R.string.stat_battery), battVal) },
-                                { StatRow(stringResource(R.string.stat_codec), codecVal) },
-                                { StatRow(stringResource(R.string.stat_battery_source), state.source.label(context)) },
-                                { StatRow("RFCOMM", rfcommVal) }
-                            )
-                        )
-                    } else {
-                        SectionCard(title = stringResource(R.string.section_connection_status)) {
-                            StatRow(stringResource(R.string.stat_status), statusVal)
-                            StatRow(stringResource(R.string.stat_model), modelVal)
-                            StatRow(stringResource(R.string.stat_battery), battVal)
-                            StatRow(stringResource(R.string.stat_codec), codecVal)
-                            StatRow(stringResource(R.string.stat_battery_source), state.source.label(context))
-                            StatRow("RFCOMM", rfcommVal)
-                        }
-                    }
-                }
-
-                "SMART_CONTROL" -> {
-                    if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                performSystemHaptic(context, view, stronger = true)
-                                HyperIslandNotifier.openCompanionApp(context, state.model)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(stringResource(R.string.btn_open_companion_fmt, state.model.brand.companionAppName), fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-
-                "ANC" -> {
-                    if (state.isConnected && state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
-                        SennheiserNoiseControlCard(
-                            state = state,
-                            onApply = { noiseMode, transparencyLevel ->
-                                HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
-                                    context,
-                                    noiseMode,
-                                    transparencyLevel
-                                )
-                            },
-                            onRefresh = {
-                                HeadphoneMonitorService.querySennheiserNoiseControl(context)
-                            }
-                        )
-                    } else {
-                        SectionCard(title = stringResource(R.string.section_anc_control)) {
-                            if (!state.model.supportsAnc) {
-                                Text(
-                                    text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 17.sp
-                                )
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    AncMode.entries.forEach { mode ->
-                                        ThemedChip(
-                                            selected = state.ancMode == mode,
-                                            onClick = { HeadphoneMonitorService.notifyAncModeChanged(context, mode) },
-                                            label = stringResource(mode.shortLabelRes),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "MEDIA" -> {
-                    SystemMediaPlayerCard(
-                        context = context,
-                        media = mediaState,
-                        deviceLabel = if (state.isConnected) state.deviceName else stringResource(R.string.this_device),
-                        onOpenNotifPermissionGuide = onOpenNotifPermissionGuide,
-                        onOpenOutputSwitcher = onOpenOutputSwitcher
-                    )
-                }
-            }
-                }
+                renderBlockCardBody(blockId)
             }
 
             if (isEditingOrder) {
@@ -1420,6 +1427,7 @@ private fun StatsTabContent(
                                             var hitIdx = -1
                                             for (i in order.indices) {
                                                 val r = blockRects[order[i]] ?: continue
+                                                if (r.width <= 1f || r.height <= 1f) continue
                                                 if (dragCenterX >= r.left && dragCenterX <= r.right &&
                                                     dragCenterY >= r.top && dragCenterY <= r.bottom
                                                 ) {
@@ -1433,6 +1441,7 @@ private fun StatsTabContent(
                                                 var bestDistSq = Float.MAX_VALUE
                                                 for (i in order.indices) {
                                                     val r = blockRects[order[i]] ?: continue
+                                                    if (r.width <= 1f || r.height <= 1f) continue
                                                     val dx = dragCenterX - r.center.x
                                                     val dy = dragCenterY - r.center.y
                                                     val dSq = dx * dx + dy * dy
@@ -1542,25 +1551,48 @@ private fun StatsTabContent(
         val colHeights = MutableList(layoutColumns) { 0f }
         colHeights[0] = 334f
         val colBlocks = List(layoutColumns) { mutableListOf<Pair<Int, String>>() }
-        var curCol = 0
+        var col0Open = true
         blockOrder.forEachIndexed { idx, id ->
             val h = estBlockHeight(id)
-            while (curCol < layoutColumns - 1 && colHeights[curCol] + h > usableHeightDp) {
-                curCol++
+            val remainingAfter = blockOrder.size - 1 - idx
+            val targetCol = if (
+                col0Open &&
+                colHeights[0] + h <= usableHeightDp &&
+                remainingAfter >= (layoutColumns - 1)
+            ) {
+                0
+            } else {
+                col0Open = false
+                if (layoutColumns >= 3) {
+                    var bestCol = 1
+                    for (c in 2 until layoutColumns) {
+                        if (colHeights[c] < colHeights[bestCol]) {
+                            bestCol = c
+                        }
+                    }
+                    bestCol
+                } else {
+                    1
+                }
             }
-            colBlocks[curCol].add(idx to id)
-            colHeights[curCol] += h + 16f
+            colBlocks[targetCol].add(idx to id)
+            colHeights[targetCol] += h + 16f
         }
 
         val leftPaneScroll = rememberScrollState()
         val middlePaneScroll = rememberScrollState()
 
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    gridContainerOrigin = coords.positionInWindow()
+                },
             contentAlignment = Alignment.TopCenter
         ) {
             Row(
                 modifier = Modifier
+                    .align(Alignment.TopCenter)
                     .fillMaxHeight()
                     .widthIn(max = maxGridWidth)
                     .fillMaxWidth(),
@@ -1577,7 +1609,7 @@ private fun StatsTabContent(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .verticalScroll(colScroll)
+                            .verticalScroll(colScroll, enabled = draggedBlockId == null)
                             .padding(bottom = bottomContentPad),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -1591,6 +1623,39 @@ private fun StatsTabContent(
                             reorderButton()
                         }
                     }
+                }
+            }
+
+            // Unclipped top-level floating drag overlay so the dragged card glides freely across all columns
+            val activeDragId = draggedBlockId
+            val activeStartRect = activeDragId?.let { blockRects[it] }
+            if (activeDragId != null && activeStartRect != null && activeStartRect.width > 1f) {
+                val floatShape = when {
+                    activeDragId == "SMART_CONTROL" -> RoundedCornerShape(16.dp)
+                    LocalAppUiTheme.current == AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+                    else -> RoundedCornerShape(24.dp)
+                }
+                val relX = activeStartRect.left - gridContainerOrigin.x + dragOffsetX
+                val relY = activeStartRect.top - gridContainerOrigin.y + dragOffsetY
+                val cardWidthDp = with(density) { activeStartRect.width.toDp() }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .zIndex(50f)
+                        .width(cardWidthDp)
+                        .graphicsLayer {
+                            translationX = relX
+                            translationY = relY
+                            scaleX = 0.95f
+                            scaleY = 0.95f
+                            alpha = 0.96f
+                            shadowElevation = with(density) { 18.dp.toPx() }
+                            shape = floatShape
+                            clip = false
+                        }
+                        .border(1.8.dp, accentCol.copy(alpha = 0.9f), floatShape)
+                ) {
+                    renderBlockCardBody(activeDragId)
                 }
             }
         }
@@ -2566,13 +2631,18 @@ private fun SettingsTabContent(
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = settingsCards,
         weights = listOf(220f, 340f, 620f, 95f, 95f, 240f, 160f),
-        explicitBuckets = if (layoutColumns == 3) {
-            listOf(
+        explicitBuckets = when (layoutColumns) {
+            3 -> listOf(
                 listOf(0, 3),       // Left: App Theme + Headphone Model
                 listOf(1, 4),       // Middle: Modes & Timer + Bluetooth & Device
                 listOf(2, 5, 6)     // Right: Permissions & Diagnostics + About + Play Protect
             )
-        } else null
+            2 -> listOf(
+                listOf(0, 3, 2),    // Left: App Theme + Headphone Model + Permissions & Diagnostics
+                listOf(1, 4, 5, 6)  // Right: Modes & Timer + Bluetooth & Device + About + Play Protect
+            )
+            else -> null
+        }
     )
 }
 
