@@ -378,8 +378,8 @@ private fun QuickControlPanelScreen(
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = if (style.floatingCardsLayout) 380.dp else 368.dp)
                 .fillMaxWidth()
-                .widthIn(max = if (style.floatingCardsLayout) 360.dp else 342.dp)
                 .scale(scale)
                 .alpha(alpha)
                 .then(

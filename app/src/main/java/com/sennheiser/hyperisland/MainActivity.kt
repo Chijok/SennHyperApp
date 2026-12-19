@@ -226,6 +226,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
@@ -1003,6 +1005,7 @@ private fun StatsTabContent(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     val blockHeightsPx = remember { mutableStateMapOf<String, Int>() }
+    val blockRects = remember { mutableStateMapOf<String, Rect>() }
     val latestOrder by rememberUpdatedState(blockOrder)
     val latestOnMove by rememberUpdatedState(onMoveBlock)
     val accentCol = MaterialTheme.colorScheme.primary
@@ -1096,7 +1099,9 @@ private fun StatsTabContent(
 
         // Smooth displacement of non-dragged cards to open a gap at targetIndex
         val draggedStepPx = (draggedBlockId?.let { blockHeightsPx[it] } ?: 160).toFloat() + blockSpacingPx
+        val isWideDropTarget = isWide && draggedBlockId != null && !isDragging && itemIdx == targetIndex
         val targetOtherShiftY = if (
+            !isWide &&
             !isDragging &&
             draggedBlockId != null &&
             dragStartIndex in blockOrder.indices &&
@@ -1124,6 +1129,7 @@ private fun StatsTabContent(
 
         // Exact drop-zone outline Y offset relative to the dragged item's starting slot
         val targetSlotOffsetY = if (
+            !isWide &&
             isDragging &&
             dragStartIndex in blockOrder.indices &&
             targetIndex in blockOrder.indices
@@ -1167,9 +1173,20 @@ private fun StatsTabContent(
                 .onSizeChanged { sz ->
                     blockHeightsPx[blockId] = sz.height
                 }
+                .onGloballyPositioned { coords ->
+                    if (!isDragging) {
+                        val p = coords.positionInWindow()
+                        blockRects[blockId] = Rect(
+                            left = p.x,
+                            top = p.y,
+                            right = p.x + coords.size.width,
+                            bottom = p.y + coords.size.height
+                        )
+                    }
+                }
         ) {
-            // Highlighted target drop-zone outline gliding smoothly to the drop slot
-            if (isDragging) {
+            // Highlighted target drop-zone outline gliding smoothly to the drop slot (1D vertical phone mode)
+            if (isDragging && !isWide) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -1198,11 +1215,24 @@ private fun StatsTabContent(
                     }
                     .then(
                         if (isEditingOrder) {
-                            Modifier.border(
-                                width = if (isDragging) 1.5.dp else 1.dp,
-                                color = if (isDragging) accentCol.copy(alpha = 0.85f) else Color(0x28FFFFFF),
-                                shape = slotShape
-                            )
+                            Modifier
+                                .then(
+                                    if (isWideDropTarget) Modifier.background(accentCol.copy(alpha = 0.14f), slotShape)
+                                    else Modifier
+                                )
+                                .border(
+                                    width = when {
+                                        isWideDropTarget -> 2.dp
+                                        isDragging -> 1.5.dp
+                                        else -> 1.dp
+                                    },
+                                    color = when {
+                                        isWideDropTarget -> accentCol
+                                        isDragging -> accentCol.copy(alpha = 0.85f)
+                                        else -> Color(0x28FFFFFF)
+                                    },
+                                    shape = slotShape
+                                )
                         } else {
                             Modifier
                         }
@@ -1378,19 +1408,46 @@ private fun StatsTabContent(
                                     val totalHeight = (curY - blockSpacingPx).coerceAtLeast(0f)
                                     val draggedH = heights[startIdx]
 
-                                    val minOffset = -tops[startIdx] - 32f
-                                    val maxOffset = (totalHeight - tops[startIdx] - draggedH) + 32f
-                                    dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minOffset, maxOffset)
-                                    if (isWide) {
-                                        dragOffsetX = (dragOffsetX + dragAmount.x).coerceIn(-360f, 360f)
-                                    }
-
                                     var bestSlot = startIdx
-                                    if (isWide && dragOffsetX < -110f) {
-                                        bestSlot = 0
-                                    } else if (isWide && dragOffsetX > 110f && startIdx == 0 && order.size > 1) {
-                                        bestSlot = 1
+                                    if (isWide) {
+                                        // True 2D grid drag & drop using real window bounding rects
+                                        dragOffsetX += dragAmount.x
+                                        dragOffsetY += dragAmount.y
+                                        val startRect = blockRects[blockId]
+                                        if (startRect != null) {
+                                            val dragCenterX = startRect.center.x + dragOffsetX
+                                            val dragCenterY = startRect.center.y + dragOffsetY
+                                            var hitIdx = -1
+                                            for (i in order.indices) {
+                                                val r = blockRects[order[i]] ?: continue
+                                                if (dragCenterX >= r.left && dragCenterX <= r.right &&
+                                                    dragCenterY >= r.top && dragCenterY <= r.bottom
+                                                ) {
+                                                    hitIdx = i
+                                                    break
+                                                }
+                                            }
+                                            if (hitIdx >= 0) {
+                                                bestSlot = hitIdx
+                                            } else {
+                                                var bestDistSq = Float.MAX_VALUE
+                                                for (i in order.indices) {
+                                                    val r = blockRects[order[i]] ?: continue
+                                                    val dx = dragCenterX - r.center.x
+                                                    val dy = dragCenterY - r.center.y
+                                                    val dSq = dx * dx + dy * dy
+                                                    if (dSq < bestDistSq) {
+                                                        bestDistSq = dSq
+                                                        bestSlot = i
+                                                    }
+                                                }
+                                            }
+                                        }
                                     } else {
+                                        val minOffset = -tops[startIdx] - 32f
+                                        val maxOffset = (totalHeight - tops[startIdx] - draggedH) + 32f
+                                        dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minOffset, maxOffset)
+
                                         val draggedCenterY = tops[startIdx] + dragOffsetY + draggedH / 2f
                                         val otherHeights = ArrayList<Float>(order.size - 1)
                                         for (i in order.indices) {
@@ -1505,8 +1562,8 @@ private fun StatsTabContent(
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth()
-                    .widthIn(max = maxGridWidth),
+                    .widthIn(max = maxGridWidth)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -1545,7 +1602,8 @@ private fun AdaptiveCardGrid(
     columns: Int,
     maxTileWidth: Dp = 400.dp,
     items: List<@Composable () -> Unit>,
-    weights: List<Float> = emptyList()
+    weights: List<Float> = emptyList(),
+    explicitBuckets: List<List<Int>>? = null
 ) {
     if (columns <= 1) {
         Column(
@@ -1556,20 +1614,26 @@ private fun AdaptiveCardGrid(
         }
         return
     }
-    val colCount = columns.coerceAtLeast(2).coerceAtMost(items.size.coerceAtLeast(1))
-    val colHeights = FloatArray(colCount)
-    val buckets = List(colCount) { mutableListOf<@Composable () -> Unit>() }
-    items.forEachIndexed { idx, item ->
-        var targetCol = 0
-        for (c in 1 until colCount) {
-            if (colHeights[c] < colHeights[targetCol]) {
-                targetCol = c
+    val nonEmpty: List<List<@Composable () -> Unit>> = if (explicitBuckets != null && explicitBuckets.isNotEmpty()) {
+        explicitBuckets.map { indices ->
+            indices.mapNotNull { idx -> items.getOrNull(idx) }
+        }.filter { it.isNotEmpty() }
+    } else {
+        val colCount = columns.coerceAtLeast(2).coerceAtMost(items.size.coerceAtLeast(1))
+        val colHeights = FloatArray(colCount)
+        val buckets = List(colCount) { mutableListOf<@Composable () -> Unit>() }
+        items.forEachIndexed { idx, item ->
+            var targetCol = 0
+            for (c in 1 until colCount) {
+                if (colHeights[c] < colHeights[targetCol]) {
+                    targetCol = c
+                }
             }
+            buckets[targetCol].add(item)
+            colHeights[targetCol] += (weights.getOrNull(idx) ?: 200f) + 16f
         }
-        buckets[targetCol].add(item)
-        colHeights[targetCol] += (weights.getOrNull(idx) ?: 200f) + 16f
+        buckets.filter { it.isNotEmpty() }
     }
-    val nonEmpty = buckets.filter { it.isNotEmpty() }
     val maxGridWidth = maxTileWidth * nonEmpty.size + 16.dp * (nonEmpty.size - 1).coerceAtLeast(0)
     Box(
         modifier = Modifier.fillMaxWidth(),
@@ -1577,8 +1641,8 @@ private fun AdaptiveCardGrid(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = maxGridWidth),
+                .widthIn(max = maxGridWidth)
+                .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -2501,7 +2565,14 @@ private fun SettingsTabContent(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = settingsCards,
-        weights = listOf(220f, 340f, 620f, 95f, 95f, 240f, 160f)
+        weights = listOf(220f, 340f, 620f, 95f, 95f, 240f, 160f),
+        explicitBuckets = if (layoutColumns == 3) {
+            listOf(
+                listOf(0, 3),       // Left: App Theme + Headphone Model
+                listOf(1, 4),       // Middle: Modes & Timer + Bluetooth & Device
+                listOf(2, 5, 6)     // Right: Permissions & Diagnostics + About + Play Protect
+            )
+        } else null
     )
 }
 

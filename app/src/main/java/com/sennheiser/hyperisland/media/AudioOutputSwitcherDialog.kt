@@ -148,9 +148,9 @@ fun AudioOutputSwitcherDialog(
         ) {
             Box(
                 modifier = if (isHyperSheet) {
-                    Modifier.fillMaxWidth().widthIn(max = 324.dp)
+                    Modifier.widthIn(max = 360.dp).fillMaxWidth()
                 } else {
-                    Modifier.fillMaxWidth()
+                    Modifier.widthIn(max = 400.dp).fillMaxWidth()
                 }
             ) {
             when (uiTheme) {
