@@ -119,6 +119,7 @@ szumów</string>
     <string name="floating_nav_sub_hyperos">Styl HyperOS 4 (auto na OS4+)</string>
     <string name="floating_nav_sub_m3e">Animowana kapsułka Material Expressive</string>
     <string name="floating_nav_sub_oneui">Pływająca kapsułka One UI (pasek boczny po wyłączeniu na dużych ekranach)</string>
+    <string name="nav_position_title">Położenie nawigacji</string>
     <string name="floating_nav_pos_bottom">Na dole</string>
     <string name="floating_nav_pos_left">Po lewej</string>
     <string name="floating_nav_pos_right">Po prawej</string>

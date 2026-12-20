@@ -119,6 +119,7 @@
     <string name="floating_nav_sub_hyperos">Стиль HyperOS 4 (автоувімкнення на OS4+)</string>
     <string name="floating_nav_sub_m3e">Капсула Material Expressive з анімацією</string>
     <string name="floating_nav_sub_oneui">Плаваюча капсула One UI (бокова панель при вимкненні на широких екранах)</string>
+    <string name="nav_position_title">Розташування навігації</string>
     <string name="floating_nav_pos_bottom">Знизу</string>
     <string name="floating_nav_pos_left">Зліва</string>
     <string name="floating_nav_pos_right">Справа</string>

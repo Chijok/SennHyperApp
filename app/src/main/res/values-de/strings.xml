@@ -119,6 +119,7 @@ unterdr.</string>
     <string name="floating_nav_sub_hyperos">HyperOS 4-Stil (auto auf OS4+)</string>
     <string name="floating_nav_sub_m3e">Animierte Material Expressive-Kapsel</string>
     <string name="floating_nav_sub_oneui">Schwebende One UI-Kapsel (Seitenleiste wenn aus auf großen Bildschirmen)</string>
+    <string name="nav_position_title">Navigationsposition</string>
     <string name="floating_nav_pos_bottom">Unten</string>
     <string name="floating_nav_pos_left">Links</string>
     <string name="floating_nav_pos_right">Rechts</string>

@@ -119,6 +119,7 @@ ruido</string>
     <string name="floating_nav_sub_hyperos">Estilo HyperOS 4 (auto en OS4+)</string>
     <string name="floating_nav_sub_m3e">Píldora animada Material Expressive</string>
     <string name="floating_nav_sub_oneui">Píldora flotante One UI (barra lateral al desactivar en pantallas grandes)</string>
+    <string name="nav_position_title">Posición de navegación</string>
     <string name="floating_nav_pos_bottom">Abajo</string>
     <string name="floating_nav_pos_left">Izquierda</string>
     <string name="floating_nav_pos_right">Derecha</string>
