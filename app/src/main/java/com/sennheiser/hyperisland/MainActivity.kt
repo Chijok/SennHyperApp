@@ -4332,7 +4332,7 @@ private fun ThemedSideNavRail(
     val activeBg = when (uiTheme) {
         AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.secondaryContainer
         AppUiTheme.ONE_UI -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-        AppUiTheme.HYPER_OS -> MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
     }
     val activeTint = when (uiTheme) {
         AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
