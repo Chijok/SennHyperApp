@@ -118,6 +118,7 @@ unterdr.</string>
     <string name="floating_nav_title">Schwebende Navigationsleiste</string>
     <string name="floating_nav_sub_hyperos">HyperOS 4-Stil (auto auf OS4+)</string>
     <string name="floating_nav_sub_m3e">Animierte Material Expressive-Kapsel</string>
+    <string name="floating_nav_sub_oneui">Schwebende One UI-Kapsel (Seitenleiste wenn aus auf großen Bildschirmen)</string>
     <string name="section_modes_timer">Modi &amp; Timer</string>
     <string name="mode_hyper_title">Natives Xiaomi Hyper Island</string>
     <string name="mode_hyper_sub">Systembenachrichtigungen für HyperOS 2/3/4</string>

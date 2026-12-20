@@ -207,6 +207,7 @@ import kotlin.math.sin
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -414,6 +415,7 @@ private fun SennHyperAppRoot(
     }
     var hyperOsFloatingBarEnabled by remember { mutableStateOf(prefs.enableHyperOsFloatingBar) }
     var expressiveFloatingBarEnabled by remember { mutableStateOf(prefs.enableExpressiveFloatingBar) }
+    var oneUiFloatingBarEnabled by remember { mutableStateOf(prefs.enableOneUiFloatingBar) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
     var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
@@ -442,9 +444,10 @@ private fun SennHyperAppRoot(
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
+    val oneUiFloating = oneUi && oneUiFloatingBarEnabled
     val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
     val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
-    val useFloatingBottomBar = oneUi || hyperOs4Floating || expressiveFloating
+    val useFloatingBottomBar = oneUiFloating || hyperOs4Floating || expressiveFloating
     val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { AppTab.entries.size }
     val pagerScope = rememberCoroutineScope()
     val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
@@ -568,7 +571,7 @@ private fun SennHyperAppRoot(
 
     val rootNavBottomDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
-    val useSideRail = isWideScreen
+    val useSideRail = isWideScreen && !useFloatingBottomBar
     Scaffold(
         containerColor = bgColor,
         contentWindowInsets = if (useFloatingBottomBar || useSideRail) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
@@ -580,6 +583,7 @@ private fun SennHyperAppRoot(
                     cardColor = cardColor,
                     isHyperOs4 = false,
                     isExpressiveFloating = false,
+                    isOneUiFloating = false,
                     pagePosition = pagePosition
                 )
             }
@@ -591,7 +595,10 @@ private fun SennHyperAppRoot(
                 ThemedSideNavRail(
                     selectedTab = activeTab,
                     onSelectTab = navigateToTab,
-                    bgColor = bgColor
+                    bgColor = bgColor,
+                    cardColor = cardColor,
+                    pagePosition = pagePosition,
+                    onScrubPosition = scrubToPosition
                 )
             }
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -835,6 +842,11 @@ private fun SennHyperAppRoot(
                         expressiveFloatingBarEnabled = it
                         prefs.enableExpressiveFloatingBar = it
                     },
+                    oneUiFloatingBarEnabled = oneUiFloatingBarEnabled,
+                    onOneUiFloatingBarChange = {
+                        oneUiFloatingBarEnabled = it
+                        prefs.enableOneUiFloatingBar = it
+                    },
                     selectedModelPref = selectedModelPref,
                     onModelPrefChange = {
                         selectedModelPref = it
@@ -945,6 +957,7 @@ private fun SennHyperAppRoot(
                     cardColor = cardColor,
                     isHyperOs4 = hyperOs4Floating,
                     isExpressiveFloating = expressiveFloating,
+                    isOneUiFloating = oneUiFloating,
                     pagePosition = pagePosition,
                     onScrubPosition = scrubToPosition
                 )
@@ -1899,6 +1912,8 @@ private fun SettingsTabContent(
     onHyperOsFloatingBarChange: (Boolean) -> Unit,
     expressiveFloatingBarEnabled: Boolean,
     onExpressiveFloatingBarChange: (Boolean) -> Unit,
+    oneUiFloatingBarEnabled: Boolean,
+    onOneUiFloatingBarChange: (Boolean) -> Unit,
     selectedModelPref: String,
     onModelPrefChange: (String) -> Unit,
     nativeIslandEnabled: Boolean,
@@ -2019,6 +2034,20 @@ private fun SettingsTabContent(
                     subtitle = stringResource(R.string.floating_nav_sub_m3e),
                     checked = expressiveFloatingBarEnabled,
                     onCheckedChange = onExpressiveFloatingBarChange
+                )
+            }
+
+            if (effectiveTheme == AppUiTheme.ONE_UI) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = OneUi.colors.divider,
+                    thickness = 0.7.dp
+                )
+                ToggleRow(
+                    title = stringResource(R.string.floating_nav_title),
+                    subtitle = stringResource(R.string.floating_nav_sub_oneui),
+                    checked = oneUiFloatingBarEnabled,
+                    onCheckedChange = onOneUiFloatingBarChange
                 )
             }
         }
@@ -4318,24 +4347,273 @@ private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<S
 private fun ThemedSideNavRail(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
-    bgColor: Color
+    bgColor: Color,
+    cardColor: Color,
+    pagePosition: Float = selectedTab.ordinal.toFloat(),
+    onScrubPosition: ((Float) -> Unit)? = null
 ) {
     val navContext = LocalContext.current
     val navView = LocalView.current
     val uiTheme = LocalAppUiTheme.current
+    val density = LocalDensity.current
     val navItems = listOf(
         Triple(AppTab.STATS, Icons.Rounded.Headphones, stringResource(AppTab.STATS.labelRes)),
         Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, stringResource(AppTab.APPEARANCE.labelRes)),
         Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
     )
+    val navCount = navItems.size
+    val latestPagePos by rememberUpdatedState(pagePosition.coerceIn(0f, (navCount - 1).toFloat()))
+    val latestSelectedTab by rememberUpdatedState(selectedTab)
+    val latestSelectTab by rememberUpdatedState(onSelectTab)
+    val latestScrub by rememberUpdatedState(onScrubPosition)
 
+    val slotStepPx = with(density) { 68.dp.toPx() }
+    val flickThresholdPx = with(density) { 24.dp.toPx() }
+    var dragStartPos by remember { mutableFloatStateOf(0f) }
+    var accumulatedDy by remember { mutableFloatStateOf(0f) }
+    var lastHapticSlot by remember { mutableIntStateOf(selectedTab.ordinal) }
+    var currentScrubPos by remember { mutableFloatStateOf(selectedTab.ordinal.toFloat()) }
+
+    val verticalSwipeModifier = Modifier.pointerInput(navCount) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                dragStartPos = latestPagePos
+                accumulatedDy = 0f
+                currentScrubPos = latestPagePos
+                lastHapticSlot = latestSelectedTab.ordinal
+            },
+            onVerticalDrag = { change, dragAmount ->
+                change.consume()
+                accumulatedDy += dragAmount
+                val newPos = (dragStartPos + accumulatedDy / slotStepPx)
+                    .coerceIn(0f, (navCount - 1).toFloat())
+                currentScrubPos = newPos
+                latestScrub?.invoke(newPos)
+                val slot = newPos.roundToInt().coerceIn(0, navCount - 1)
+                if (slot != lastHapticSlot) {
+                    lastHapticSlot = slot
+                    performSystemHaptic(navContext, navView, stronger = false)
+                }
+            },
+            onDragEnd = {
+                val startSlot = dragStartPos.roundToInt().coerceIn(0, navCount - 1)
+                var targetSlot = currentScrubPos.roundToInt().coerceIn(0, navCount - 1)
+                if (targetSlot == startSlot && kotlin.math.abs(accumulatedDy) >= flickThresholdPx) {
+                    targetSlot = (startSlot + if (accumulatedDy > 0f) 1 else -1).coerceIn(0, navCount - 1)
+                }
+                if (targetSlot != latestSelectedTab.ordinal) {
+                    performSystemHaptic(navContext, navView, stronger = false)
+                }
+                latestSelectTab(AppTab.entries[targetSlot])
+                accumulatedDy = 0f
+            },
+            onDragCancel = {
+                accumulatedDy = 0f
+                latestSelectTab(latestSelectedTab)
+            }
+        )
+    }
+
+    // 1. HyperOS stylized floating frosted-glass vertical capsule
+    if (uiTheme == AppUiTheme.HYPER_OS) {
+        val accent = MaterialTheme.colorScheme.primary
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(82.dp)
+                .background(bgColor)
+                .navigationBarsPadding()
+                .then(verticalSwipeModifier)
+                .padding(start = 12.dp, end = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                cardColor.copy(alpha = 0.92f),
+                                cardColor.copy(alpha = 0.78f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.06f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(30.dp)
+                    )
+                    .padding(vertical = 10.dp, horizontal = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                navItems.forEach { (tab, icon, label) ->
+                    val isSelected = selectedTab == tab
+                    val scale by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0.92f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "hyperRailScale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(RoundedCornerShape(18.dp))
+                            .then(
+                                if (isSelected) {
+                                    Modifier
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    accent.copy(alpha = 0.36f),
+                                                    accent.copy(alpha = 0.16f)
+                                                )
+                                            )
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    accent.copy(alpha = 0.65f),
+                                                    accent.copy(alpha = 0.22f)
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(18.dp)
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clickable {
+                                if (!isSelected) {
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                    onSelectTab(tab)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(start = 3.dp)
+                                    .width(3.dp)
+                                    .height(16.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (isSelected) Color.White else Color(0xFF7D8590),
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // 2. Smart Control Plus (SCP) minimalist Sennheiser hardware rail
+    if (uiTheme == AppUiTheme.SMART_CONTROL) {
+        val scpCyan = Color(0xFF009CDE)
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(78.dp)
+                .background(bgColor)
+                .navigationBarsPadding()
+                .then(verticalSwipeModifier)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                navItems.forEach { (tab, icon, label) ->
+                    val isSelected = selectedTab == tab
+                    val barAlpha by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0f,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "scpRailBarAlpha"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .width(3.dp)
+                                .height(26.dp)
+                                .alpha(barAlpha)
+                                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                                .background(scpCyan)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) Color(0xFF1A1F26) else Color.Transparent)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(0.9.dp, scpCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable {
+                                    if (!isSelected) {
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                        onSelectTab(tab)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (isSelected) scpCyan else Color(0xFF8A8F98),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(0.8.dp)
+                    .background(Color(0x1EFFFFFF))
+            )
+        }
+        return
+    }
+
+    // 3. Material You (M3E) & One UI clean circular side navigation rail
     val activeBg = when (uiTheme) {
         AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.secondaryContainer
-        AppUiTheme.ONE_UI -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+        AppUiTheme.ONE_UI -> Color(0xFF3E91FF).copy(alpha = 0.22f)
         else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
     }
     val activeTint = when (uiTheme) {
         AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
+        AppUiTheme.ONE_UI -> Color(0xFF3E91FF)
         else -> MaterialTheme.colorScheme.primary
     }
     val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -4346,6 +4624,7 @@ private fun ThemedSideNavRail(
             .width(76.dp)
             .background(bgColor)
             .navigationBarsPadding()
+            .then(verticalSwipeModifier)
     ) {
         Column(
             modifier = Modifier
@@ -4371,17 +4650,6 @@ private fun ThemedSideNavRail(
                         }
                         .clip(CircleShape)
                         .background(if (isSelected) activeBg else Color.Transparent)
-                        .then(
-                            if (isSelected && uiTheme == AppUiTheme.HYPER_OS) {
-                                Modifier.border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                    CircleShape
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
                         .clickable {
                             if (!isSelected) {
                                 performSystemHaptic(navContext, navView, stronger = false)
@@ -4390,12 +4658,26 @@ private fun ThemedSideNavRail(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (isSelected) activeTint else inactiveTint,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    if (uiTheme == AppUiTheme.ONE_UI) {
+                        val kitIcon = when (tab) {
+                            AppTab.STATS -> OneUiKit.iconHeadphones
+                            AppTab.APPEARANCE -> OneUiKit.iconBrush
+                            AppTab.SETTINGS -> OneUiKit.iconSettings
+                        }
+                        Icon(
+                            painter = painterResource(kitIcon),
+                            contentDescription = label,
+                            tint = if (isSelected) activeTint else inactiveTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (isSelected) activeTint else inactiveTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
         }
@@ -4415,6 +4697,7 @@ private fun ThemedBottomNavBar(
     cardColor: Color,
     isHyperOs4: Boolean = false,
     isExpressiveFloating: Boolean = false,
+    isOneUiFloating: Boolean = false,
     pagePosition: Float = selectedTab.ordinal.toFloat(),
     onScrubPosition: ((Float) -> Unit)? = null
 ) {
@@ -4645,7 +4928,7 @@ private fun ThemedBottomNavBar(
         Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
     )
 
-    if (uiTheme == AppUiTheme.ONE_UI) {
+    if (uiTheme == AppUiTheme.ONE_UI && isOneUiFloating) {
         val navItems = items.map { (tab, _, label) ->
             val kitIcon = when (tab) {
                 AppTab.STATS -> OneUiKit.iconHeadphones

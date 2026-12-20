@@ -85,6 +85,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_HYPEROS_FLOATING_BAR, defaultSystemInfo.isHyperOs4OrNewer)
         set(value) = prefs.edit().putBoolean(KEY_HYPEROS_FLOATING_BAR, value).apply()
 
+    var enableOneUiFloatingBar: Boolean
+        get() = prefs.getBoolean(KEY_ONEUI_FLOATING_BAR, true)
+        set(value) = prefs.edit().putBoolean(KEY_ONEUI_FLOATING_BAR, value).apply()
+
     var enableOverlayFallback: Boolean
         get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
         set(value) = prefs.edit().putBoolean(KEY_OVERLAY_FALLBACK, value).apply()
@@ -276,6 +280,7 @@ class AppPreferences(context: Context) {
         val DEFAULT_THRESHOLDS_5 = listOf(15, 10, 5)
         val DEFAULT_THRESHOLDS_10 = listOf(20, 10)
         private const val KEY_HYPEROS_FLOATING_BAR = "enable_hyperos_floating_bar"
+        private const val KEY_ONEUI_FLOATING_BAR = "enable_oneui_floating_bar"
         private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
         private const val KEY_NOW_BAR = "enable_now_bar"
