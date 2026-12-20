@@ -567,11 +567,13 @@ private fun SennHyperAppRoot(
     }
 
     val rootNavBottomDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+    val useSideRail = isWideScreen
     Scaffold(
         containerColor = bgColor,
-        contentWindowInsets = if (useFloatingBottomBar) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = if (useFloatingBottomBar || useSideRail) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
-            if (!useFloatingBottomBar) {
+            if (!useFloatingBottomBar && !useSideRail) {
                 ThemedBottomNavBar(
                     selectedTab = activeTab,
                     onSelectTab = navigateToTab,
@@ -584,14 +586,21 @@ private fun SennHyperAppRoot(
         }
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
-        Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            if (useSideRail) {
+                ThemedSideNavRail(
+                    selectedTab = activeTab,
+                    onSelectTab = navigateToTab,
+                    bgColor = bgColor
+                )
+            }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             // HyperOS-style 2-level collapsing top header: full left-aligned header at top -> compact centered tab title on scroll
             val activeScrollState = when (activeTab) {
                 AppTab.STATS -> statsScrollState
                 AppTab.APPEARANCE -> appearanceScrollState
                 AppTab.SETTINGS -> settingsScrollState
             }
-            val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
             val disableHeaderCollapse = isWideScreen && activeTab == AppTab.STATS
             val collapseRangePx = with(LocalDensity.current) { 56.dp.toPx() }
             val collapseFraction by remember(activeScrollState, disableHeaderCollapse) {
@@ -677,13 +686,17 @@ private fun SennHyperAppRoot(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val pageMaxHeight = maxHeight
             val layoutColumns = when {
-                maxWidth >= 1050.dp -> 3
-                maxWidth >= 600.dp -> 2
+                maxWidth >= 960.dp -> 3
+                maxWidth >= 520.dp -> 2
                 else -> 1
             }
             val isWideStats = tab == AppTab.STATS && layoutColumns >= 2
-            val horizPad = if (layoutColumns >= 2) 24.dp else if (oneUi) OneUiDimens.PageMargin else 20.dp
-            val bottomPad = if (useFloatingBottomBar) 96.dp + rootNavBottomDp else 16.dp
+            val horizPad = if (layoutColumns >= 2) 20.dp else if (oneUi) OneUiDimens.PageMargin else 20.dp
+            val bottomPad = when {
+                useSideRail -> 20.dp + rootNavBottomDp
+                useFloatingBottomBar -> 96.dp + rootNavBottomDp
+                else -> 16.dp
+            }
 
         Column(
             modifier = Modifier
@@ -923,7 +936,8 @@ private fun SennHyperAppRoot(
         }
         }
         }
-        if (useFloatingBottomBar) {
+        }
+        if (useFloatingBottomBar && !useSideRail) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ThemedBottomNavBar(
                     selectedTab = activeTab,
@@ -1551,32 +1565,42 @@ private fun StatsTabContent(
         val colHeights = MutableList(layoutColumns) { 0f }
         colHeights[0] = 334f
         val colBlocks = List(layoutColumns) { mutableListOf<Pair<Int, String>>() }
-        var col0Open = true
-        blockOrder.forEachIndexed { idx, id ->
-            val h = estBlockHeight(id)
-            val remainingAfter = blockOrder.size - 1 - idx
-            val targetCol = if (
-                col0Open &&
-                colHeights[0] + h <= usableHeightDp &&
-                remainingAfter >= (layoutColumns - 1)
-            ) {
-                0
-            } else {
-                col0Open = false
-                if (layoutColumns >= 3) {
-                    var bestCol = 1
-                    for (c in 2 until layoutColumns) {
-                        if (colHeights[c] < colHeights[bestCol]) {
-                            bestCol = c
-                        }
-                    }
-                    bestCol
+        val isDefaultTabletOrder = layoutColumns == 3 && blockOrder == AppPreferences.DEFAULT_STATS_BLOCKS
+        if (isDefaultTabletOrder) {
+            // Standard 3-column tablet layout:
+            // Col 0: Hero + Test/Hide + MEDIA | Col 1: ANC | Col 2: STATUS + SMART_CONTROL + Reorder
+            colBlocks[0].add(0 to "MEDIA")
+            colBlocks[1].add(1 to "ANC")
+            colBlocks[2].add(2 to "STATUS")
+            colBlocks[2].add(3 to "SMART_CONTROL")
+        } else {
+            var col0Open = true
+            blockOrder.forEachIndexed { idx, id ->
+                val h = estBlockHeight(id)
+                val remainingAfter = blockOrder.size - 1 - idx
+                val targetCol = if (
+                    col0Open &&
+                    colHeights[0] + h <= usableHeightDp &&
+                    remainingAfter >= (layoutColumns - 1)
+                ) {
+                    0
                 } else {
-                    1
+                    col0Open = false
+                    if (layoutColumns >= 3) {
+                        var bestCol = 1
+                        for (c in 2 until layoutColumns) {
+                            if (colHeights[c] < colHeights[bestCol]) {
+                                bestCol = c
+                            }
+                        }
+                        bestCol
+                    } else {
+                        1
+                    }
                 }
+                colBlocks[targetCol].add(idx to id)
+                colHeights[targetCol] += h + 16f
             }
-            colBlocks[targetCol].add(idx to id)
-            colHeights[targetCol] += h + 16f
         }
 
         val leftPaneScroll = rememberScrollState()
@@ -4290,6 +4314,100 @@ private fun loadPairedDevices(context: Context, hasBtPerm: Boolean): List<Pair<S
         emptyList()
     }
 }
+@Composable
+private fun ThemedSideNavRail(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+    bgColor: Color
+) {
+    val navContext = LocalContext.current
+    val navView = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    val navItems = listOf(
+        Triple(AppTab.STATS, Icons.Rounded.Headphones, stringResource(AppTab.STATS.labelRes)),
+        Triple(AppTab.APPEARANCE, Icons.Rounded.Palette, stringResource(AppTab.APPEARANCE.labelRes)),
+        Triple(AppTab.SETTINGS, Icons.Rounded.Settings, stringResource(AppTab.SETTINGS.labelRes))
+    )
+
+    val activeBg = when (uiTheme) {
+        AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.secondaryContainer
+        AppUiTheme.ONE_UI -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+        AppUiTheme.HYPER_OS -> MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+    }
+    val activeTint = when (uiTheme) {
+        AppUiTheme.MATERIAL_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(76.dp)
+            .background(bgColor)
+            .navigationBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            navItems.forEach { (tab, icon, label) ->
+                val isSelected = selectedTab == tab
+                val scale by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0.94f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "railItemScale"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(CircleShape)
+                        .background(if (isSelected) activeBg else Color.Transparent)
+                        .then(
+                            if (isSelected && uiTheme == AppUiTheme.HYPER_OS) {
+                                Modifier.border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                    CircleShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable {
+                            if (!isSelected) {
+                                performSystemHaptic(navContext, navView, stronger = false)
+                                onSelectTab(tab)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = if (isSelected) activeTint else inactiveTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(0.6.dp)
+                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+        )
+    }
+}
+
 @Composable
 private fun ThemedBottomNavBar(
     selectedTab: AppTab,
