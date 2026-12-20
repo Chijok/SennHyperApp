@@ -2141,7 +2141,6 @@ private fun SettingsTabContent(
                             ThemedChip(
                                 selected = floatingBarPosition == pos,
                                 onClick = {
-                                    performSystemHaptic(context, view, stronger = false)
                                     onFloatingBarPositionChange(pos)
                                 },
                                 label = label,
