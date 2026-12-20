@@ -119,6 +119,9 @@ szumów</string>
     <string name="floating_nav_sub_hyperos">Styl HyperOS 4 (auto na OS4+)</string>
     <string name="floating_nav_sub_m3e">Animowana kapsułka Material Expressive</string>
     <string name="floating_nav_sub_oneui">Pływająca kapsułka One UI (pasek boczny po wyłączeniu na dużych ekranach)</string>
+    <string name="floating_nav_pos_bottom">Na dole</string>
+    <string name="floating_nav_pos_left">Po lewej</string>
+    <string name="floating_nav_pos_right">Po prawej</string>
     <string name="section_modes_timer">Tryby i timer</string>
     <string name="mode_hyper_title">Natywne Xiaomi Hyper Island</string>
     <string name="mode_hyper_sub">Powiadomienia systemowe HyperOS 2/3/4</string>

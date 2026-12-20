@@ -119,6 +119,9 @@ bruit</string>
     <string name="floating_nav_sub_hyperos">Style HyperOS 4 (auto sur OS4+)</string>
     <string name="floating_nav_sub_m3e">Pilule animée Material Expressive</string>
     <string name="floating_nav_sub_oneui">Pilule flottante One UI (barre latérale si désactivée sur grand écran)</string>
+    <string name="floating_nav_pos_bottom">En bas</string>
+    <string name="floating_nav_pos_left">À gauche</string>
+    <string name="floating_nav_pos_right">À droite</string>
     <string name="section_modes_timer">Modes et minuteur</string>
     <string name="mode_hyper_title">Xiaomi Hyper Island natif</string>
     <string name="mode_hyper_sub">Notifications système HyperOS 2/3/4</string>

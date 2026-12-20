@@ -8,6 +8,17 @@ import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
+enum class FloatingBarPosition(val key: String) {
+    BOTTOM("bottom"),
+    LEFT("left"),
+    RIGHT("right");
+
+    companion object {
+        fun fromKey(key: String?): FloatingBarPosition =
+            entries.firstOrNull { it.key == key } ?: BOTTOM
+    }
+}
+
 class AppPreferences(context: Context) {
 
     private val prefs: SharedPreferences =
@@ -88,6 +99,10 @@ class AppPreferences(context: Context) {
     var enableOneUiFloatingBar: Boolean
         get() = prefs.getBoolean(KEY_ONEUI_FLOATING_BAR, true)
         set(value) = prefs.edit().putBoolean(KEY_ONEUI_FLOATING_BAR, value).apply()
+
+    var floatingBarPosition: FloatingBarPosition
+        get() = FloatingBarPosition.fromKey(prefs.getString(KEY_FLOATING_BAR_POSITION, FloatingBarPosition.BOTTOM.key))
+        set(value) = prefs.edit().putString(KEY_FLOATING_BAR_POSITION, value.key).apply()
 
     var enableOverlayFallback: Boolean
         get() = prefs.getBoolean(KEY_OVERLAY_FALLBACK, false)
@@ -281,6 +296,7 @@ class AppPreferences(context: Context) {
         val DEFAULT_THRESHOLDS_10 = listOf(20, 10)
         private const val KEY_HYPEROS_FLOATING_BAR = "enable_hyperos_floating_bar"
         private const val KEY_ONEUI_FLOATING_BAR = "enable_oneui_floating_bar"
+        private const val KEY_FLOATING_BAR_POSITION = "floating_bar_position"
         private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
         private const val KEY_NOW_BAR = "enable_now_bar"

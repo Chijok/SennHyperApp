@@ -119,6 +119,9 @@ Canceling</string>
     <string name="floating_nav_sub_hyperos">HyperOS 4 style (auto on OS4+)</string>
     <string name="floating_nav_sub_m3e">Animated Material Expressive pill</string>
     <string name="floating_nav_sub_oneui">Floating One UI pill (side rail when off on wide screens)</string>
+    <string name="floating_nav_pos_bottom">Bottom</string>
+    <string name="floating_nav_pos_left">Left</string>
+    <string name="floating_nav_pos_right">Right</string>
     <string name="section_modes_timer">Modes &amp; Timer</string>
     <string name="mode_hyper_title">Native Xiaomi Hyper Island</string>
     <string name="mode_hyper_sub">System notifications for HyperOS 2/3/4</string>
