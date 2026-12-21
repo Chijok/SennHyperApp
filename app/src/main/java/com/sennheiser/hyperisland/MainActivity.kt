@@ -127,6 +127,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ScrollState
@@ -4489,13 +4490,30 @@ private fun ThemedSideNavRail(
     val latestSelectTab by rememberUpdatedState(onSelectTab)
     val latestScrub by rememberUpdatedState(onScrubPosition)
 
+    // Measure longest localized label so expanded panel / capsule fits tightly with zero wasted width
+    val textMeasurer = rememberTextMeasurer()
+    val maxLabelWidthDp = remember(navItems, density) {
+        val maxPx = navItems.maxOf { (_, _, lbl) ->
+            textMeasurer.measure(
+                text = lbl,
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            ).size.width
+        }
+        with(density) { maxPx.toDp() }
+    }
+    val expandedCapsuleWidth = (maxLabelWidthDp + 84.dp).coerceIn(144.dp, 240.dp)
+    val expandedDockedWidth = (maxLabelWidthDp + 96.dp).coerceIn(156.dp, 252.dp)
+
     val animatedIndicatorPos by animateFloatAsState(
         targetValue = clampedPagePos,
         animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
         label = "railGlidePos"
     )
 
-    val slotStepPx = with(density) { 58.dp.toPx() }
+    val slotStepPx = with(density) { 56.dp.toPx() }
     val flickThresholdPx = with(density) { 24.dp.toPx() }
     var dragStartPos by remember { mutableFloatStateOf(0f) }
     var accumulatedDy by remember { mutableFloatStateOf(0f) }
@@ -4553,7 +4571,6 @@ private fun ThemedSideNavRail(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    // Shared themed icon renderer
     val renderTabIcon: @Composable (AppTab, androidx.compose.ui.graphics.vector.ImageVector, String, Color, Float) -> Unit =
         { tab, fallbackIcon, label, tint, scale ->
             when {
@@ -4601,7 +4618,7 @@ private fun ThemedSideNavRail(
         }
 
     // =========================================================================
-    // MODE A: FLOATING BAR ON SIDE (Left or Right) — Styled per Floating Bar
+    // MODE A: FLOATING BAR ON SIDE (Left or Right) — Concentric Floating Bars
     // =========================================================================
     if (isFloatingBarMode) {
         val topAlign = if (onRightSide) Alignment.TopEnd else Alignment.TopStart
@@ -4615,7 +4632,7 @@ private fun ThemedSideNavRail(
                 expanded && isOneUi -> OneUi.colors.selectedCapsule
                 isOneUi -> OneUi.colors.glass.copy(alpha = 0.88f)
                 expanded && isHyper -> Color(0xFF383A40)
-                else -> Color(0xFF202227).copy(alpha = 0.88f)
+                else -> Color(0xEB141518)
             },
             animationSpec = tween(180),
             label = "floatMenuBg"
@@ -4645,14 +4662,14 @@ private fun ThemedSideNavRail(
             Box(
                 modifier = Modifier
                     .align(topAlign)
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 6.dp)
                     .size(48.dp)
                     .clip(menuBtnShape)
                     .background(menuBgColor)
                     .then(
                         when {
-                            isOneUi -> Modifier // Clean borderless One UI glass
-                            isHyper -> Modifier.border(0.9.dp, Color(0x2EFFFFFF), menuBtnShape)
+                            isOneUi -> Modifier
+                            isHyper -> Modifier.border(1.dp, Color(0x30FFFFFF), menuBtnShape)
                             else -> Modifier.border(
                                 1.dp,
                                 MaterialTheme.colorScheme.primary.copy(alpha = if (expanded) 0.45f else 0.22f),
@@ -4674,27 +4691,39 @@ private fun ThemedSideNavRail(
                 )
             }
 
-            // M3E Vertical Floating Bar: active tab's label slides out HORIZONTALLY (right when on left, left when on right!)
+            // 1. M3E Vertical Floating Bar:
+            //    Active label slides out horizontally (right on left edge, left on right edge) and auto-hides after 2s!
             if (isM3E) {
+                var showActivePeekLabel by remember { mutableStateOf(true) }
+                LaunchedEffect(selectedTab, expanded) {
+                    if (expanded) {
+                        showActivePeekLabel = true
+                    } else {
+                        showActivePeekLabel = true
+                        delay(2000L)
+                        showActivePeekLabel = false
+                    }
+                }
                 val activePillBg = MaterialTheme.colorScheme.secondaryContainer
                 val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
                 val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
                 val barSurface = MaterialTheme.colorScheme.surface
                 val barOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
+                // Concentric: 48dp CircleShape item (r=24dp) + 5dp uniform padding -> 29dp outer corner radius
                 Column(
                     modifier = Modifier
                         .align(centerAlign)
                         .then(verticalSwipeModifier)
-                        .clip(RoundedCornerShape(30.dp))
+                        .clip(RoundedCornerShape(29.dp))
                         .background(barSurface.copy(alpha = 0.86f))
-                        .border(1.dp, barOutline, RoundedCornerShape(30.dp))
-                        .padding(vertical = 8.dp, horizontal = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .border(1.dp, barOutline, RoundedCornerShape(29.dp))
+                        .padding(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = if (onRightSide) Alignment.End else Alignment.Start
                 ) {
                     navItems.forEach { (tab, icon, label) ->
                         val selected = selectedTab == tab
-                        val showLabel = selected || expanded
+                        val showLabel = expanded || (selected && showActivePeekLabel)
                         val itemBg by animateColorAsState(
                             targetValue = if (selected) activePillBg else Color.Transparent,
                             animationSpec = tween(220, easing = FastOutSlowInEasing),
@@ -4734,9 +4763,9 @@ private fun ThemedSideNavRail(
                                             animationSpec = spring(dampingRatio = 0.90f, stiffness = 260f),
                                             expandFrom = Alignment.End
                                         ),
-                                    exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                    exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
                                         shrinkHorizontally(
-                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 260f),
+                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 240f),
                                             shrinkTowards = Alignment.End
                                         )
                                 ) {
@@ -4767,9 +4796,9 @@ private fun ThemedSideNavRail(
                                             animationSpec = spring(dampingRatio = 0.90f, stiffness = 260f),
                                             expandFrom = Alignment.Start
                                         ),
-                                    exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                    exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
                                         shrinkHorizontally(
-                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 260f),
+                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 240f),
                                             shrinkTowards = Alignment.Start
                                         )
                                 ) {
@@ -4792,64 +4821,225 @@ private fun ThemedSideNavRail(
                 return
             }
 
-            // HyperOS 4 & One UI Vertical Floating Bar Capsules
+            // 2. HyperOS 4 Vertical Floating Capsule:
+            //    Exact HyperOS 4 bottom-bar physics (press-scale 0.94f, 1:1 active-pill drag, activeWeight) + concentric corners!
+            if (isHyper) {
+                var hyperDragPos by remember { mutableStateOf<Float?>(null) }
+                var hyperPressingActive by remember { mutableStateOf(false) }
+                var hyperDraggingActive by remember { mutableStateOf(false) }
+                var hyperLastSlot by remember { mutableIntStateOf(selectedTab.ordinal.coerceIn(0, navCount - 1)) }
+
+                val effectiveHyperPos = (hyperDragPos ?: clampedPagePos).coerceIn(0f, (navCount - 1).toFloat())
+                val isHyperHeld = hyperPressingActive || hyperDraggingActive
+                val hyperPillScale by animateFloatAsState(
+                    targetValue = if (isHyperHeld) 0.94f else 1f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                    label = "hyperSidePillScale"
+                )
+                val capsuleWidth by animateDpAsState(
+                    targetValue = if (expanded) expandedCapsuleWidth else 60.dp,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                    label = "hyperFloatCapWidth"
+                )
+                // Concentric: 50dp CircleShape item (r=25dp) + 5dp uniform padding -> 30dp outer corner radius!
+                val itemHeight = 50.dp
+                val itemGap = 6.dp
+                val stepPx = with(density) { (itemHeight + itemGap).toPx() }
+                Box(
+                    modifier = Modifier
+                        .align(centerAlign)
+                        .width(capsuleWidth)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(Color(0xEB141518))
+                        .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(30.dp))
+                        .padding(5.dp)
+                        .pointerInput(navCount) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                val slotPx = (size.height.toFloat() / navCount).coerceAtLeast(1f)
+                                val activeCenterPx = (latestPagePos + 0.5f) * slotPx
+                                if (kotlin.math.abs(down.position.y - activeCenterPx) <= slotPx * 0.65f) {
+                                    hyperPressingActive = true
+                                }
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    hyperPressingActive = false
+                                }
+                            }
+                        }
+                        .pointerInput(navCount) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    hyperDraggingActive = true
+                                    hyperDragPos = latestPagePos
+                                    hyperLastSlot = latestPagePos.roundToInt().coerceIn(0, navCount - 1)
+                                    performSystemHaptic(navContext, navView, stronger = false)
+                                },
+                                onDragEnd = {
+                                    if (hyperDraggingActive) {
+                                        val finalSlot = (hyperDragPos ?: latestPagePos).roundToInt().coerceIn(0, navCount - 1)
+                                        hyperDraggingActive = false
+                                        hyperDragPos = null
+                                        latestSelectTab(AppTab.entries[finalSlot])
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (hyperDraggingActive) {
+                                        val finalSlot = (hyperDragPos ?: latestPagePos).roundToInt().coerceIn(0, navCount - 1)
+                                        hyperDraggingActive = false
+                                        hyperDragPos = null
+                                        latestSelectTab(AppTab.entries[finalSlot])
+                                    }
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    if (!hyperDraggingActive) return@detectVerticalDragGestures
+                                    change.consume()
+                                    val slotPx = (size.height.toFloat() / navCount).coerceAtLeast(1f)
+                                    val nextPos = ((hyperDragPos ?: latestPagePos) + dragAmount / slotPx)
+                                        .coerceIn(0f, (navCount - 1).toFloat())
+                                    hyperDragPos = nextPos
+                                    latestScrub?.invoke(nextPos)
+                                    val hoveredSlot = nextPos.roundToInt().coerceIn(0, navCount - 1)
+                                    if (hoveredSlot != hyperLastSlot) {
+                                        hyperLastSlot = hoveredSlot
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    // 1:1 sliding HyperOS 4 pill with press-scale physics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(itemHeight)
+                            .graphicsLayer {
+                                translationY = effectiveHyperPos * stepPx
+                                scaleX = hyperPillScale
+                                scaleY = hyperPillScale
+                            }
+                            .clip(CircleShape)
+                            .background(Color(0xFF383A40))
+                            .border(0.8.dp, Color(0x2EFFFFFF), CircleShape)
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(itemGap)
+                    ) {
+                        navItems.forEachIndexed { idx, (tab, icon, label) ->
+                            val activeWeight = (1f - kotlin.math.abs(effectiveHyperPos - idx)).coerceIn(0f, 1f)
+                            val isSelected = activeWeight > 0.5f
+                            val tint = Color.White.copy(alpha = 0.70f + 0.30f * activeWeight)
+                            val itemScale = 1f - (1f - hyperPillScale) * activeWeight
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(itemHeight)
+                                    .graphicsLayer {
+                                        scaleX = itemScale
+                                        scaleY = itemScale
+                                    }
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        performSystemHaptic(navContext, navView, stronger = false)
+                                        onSelectTab(tab)
+                                    }
+                                    .padding(horizontal = if (expanded) 15.dp else 0.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = when {
+                                    !expanded -> Arrangement.Center
+                                    onRightSide -> Arrangement.End
+                                    else -> Arrangement.Start
+                                }
+                            ) {
+                                if (expanded && onRightSide) {
+                                    Text(
+                                        text = label,
+                                        color = tint,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                }
+                                renderTabIcon(tab, icon, label, tint, 1f)
+                                if (expanded && !onRightSide) {
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = label,
+                                        color = tint,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                return
+            }
+
+            // 3. One UI Vertical Floating Capsule (concentric 5dp uniform padding, neutral borderless glass)
             val capsuleWidth by animateDpAsState(
-                targetValue = if (expanded) 200.dp else 64.dp,
+                targetValue = if (expanded) expandedCapsuleWidth else 60.dp,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-                label = "floatCapWidth"
+                label = "oneUiFloatCapWidth"
             )
-            val stepPx = with(density) { 58.dp.toPx() }
-            val capsuleBg = if (isOneUi) OneUi.colors.glass.copy(alpha = 0.88f) else Color(0xFF202227).copy(alpha = 0.88f)
+            val itemHeight = 50.dp
+            val itemGap = 6.dp
+            val stepPx = with(density) { (itemHeight + itemGap).toPx() }
             Box(
                 modifier = Modifier
                     .align(centerAlign)
                     .then(verticalSwipeModifier)
                     .width(capsuleWidth)
                     .clip(RoundedCornerShape(30.dp))
-                    .background(capsuleBg)
-                    .then(
-                        if (isOneUi) Modifier // Clean borderless One UI glass (per reference)
-                        else Modifier.border(0.9.dp, Color(0x2EFFFFFF), RoundedCornerShape(30.dp))
-                    )
-                    .padding(vertical = 10.dp, horizontal = 7.dp)
+                    .background(OneUi.colors.glass.copy(alpha = 0.88f))
+                    .padding(5.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(itemHeight)
                         .graphicsLayer { translationY = animatedIndicatorPos * stepPx }
                         .clip(CircleShape)
-                        .background(if (isOneUi) OneUi.colors.selectedCapsule else Color(0xFF383A40))
-                        .then(
-                            if (isOneUi) Modifier
-                            else Modifier.border(0.8.dp, Color(0x2EFFFFFF), CircleShape)
-                        )
+                        .background(OneUi.colors.selectedCapsule)
                 )
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(itemGap)
                 ) {
                     navItems.forEach { (tab, icon, label) ->
                         val isSelected = selectedTab == tab
                         val scale by animateFloatAsState(
                             targetValue = if (isSelected) 1.04f else 0.94f,
                             animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium),
-                            label = "floatCapScale"
+                            label = "oneUiCapScale"
                         )
                         val iconTint by animateColorAsState(
-                            targetValue = when {
-                                isOneUi && isSelected -> OneUi.colors.onSurface
-                                isOneUi -> OneUi.colors.onSurfaceVariant
-                                isSelected -> Color.White
-                                else -> Color.White.copy(alpha = 0.68f)
-                            },
+                            targetValue = if (isSelected) OneUi.colors.onSurface else OneUi.colors.onSurfaceVariant,
                             animationSpec = tween(200),
-                            label = "floatCapIconTint"
+                            label = "oneUiCapTint"
                         )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(itemHeight)
                                 .clip(CircleShape)
                                 .clickable {
                                     performSystemHaptic(navContext, navView, stronger = false)
@@ -4900,7 +5090,7 @@ private fun ThemedSideNavRail(
     // MODE B: CONNECTED TRANSLUCENT SIDE PANEL (when Floating Bar is OFF)
     // =========================================================================
     val panelWidth by animateDpAsState(
-        targetValue = if (expanded) 216.dp else 76.dp,
+        targetValue = if (expanded) expandedDockedWidth else 76.dp,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "dockedPanelWidth"
     )
@@ -4911,9 +5101,6 @@ private fun ThemedSideNavRail(
         else -> CircleShape
     }
 
-    // Top expand button inside the connected panel:
-    // - M3E: darker tonal color highlight (without grey card look)
-    // - HyperOS / One UI / SCP: clean integrated icon with zero grey box!
     val m3eMenuBg by animateColorAsState(
         targetValue = if (expanded) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f),
@@ -4941,7 +5128,6 @@ private fun ThemedSideNavRail(
             .navigationBarsPadding()
             .then(verticalSwipeModifier)
     ) {
-        // Optional subtle divider on the inner edge (NONE for One UI per reference!)
         if (onRightSide && !isOneUi) {
             Box(
                 modifier = Modifier
@@ -4957,7 +5143,6 @@ private fun ThemedSideNavRail(
                 .fillMaxHeight()
                 .padding(vertical = 12.dp)
         ) {
-            // Integrated top expand button (darker tonal highlight in M3E, clean integrated button in others)
             Box(
                 modifier = Modifier
                     .align(if (onRightSide) Alignment.TopEnd else Alignment.TopStart)
@@ -4979,14 +5164,12 @@ private fun ThemedSideNavRail(
                 )
             }
 
-            // Centered gliding indicator + tab stack
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
                     .padding(horizontal = if (isScp) 0.dp else 11.dp)
             ) {
-                // Gliding active tab indicator
                 if (isScp) {
                     Box(
                         modifier = Modifier
@@ -5046,7 +5229,6 @@ private fun ThemedSideNavRail(
                                             itemShape
                                         )
                                     isOneUi -> Modifier
-                                        // Subtle neutral One UI pill (no blue glow, no vertical border!)
                                         .background(OneUi.colors.selectedCapsule)
                                     else -> Modifier
                                         .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -5125,7 +5307,7 @@ private fun ThemedSideNavRail(
                             horizontalArrangement = when {
                                 !expanded -> Arrangement.Center
                                 onRightSide -> Arrangement.End
-                                else -> Arrangement.Start
+                                else -> Alignment.Start
                             }
                         ) {
                             if (expanded && onRightSide) {
