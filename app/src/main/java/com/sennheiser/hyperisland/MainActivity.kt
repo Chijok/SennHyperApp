@@ -4692,15 +4692,17 @@ private fun ThemedSideNavRail(
             }
 
             // 1. M3E Vertical Floating Bar:
-            //    Active label slides out horizontally (right on left edge, left on right edge) and auto-hides after 2s!
+            //    Active label slides out horizontally (right on left edge, left on right edge),
+            //    auto-hides quickly (~0.95s), and expands immediately while finger is held on the bar!
             if (isM3E) {
                 var showActivePeekLabel by remember { mutableStateOf(true) }
-                LaunchedEffect(selectedTab, expanded) {
-                    if (expanded) {
+                var isM3eBarHeld by remember { mutableStateOf(false) }
+                LaunchedEffect(selectedTab, expanded, isM3eBarHeld) {
+                    if (expanded || isM3eBarHeld) {
                         showActivePeekLabel = true
                     } else {
                         showActivePeekLabel = true
-                        delay(2000L)
+                        delay(950L)
                         showActivePeekLabel = false
                     }
                 }
@@ -4713,6 +4715,23 @@ private fun ThemedSideNavRail(
                 Column(
                     modifier = Modifier
                         .align(centerAlign)
+                        .pointerInput(navCount) {
+                            awaitEachGesture {
+                                awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                isM3eBarHeld = true
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    isM3eBarHeld = false
+                                }
+                            }
+                        }
                         .then(verticalSwipeModifier)
                         .clip(RoundedCornerShape(29.dp))
                         .background(barSurface.copy(alpha = 0.86f))
@@ -5096,7 +5115,7 @@ private fun ThemedSideNavRail(
     )
     val panelStepPx = with(density) { 66.dp.toPx() }
     val itemShape = when {
-        isHyper -> RoundedCornerShape(18.dp)
+        isHyper -> RoundedCornerShape(16.dp)
         isScp -> RoundedCornerShape(14.dp)
         else -> CircleShape
     }
@@ -5149,7 +5168,13 @@ private fun ThemedSideNavRail(
                     .padding(horizontal = 13.dp)
                     .size(50.dp)
                     .clip(itemShape)
-                    .then(if (isM3E) Modifier.background(m3eMenuBg) else Modifier)
+                    .then(
+                        when {
+                            isM3E -> Modifier.background(m3eMenuBg)
+                            isHyper && expanded -> Modifier.background(Color(0xFF1F2228))
+                            else -> Modifier
+                        }
+                    )
                     .clickable {
                         performSystemHaptic(navContext, navView, stronger = false)
                         onToggleExpand()
@@ -5216,37 +5241,16 @@ private fun ThemedSideNavRail(
                             .then(
                                 when {
                                     isHyper -> Modifier
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.14f))
-                                            )
-                                        )
-                                        .border(
-                                            1.dp,
-                                            Brush.verticalGradient(
-                                                colors = listOf(accent.copy(alpha = 0.62f), accent.copy(alpha = 0.20f))
-                                            ),
-                                            itemShape
-                                        )
+                                        // Clean Xiaomi Pad HyperOS matte charcoal squircle (no noisy neon gradient)
+                                        .background(Color(0xFF1F2228))
+                                        .border(0.8.dp, Color(0x1FFFFFFF), itemShape)
                                     isOneUi -> Modifier
                                         .background(OneUi.colors.selectedCapsule)
                                     else -> Modifier
                                         .background(MaterialTheme.colorScheme.secondaryContainer)
                                 }
                             )
-                    ) {
-                        if (isHyper) {
-                            Box(
-                                modifier = Modifier
-                                    .align(if (onRightSide) Alignment.CenterEnd else Alignment.CenterStart)
-                                    .padding(horizontal = 4.dp)
-                                    .width(3.dp)
-                                    .height(16.dp)
-                                    .clip(CircleShape)
-                                    .background(accent)
-                            )
-                        }
-                    }
+                    )
                 }
 
                 Column(
@@ -5267,12 +5271,12 @@ private fun ThemedSideNavRail(
                         )
                         val activeIconColor = when {
                             isM3E -> MaterialTheme.colorScheme.onSecondaryContainer
-                            isHyper -> Color.White
+                            isHyper -> accent
                             isOneUi -> OneUi.colors.onSurface
                             else -> accent
                         }
                         val inactiveIconColor = when {
-                            isHyper -> Color(0xFF8B94A2)
+                            isHyper -> Color(0xFF7E8490)
                             isScp -> Color(0xFF8A8F98)
                             isOneUi -> OneUi.colors.onSurfaceVariant
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
