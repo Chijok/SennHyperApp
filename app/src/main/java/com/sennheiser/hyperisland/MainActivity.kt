@@ -4957,7 +4957,7 @@ private fun ThemedSideNavRail(
                                     .padding(horizontal = if (expanded) 15.dp else 0.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = when {
-                                    !expanded -> Arrangement.Center
+                                    !expanded -> Arrangement.Center as Arrangement.Horizontal
                                     onRightSide -> Arrangement.End
                                     else -> Arrangement.Start
                                 }
@@ -5048,7 +5048,7 @@ private fun ThemedSideNavRail(
                                 .padding(horizontal = if (expanded) 15.dp else 0.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = when {
-                                !expanded -> Arrangement.Center
+                                !expanded -> Arrangement.Center as Arrangement.Horizontal
                                 onRightSide -> Arrangement.End
                                 else -> Arrangement.Start
                             }
@@ -5305,7 +5305,7 @@ private fun ThemedSideNavRail(
                                 .padding(horizontal = if (expanded) 16.dp else 0.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = when {
-                                !expanded -> Arrangement.Center
+                                !expanded -> Arrangement.Center as Arrangement.Horizontal
                                 onRightSide -> Arrangement.End
                                 else -> Alignment.Start
                             }
