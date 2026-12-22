@@ -5135,7 +5135,7 @@ private fun ThemedSideNavRail(
             isOneUi -> OneUi.colors.onSurface
             isScp && expanded -> accent
             isScp -> Color(0xFFA0A6B0)
-            isHyper && expanded -> accent
+            isHyper && expanded -> Color.White
             else -> Color.White.copy(alpha = 0.85f)
         },
         animationSpec = tween(180),
@@ -5274,7 +5274,7 @@ private fun ThemedSideNavRail(
                         )
                         val activeIconColor = when {
                             isM3E -> MaterialTheme.colorScheme.onSecondaryContainer
-                            isHyper -> accent
+                            isHyper -> Color.White
                             isOneUi -> OneUi.colors.onSurface
                             else -> accent
                         }
