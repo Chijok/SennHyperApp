@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
@@ -281,6 +282,15 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        val isLargeDisplay = resources.configuration.smallestScreenWidthDp >= 600
+        val desiredOrientation = if (isLargeDisplay) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        if (requestedOrientation != desiredOrientation) {
+            requestedOrientation = desiredOrientation
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -449,9 +459,12 @@ private fun SennHyperAppRoot(
     val bgColor = MaterialTheme.colorScheme.background
     val cardColor = MaterialTheme.colorScheme.surface
     val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
-    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+    val config = LocalConfiguration.current
+    val isWideScreen = config.screenWidthDp >= 600
+    val isTallPortrait = config.screenHeightDp > config.screenWidthDp * 1.15f
+    val supportsSideNav = isWideScreen && !isTallPortrait
     val oneUi = effectiveTheme == AppUiTheme.ONE_UI
-    val oneUiFloating = oneUi && (!isWideScreen || oneUiFloatingBarEnabled)
+    val oneUiFloating = oneUi && (!supportsSideNav || oneUiFloatingBarEnabled)
     val hyperOs4Floating = effectiveTheme == AppUiTheme.HYPER_OS && hyperOsFloatingBarEnabled
     val expressiveFloating = effectiveTheme == AppUiTheme.MATERIAL_YOU && expressiveFloatingBarEnabled
     val useFloatingBottomBar = oneUiFloating || hyperOs4Floating || expressiveFloating
@@ -577,8 +590,8 @@ private fun SennHyperAppRoot(
     }
 
     val rootNavBottomDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val useVerticalFloatingBar = isWideScreen && useFloatingBottomBar && floatingBarPosition != FloatingBarPosition.BOTTOM
-    val useDockedSideRail = isWideScreen && !useFloatingBottomBar
+    val useVerticalFloatingBar = supportsSideNav && useFloatingBottomBar && floatingBarPosition != FloatingBarPosition.BOTTOM
+    val useDockedSideRail = supportsSideNav && !useFloatingBottomBar
     val useSideRail = useDockedSideRail || useVerticalFloatingBar
     val sideRailOnRight = useSideRail && floatingBarPosition == FloatingBarPosition.RIGHT
     val showBottomFloatingBar = useFloatingBottomBar && !useVerticalFloatingBar
@@ -894,7 +907,8 @@ private fun SennHyperAppRoot(
                     onRequestPermissions = onRequestPermissions,
                     highlightNotifPerms = highlightNotifPerms,
                     onDiagnosticsPositioned = { diagnosticsScrollY = it },
-                    layoutColumns = layoutColumns
+                    layoutColumns = layoutColumns,
+                    supportsSideNav = supportsSideNav
                 )
             }
         }
@@ -2012,7 +2026,8 @@ private fun SettingsTabContent(
     onRequestPermissions: () -> Unit,
     highlightNotifPerms: Boolean = false,
     onDiagnosticsPositioned: (Int) -> Unit = {},
-    layoutColumns: Int = 1
+    layoutColumns: Int = 1,
+    supportsSideNav: Boolean = layoutColumns >= 2
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
     val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
@@ -2088,7 +2103,7 @@ private fun SettingsTabContent(
             }
             val showFloatingToggle = effectiveTheme == AppUiTheme.HYPER_OS ||
                 effectiveTheme == AppUiTheme.MATERIAL_YOU ||
-                (effectiveTheme == AppUiTheme.ONE_UI && layoutColumns >= 2)
+                (effectiveTheme == AppUiTheme.ONE_UI && supportsSideNav)
             val isFloatChecked = when (effectiveTheme) {
                 AppUiTheme.HYPER_OS -> hyperOsFloatingBarEnabled
                 AppUiTheme.MATERIAL_YOU -> expressiveFloatingBarEnabled
@@ -2119,8 +2134,8 @@ private fun SettingsTabContent(
                 )
             }
 
-            // Separate Navigation Position item — shown ONLY on wide screens where side navigation is supported
-            if (layoutColumns >= 2) {
+            // Separate Navigation Position item — shown ONLY on wide non-portrait screens where side navigation is supported
+            if (supportsSideNav) {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
                     color = themeDividerCol,
