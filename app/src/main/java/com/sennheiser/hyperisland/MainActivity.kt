@@ -4706,10 +4706,10 @@ private fun ThemedSideNavRail(
                     }
                 }
                 val showAllLabels = expanded || isM3eBarHeld || showAllPeekLabels
-                val m3eExpandedWidth = (maxLabelWidthDp + 74.dp).coerceIn(140.dp, 232.dp)
+                val m3eExpandedWidth = (maxLabelWidthDp + 76.dp).coerceIn(144.dp, 240.dp)
                 val m3eCapsuleWidth by animateDpAsState(
                     targetValue = if (showAllLabels) m3eExpandedWidth else 58.dp,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f),
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 320f),
                     label = "m3eFloatCapWidth"
                 )
                 val activePillBg = MaterialTheme.colorScheme.secondaryContainer
@@ -4739,7 +4739,7 @@ private fun ThemedSideNavRail(
                             }
                         }
                         .then(verticalSwipeModifier)
-                        .width(m3eCapsuleWidth)
+                        .width(m3eCapsuleWidth.coerceAtLeast(58.dp))
                         .clip(RoundedCornerShape(29.dp))
                         .background(barSurface.copy(alpha = 0.86f))
                         .border(1.dp, barOutline, RoundedCornerShape(29.dp))
@@ -4760,11 +4760,6 @@ private fun ThemedSideNavRail(
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "m3eFloatTint"
                         )
-                        val hPad by animateDpAsState(
-                            targetValue = if (showLabel) 14.dp else 0.dp,
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f),
-                            label = "m3eFloatPad"
-                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -4778,25 +4773,21 @@ private fun ThemedSideNavRail(
                                     performSystemHaptic(navContext, navView, stronger = false)
                                     onSelectTab(tab)
                                 }
-                                .padding(horizontal = hPad),
+                                .padding(horizontal = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = when {
-                                !showLabel -> Arrangement.Center
-                                onRightSide -> Arrangement.End
-                                else -> Arrangement.Start
-                            }
+                            horizontalArrangement = if (onRightSide) Arrangement.End else Arrangement.Start
                         ) {
                             if (onRightSide) {
                                 AnimatedVisibility(
                                     visible = showLabel,
                                     enter = fadeIn(tween(220, delayMillis = 30, easing = FastOutSlowInEasing)) +
                                         expandHorizontally(
-                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 260f),
+                                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 320f),
                                             expandFrom = Alignment.End
                                         ),
                                     exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
                                         shrinkHorizontally(
-                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 240f),
+                                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 320f),
                                             shrinkTowards = Alignment.End
                                         )
                                 ) {
@@ -4824,12 +4815,12 @@ private fun ThemedSideNavRail(
                                     visible = showLabel,
                                     enter = fadeIn(tween(220, delayMillis = 30, easing = FastOutSlowInEasing)) +
                                         expandHorizontally(
-                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 260f),
+                                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 320f),
                                             expandFrom = Alignment.Start
                                         ),
                                     exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
                                         shrinkHorizontally(
-                                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 240f),
+                                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 320f),
                                             shrinkTowards = Alignment.Start
                                         )
                                 ) {
