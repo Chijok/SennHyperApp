@@ -4692,20 +4692,26 @@ private fun ThemedSideNavRail(
             }
 
             // 1. M3E Vertical Floating Bar:
-            //    Active label slides out horizontally (right on left edge, left on right edge),
-            //    auto-hides quickly (~0.95s), and expands immediately while finger is held on the bar!
+            //    All buttons share uniform width matching the longest label, and all labels expand/hide together!
             if (isM3E) {
-                var showActivePeekLabel by remember { mutableStateOf(true) }
+                var showAllPeekLabels by remember { mutableStateOf(true) }
                 var isM3eBarHeld by remember { mutableStateOf(false) }
                 LaunchedEffect(selectedTab, expanded, isM3eBarHeld) {
                     if (expanded || isM3eBarHeld) {
-                        showActivePeekLabel = true
+                        showAllPeekLabels = true
                     } else {
-                        showActivePeekLabel = true
+                        showAllPeekLabels = true
                         delay(550L)
-                        showActivePeekLabel = false
+                        showAllPeekLabels = false
                     }
                 }
+                val showAllLabels = expanded || isM3eBarHeld || showAllPeekLabels
+                val m3eExpandedWidth = (maxLabelWidthDp + 74.dp).coerceIn(140.dp, 232.dp)
+                val m3eCapsuleWidth by animateDpAsState(
+                    targetValue = if (showAllLabels) m3eExpandedWidth else 58.dp,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f),
+                    label = "m3eFloatCapWidth"
+                )
                 val activePillBg = MaterialTheme.colorScheme.secondaryContainer
                 val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
                 val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
@@ -4733,22 +4739,17 @@ private fun ThemedSideNavRail(
                             }
                         }
                         .then(verticalSwipeModifier)
+                        .width(m3eCapsuleWidth)
                         .clip(RoundedCornerShape(29.dp))
                         .background(barSurface.copy(alpha = 0.86f))
                         .border(1.dp, barOutline, RoundedCornerShape(29.dp))
-                        .padding(5.dp)
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = 0.88f,
-                                stiffness = 280f
-                            )
-                        ),
+                        .padding(5.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = if (onRightSide) Alignment.End else Alignment.Start
                 ) {
                     navItems.forEach { (tab, icon, label) ->
                         val selected = selectedTab == tab
-                        val showLabel = expanded || isM3eBarHeld || (selected && showActivePeekLabel)
+                        val showLabel = showAllLabels
                         val itemBg by animateColorAsState(
                             targetValue = if (selected) activePillBg else Color.Transparent,
                             animationSpec = tween(220, easing = FastOutSlowInEasing),
@@ -4760,12 +4761,13 @@ private fun ThemedSideNavRail(
                             label = "m3eFloatTint"
                         )
                         val hPad by animateDpAsState(
-                            targetValue = if (showLabel) 15.dp else 13.dp,
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 260f),
+                            targetValue = if (showLabel) 14.dp else 0.dp,
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f),
                             label = "m3eFloatPad"
                         )
                         Row(
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .height(48.dp)
                                 .clip(CircleShape)
                                 .background(itemBg)
@@ -4778,7 +4780,11 @@ private fun ThemedSideNavRail(
                                 }
                                 .padding(horizontal = hPad),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = when {
+                                !showLabel -> Arrangement.Center
+                                onRightSide -> Arrangement.End
+                                else -> Arrangement.Start
+                            }
                         ) {
                             if (onRightSide) {
                                 AnimatedVisibility(
