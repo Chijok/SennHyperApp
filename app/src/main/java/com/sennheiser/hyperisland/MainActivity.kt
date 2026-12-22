@@ -4702,7 +4702,7 @@ private fun ThemedSideNavRail(
                         showActivePeekLabel = true
                     } else {
                         showActivePeekLabel = true
-                        delay(950L)
+                        delay(550L)
                         showActivePeekLabel = false
                     }
                 }
@@ -4736,13 +4736,19 @@ private fun ThemedSideNavRail(
                         .clip(RoundedCornerShape(29.dp))
                         .background(barSurface.copy(alpha = 0.86f))
                         .border(1.dp, barOutline, RoundedCornerShape(29.dp))
-                        .padding(5.dp),
+                        .padding(5.dp)
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.88f,
+                                stiffness = 280f
+                            )
+                        ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = if (onRightSide) Alignment.End else Alignment.Start
                 ) {
                     navItems.forEach { (tab, icon, label) ->
                         val selected = selectedTab == tab
-                        val showLabel = expanded || (selected && showActivePeekLabel)
+                        val showLabel = expanded || isM3eBarHeld || (selected && showActivePeekLabel)
                         val itemBg by animateColorAsState(
                             targetValue = if (selected) activePillBg else Color.Transparent,
                             animationSpec = tween(220, easing = FastOutSlowInEasing),
