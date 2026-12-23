@@ -4101,8 +4101,8 @@ private fun LowBatteryAlertConfigDialog(
         ) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = if (isHyperSheet) 360.dp else 400.dp)
                     .fillMaxWidth()
-                    .then(if (isHyperSheet) Modifier.widthIn(max = 324.dp) else Modifier)
                     .clip(cardShape)
                     .background(cardBg)
                     .border(1.dp, cardBorder, cardShape)
