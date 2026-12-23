@@ -1678,41 +1678,34 @@ private fun StatsTabContent(
         val colHeights = MutableList(layoutColumns) { 0f }
         colHeights[0] = 334f
         val colBlocks = List(layoutColumns) { mutableListOf<Pair<Int, String>>() }
-        val isDefaultTabletOrder = layoutColumns == 3 && blockOrder == AppPreferences.DEFAULT_STATS_BLOCKS
-        if (isDefaultTabletOrder) {
+        val isDefaultOrder = blockOrder == AppPreferences.DEFAULT_STATS_BLOCKS
+        if (layoutColumns == 3 && isDefaultOrder) {
             // Standard 3-column tablet layout:
             // Col 0: Hero + Test/Hide + MEDIA | Col 1: ANC | Col 2: STATUS + SMART_CONTROL + Reorder
             colBlocks[0].add(0 to "MEDIA")
             colBlocks[1].add(1 to "ANC")
             colBlocks[2].add(2 to "STATUS")
             colBlocks[2].add(3 to "SMART_CONTROL")
+        } else if (layoutColumns == 2 && isDefaultOrder) {
+            // Standard balanced 2-column layout (Fold & portrait Tablet):
+            // Col 0: Hero + Test/Hide + MEDIA | Col 1: ANC + STATUS + SMART_CONTROL + Reorder
+            colBlocks[0].add(0 to "MEDIA")
+            colBlocks[1].add(1 to "ANC")
+            colBlocks[1].add(2 to "STATUS")
+            colBlocks[1].add(3 to "SMART_CONTROL")
         } else {
-            var col0Open = true
+            // Custom reordered blocks: balance across all columns by shortest column height
+            // (prevents overfilling Column 0 on tall portrait tablets)
             blockOrder.forEachIndexed { idx, id ->
                 val h = estBlockHeight(id)
-                val remainingAfter = blockOrder.size - 1 - idx
-                val targetCol = if (
-                    col0Open &&
-                    colHeights[0] + h <= usableHeightDp &&
-                    remainingAfter >= (layoutColumns - 1)
-                ) {
-                    0
-                } else {
-                    col0Open = false
-                    if (layoutColumns >= 3) {
-                        var bestCol = 1
-                        for (c in 2 until layoutColumns) {
-                            if (colHeights[c] < colHeights[bestCol]) {
-                                bestCol = c
-                            }
-                        }
-                        bestCol
-                    } else {
-                        1
+                var bestCol = 0
+                for (c in 1 until layoutColumns) {
+                    if (colHeights[c] < colHeights[bestCol]) {
+                        bestCol = c
                     }
                 }
-                colBlocks[targetCol].add(idx to id)
-                colHeights[targetCol] += h + 16f
+                colBlocks[bestCol].add(idx to id)
+                colHeights[bestCol] += h + 16f
             }
         }
 
