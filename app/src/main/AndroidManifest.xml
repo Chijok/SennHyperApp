@@ -53,6 +53,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenWidth|screenLayout"
             android:exported="true"
             android:resizeableActivity="true"
             android:theme="@style/Theme.SennheiserHyperIsland">

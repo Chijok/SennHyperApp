@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
@@ -276,13 +277,14 @@ class MainActivity : ComponentActivity() {
         HeadphoneMonitorService.startService(this)
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
-        super.onCreate(savedInstanceState)
-        val isLargeDisplay = resources.configuration.smallestScreenWidthDp >= 600
+    private fun updateOrientationLock() {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val isLargeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.maximumWindowMetrics.bounds
+            (minOf(bounds.width(), bounds.height()) / density) >= 600f
+        } else {
+            resources.configuration.smallestScreenWidthDp >= 600
+        }
         val desiredOrientation = if (isLargeDisplay) {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         } else {
@@ -291,6 +293,20 @@ class MainActivity : ComponentActivity() {
         if (requestedOrientation != desiredOrientation) {
             requestedOrientation = desiredOrientation
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateOrientationLock()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+        updateOrientationLock()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
