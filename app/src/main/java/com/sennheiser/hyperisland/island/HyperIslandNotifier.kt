@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.sennheiser.hyperisland.MainActivity
@@ -440,6 +441,11 @@ class HyperIslandNotifier(private val context: Context) {
                 batteryText
             }
             rv.setTextViewText(R.id.tv_island_battery, displayBatteryLine)
+            rv.setTextViewTextSize(
+                R.id.tv_island_battery,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (state.hasTwsSplitBattery) 14f else 17f
+            )
             rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme))
 
             if (state.effectiveCodecLabel.isNotBlank()) {
