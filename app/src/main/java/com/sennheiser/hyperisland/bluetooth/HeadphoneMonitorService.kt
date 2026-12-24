@@ -763,26 +763,61 @@ class HeadphoneMonitorService : Service() {
     @SuppressLint("MissingPermission")
     private fun scheduleTwsBatteryRead(device: BluetoothDevice, forceScan: Boolean) {
         TwsBatteryReader.readTwsBattery(this, device, forceScan = forceScan) { reading ->
-            if (reading == null || !reading.hasAnyBud) return@readTwsBattery
-            mainHandler.post {
-                val cur = HeadphoneStateStore.state.value
-                if (!cur.isConnected || cur.isTestMode) return@post
-                if (cur.deviceAddress.isNotBlank() && !cur.deviceAddress.equals(device.address, ignoreCase = true)) {
-                    return@post
+            if (reading != null && reading.hasAnyBud) {
+                mainHandler.post {
+                    val cur = HeadphoneStateStore.state.value
+                    if (!cur.isConnected || cur.isTestMode) return@post
+                    if (cur.deviceAddress.isNotBlank() && !cur.deviceAddress.equals(device.address, ignoreCase = true)) {
+                        return@post
+                    }
+                    val mergedCase = if (reading.caseBattery in 0..100) reading.caseBattery else cur.caseBattery
+                    val mergedCaseChg = if (reading.caseBattery in 0..100) reading.caseCharging else cur.caseCharging
+                    val updated = cur.copy(
+                        batteryLevel = if (reading.summaryBattery in 0..100) reading.summaryBattery else cur.batteryLevel,
+                        leftBattery = if (reading.leftBattery in 0..100) reading.leftBattery else cur.leftBattery,
+                        rightBattery = if (reading.rightBattery in 0..100) reading.rightBattery else cur.rightBattery,
+                        caseBattery = mergedCase,
+                        leftCharging = reading.leftCharging,
+                        rightCharging = reading.rightCharging,
+                        caseCharging = mergedCaseChg,
+                        source = reading.source,
+                        lastUpdatedMs = System.currentTimeMillis()
+                    )
+                    HeadphoneStateStore.update(updated)
+                    dispatchIsland(updated, expandIsland = false)
                 }
-                val updated = cur.copy(
-                    batteryLevel = if (reading.summaryBattery in 0..100) reading.summaryBattery else cur.batteryLevel,
-                    leftBattery = reading.leftBattery,
-                    rightBattery = reading.rightBattery,
-                    caseBattery = reading.caseBattery,
-                    leftCharging = reading.leftCharging,
-                    rightCharging = reading.rightCharging,
-                    caseCharging = reading.caseCharging,
-                    source = reading.source,
-                    lastUpdatedMs = System.currentTimeMillis()
-                )
-                HeadphoneStateStore.update(updated)
-                dispatchIsland(updated, expandIsland = false)
+            }
+
+            // For Xiaomi/Redmi Buds, if case battery is still unknown, query 0x02 GET_DEVICE_INFO (RFCOMM / BLE 0xAF00)
+            val needsXiaomiCase = (reading == null || reading.caseBattery !in 0..100)
+            val curState = HeadphoneStateStore.state.value
+            if (needsXiaomiCase && curState.isConnected && !curState.isTestMode && curState.model.brand == HeadphoneBrand.XIAOMI) {
+                val addr = device.address.orEmpty()
+                if (addr.isNotBlank()) {
+                    Thread {
+                        val xi = XiaomiBudsController.readBatterySync(this, addr) ?: return@Thread
+                        mainHandler.post {
+                            val cur = HeadphoneStateStore.state.value
+                            if (!cur.isConnected || cur.isTestMode) return@post
+                            if (cur.deviceAddress.isNotBlank() && !cur.deviceAddress.equals(addr, ignoreCase = true)) {
+                                return@post
+                            }
+                            val updated = cur.copy(
+                                batteryLevel = if (xi.summaryBattery in 0..100) xi.summaryBattery else cur.batteryLevel,
+                                leftBattery = if (xi.leftBattery in 0..100) xi.leftBattery else cur.leftBattery,
+                                rightBattery = if (xi.rightBattery in 0..100) xi.rightBattery else cur.rightBattery,
+                                caseBattery = if (xi.caseBattery in 0..100) xi.caseBattery else cur.caseBattery,
+                                leftCharging = if (xi.leftBattery in 0..100) xi.leftCharging else cur.leftCharging,
+                                rightCharging = if (xi.rightBattery in 0..100) xi.rightCharging else cur.rightCharging,
+                                caseCharging = if (xi.caseBattery in 0..100) xi.caseCharging else cur.caseCharging,
+                                source = xi.source,
+                                lastUpdatedMs = System.currentTimeMillis()
+                            )
+                            HeadphoneStateStore.update(updated)
+                            dispatchIsland(updated, expandIsland = false)
+                        }
+                    }.start()
+                }
             }
         }
     }
@@ -963,6 +998,9 @@ class HeadphoneMonitorService : Service() {
         if (!current.isTestMode && current.deviceAddress.isNotBlank()) {
             SennheiserAncController.applyAncMode(this, current.deviceAddress, mode, current.model) { _, message ->
                 HeadphoneStateStore.updateAncStatus(message)
+                if (current.model.brand == HeadphoneBrand.XIAOMI) {
+                    HeadphoneStateStore.updateRfcommStatus(message)
+                }
             }
         } else {
             HeadphoneStateStore.updateAncStatus(getString(R.string.msg_test_mode_prefix_fmt, mode.fullLabel(this)))
