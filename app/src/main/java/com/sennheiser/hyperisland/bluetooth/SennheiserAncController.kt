@@ -361,7 +361,14 @@ object SennheiserAncController {
                 applySennheiserNoiseControl(context, deviceAddress, mappedMode, mappedLevel, model, onResult)
                 return
             }
-            HeadphoneBrand.XIAOMI, HeadphoneBrand.GENERIC -> {
+            HeadphoneBrand.XIAOMI -> {
+                executor.execute {
+                    val (ok, msg) = XiaomiBudsController.applyAncModeSync(context, deviceAddress, mode)
+                    mainHandler.post { onResult(ok, msg) }
+                }
+                return
+            }
+            HeadphoneBrand.GENERIC -> {
                 onResult(false, context.getString(R.string.msg_no_anc_model))
                 return
             }
