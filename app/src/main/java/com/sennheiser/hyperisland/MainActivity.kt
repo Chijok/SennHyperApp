@@ -3663,21 +3663,21 @@ private fun TwsLayoutOptionCard(
     val leftBudBmp = remember(model, displayMode, colorTheme) {
         HeadphoneIconRenderer.createTwsBudSideBitmap(
             context = context,
-            model = model,
-            isLeft = true,
+            budResId = model.effectiveLeftBudRes,
             batteryPercent = 88,
             displayMode = displayMode,
-            colorTheme = colorTheme
+            colorTheme = colorTheme,
+            isRightSide = false
         ).asImageBitmap()
     }
     val rightBudBmp = remember(model, displayMode, colorTheme) {
         HeadphoneIconRenderer.createTwsBudSideBitmap(
             context = context,
-            model = model,
-            isLeft = false,
+            budResId = model.effectiveRightBudRes,
             batteryPercent = 82,
             displayMode = displayMode,
-            colorTheme = colorTheme
+            colorTheme = colorTheme,
+            isRightSide = true
         ).asImageBitmap()
     }
     val compactLeftBmp = remember(model, displayMode, colorTheme) {
