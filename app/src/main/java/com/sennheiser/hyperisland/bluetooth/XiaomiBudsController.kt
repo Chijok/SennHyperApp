@@ -37,10 +37,16 @@ object XiaomiBudsController {
 
     private const val TAG = "XiaomiBudsCtrl"
 
-    // Verified Xiaomi MiWear / MMA RFCOMM UUIDs
-    private val UUID_MIWEAR: UUID = UUID.fromString("df21fe2c-2515-4fdb-8886-f12c4d67927c")
-    private val UUID_XIAOMI_MMA_SPP: UUID = UUID.fromString("00001101-0000-1000-8000-008584d01810")
+    // Verified Xiaomi MiWear / MMA RFCOMM UUIDs (ordered: Xiaomi FastConnect FD2D -> Xiaomi MMA SPP -> Fast Pair FE2C fallback)
     private val UUID_MIWEAR_FD2D: UUID = UUID.fromString("0000fd2d-0000-1000-8000-00805f9b34fb")
+    private val UUID_XIAOMI_MMA_SPP: UUID = UUID.fromString("00001101-0000-1000-8000-008584d01810")
+    private val UUID_FASTPAIR_FE2C: UUID = UUID.fromString("df21fe2c-2515-4fdb-8886-f12c4d67927c")
+
+    private val RFCOMM_CANDIDATES: List<Pair<String, UUID>> = listOf(
+        "FD2D" to UUID_MIWEAR_FD2D,
+        "MMA" to UUID_XIAOMI_MMA_SPP,
+        "FE2C" to UUID_FASTPAIR_FE2C
+    )
 
     // Verified Xiaomi MMA BLE GATT UUIDs (service 0xAF00, write 0xAF07, notify 0xAF08)
     private val UUID_GATT_SVC_AF00: UUID = UUID.fromString("0000af00-0000-1000-8000-00805f9b34fb")
@@ -85,8 +91,9 @@ object XiaomiBudsController {
         val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val device = btManager?.adapter?.getRemoteDevice(deviceAddress) ?: return null
 
-        val transports = listOf<() -> MmaTransport?>(
-            { openRfcommTransport(device) },
+        val transports = RFCOMM_CANDIDATES.map { (tag, uuid) ->
+            { openRfcommTransport(device, tag, uuid) }
+        } + listOf<() -> MmaTransport?>(
             { openBleGattTransport(context, device) }
         )
 
@@ -134,9 +141,11 @@ object XiaomiBudsController {
 
         val notes = mutableListOf<String>()
 
-        // 1. Try RFCOMM
-        val rfcomm = openRfcommTransport(device)
-        if (rfcomm != null) {
+        // 1. Try all RFCOMM UUIDs in priority order (FD2D -> MMA -> FE2C) until one responds
+        var anyRfcommConnected = false
+        for ((tag, uuid) in RFCOMM_CANDIDATES) {
+            val rfcomm = openRfcommTransport(device, tag, uuid) ?: continue
+            anyRfcommConnected = true
             try {
                 val (ok, detail) = runAncSequence(context, rfcomm, mode)
                 if (ok) return true to detail
@@ -144,7 +153,8 @@ object XiaomiBudsController {
             } finally {
                 rfcomm.close()
             }
-        } else {
+        }
+        if (!anyRfcommConnected) {
             notes.add("RFCOMM: unavail")
         }
 
@@ -300,30 +310,29 @@ object XiaomiBudsController {
     }
 
     @SuppressLint("MissingPermission")
-    private fun openRfcommTransport(device: BluetoothDevice): MmaTransport? {
-        val candidates = listOf(UUID_MIWEAR, UUID_XIAOMI_MMA_SPP, UUID_MIWEAR_FD2D)
-        for (uuid in candidates) {
-            for (secure in listOf(false, true)) {
-                var s: BluetoothSocket? = null
-                try {
-                    s = if (secure) {
-                        device.createRfcommSocketToServiceRecord(uuid)
-                    } else {
-                        device.createInsecureRfcommSocketToServiceRecord(uuid)
-                    }
-                    s.connect()
-                    Log.d(TAG, "Connected RFCOMM uuid=$uuid secure=$secure")
-                    return RfcommTransport(s)
-                } catch (_: Throwable) {
-                    try { s?.close() } catch (_: Throwable) {}
+    private fun openRfcommTransport(device: BluetoothDevice, tag: String, uuid: UUID): MmaTransport? {
+        for (secure in listOf(false, true)) {
+            var s: BluetoothSocket? = null
+            try {
+                s = if (secure) {
+                    device.createRfcommSocketToServiceRecord(uuid)
+                } else {
+                    device.createInsecureRfcommSocketToServiceRecord(uuid)
                 }
+                s.connect()
+                Log.d(TAG, "Connected RFCOMM [$tag] uuid=$uuid secure=$secure")
+                return RfcommTransport(s, tag)
+            } catch (_: Throwable) {
+                try { s?.close() } catch (_: Throwable) {}
             }
         }
         return null
     }
 
-    private class RfcommTransport(private val socket: BluetoothSocket) : MmaTransport {
-        override val label: String = "RFCOMM"
+    private class RfcommTransport(
+        private val socket: BluetoothSocket,
+        override val label: String
+    ) : MmaTransport {
         private val out = socket.outputStream
         private val input: InputStream = socket.inputStream
 
