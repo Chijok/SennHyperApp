@@ -222,4 +222,18 @@ ruido</string>
     <string name="aod_style_battery_time">Batería y tiempo restante</string>
     <string name="aod_style_battery_codec">Batería y códec</string>
     <string name="aod_style_model_battery">Modelo y batería</string>
+    <string name="section_tws_island">Diseño de mini-isla TWS</string>
+    <string name="tws_layout_split">Dividido (auriculares I + D)</string>
+    <string name="tws_layout_split_sub">Auricular izquierdo a la izquierda, derecho a la derecha (estuche en tarjeta expandida)</string>
+    <string name="tws_layout_compact">Compacto (batería menor)</string>
+    <string name="tws_layout_compact_sub">Icono combinado de auriculares/estuche con la batería más baja</string>
+    <string name="tws_case_short">Estuche</string>
+    <string name="generic_headphones_title">Auriculares no compatibles</string>
+    <string name="generic_headphones_sub">Interfaz genérica para otros auriculares Bluetooth (filtra adaptadores y altavoces)</string>
+    <string name="bluetooth_denylist_title">Lista de bloqueo Bluetooth</string>
+    <string name="bluetooth_denylist_sub">Ignorar dispositivos específicos (p. ej., para mantener el popup de Xiaomi/OPPO/OnePlus)</string>
+    <string name="denylist_blocked_count_fmt">%d bloqueados</string>
+    <string name="denylist_blocked">Bloqueado</string>
+    <string name="denylist_allow">Activo</string>
+    <string name="msg_no_anc_model">El control ANC no es compatible con este modelo</string>
 </resources>

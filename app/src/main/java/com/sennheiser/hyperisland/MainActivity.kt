@@ -158,6 +158,7 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.AodDisplayStyle
+import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.BatterySource
 import com.sennheiser.hyperisland.model.HeadphoneBrand
@@ -465,6 +466,9 @@ private fun SennHyperAppRoot(
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
     var batteryColorTheme by remember { mutableStateOf(prefs.batteryColorTheme) }
     var aodDisplayStyle by remember { mutableStateOf(prefs.aodDisplayStyle) }
+    var twsIslandLayoutMode by remember { mutableStateOf(prefs.twsIslandLayoutMode) }
+    var enableGenericHeadphones by remember { mutableStateOf(prefs.enableGenericHeadphones) }
+    var bluetoothDenylist by remember { mutableStateOf(prefs.bluetoothDenylist) }
     var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
     var statsBlockOrder by remember { mutableStateOf(prefs.statsBlockOrder) }
     var isEditingStatsOrder by remember { mutableStateOf(false) }
@@ -708,7 +712,10 @@ private fun SennHyperAppRoot(
                             deviceName = previewModel.displayName,
                             deviceAddress = "00:1B:66:XX:XX:XX",
                             model = previewModel,
-                            batteryLevel = previewLevel,
+                            batteryLevel = if (previewModel.isTws) 82 else previewLevel,
+                            leftBattery = if (previewModel.isTws) 88 else -1,
+                            rightBattery = if (previewModel.isTws) 82 else -1,
+                            caseBattery = if (previewModel.isTws) 64 else -1,
                             codecName = previewModel.defaultPreviewCodec,
                             ancMode = state.ancMode,
                             sennheiserNoiseMode = state.sennheiserNoiseMode,
@@ -806,6 +813,12 @@ private fun SennHyperAppRoot(
                     onAodDisplayStyleChange = {
                         aodDisplayStyle = it
                         prefs.aodDisplayStyle = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    twsIslandLayoutMode = twsIslandLayoutMode,
+                    onTwsIslandLayoutModeChange = {
+                        twsIslandLayoutMode = it
+                        prefs.twsIslandLayoutMode = it
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     layoutColumns = layoutColumns
@@ -927,6 +940,18 @@ private fun SennHyperAppRoot(
                     onPinnedMacChange = {
                         pinnedMac = it
                         prefs.targetDeviceMac = it
+                    },
+                    enableGenericHeadphones = enableGenericHeadphones,
+                    onEnableGenericHeadphonesChange = {
+                        enableGenericHeadphones = it
+                        prefs.enableGenericHeadphones = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    bluetoothDenylist = bluetoothDenylist,
+                    onToggleDeviceDenied = { mac ->
+                        prefs.toggleDeviceDenied(mac)
+                        bluetoothDenylist = prefs.bluetoothDenylist
+                        HeadphoneMonitorService.refreshIsland(context)
                     },
                     onRequestPermissions = onRequestPermissions,
                     highlightNotifPerms = highlightNotifPerms,
@@ -1877,6 +1902,8 @@ private fun AppearanceTabContent(
     onColorThemeChange: (BatteryColorTheme) -> Unit,
     aodDisplayStyle: AodDisplayStyle,
     onAodDisplayStyleChange: (AodDisplayStyle) -> Unit,
+    twsIslandLayoutMode: TwsIslandLayoutMode,
+    onTwsIslandLayoutModeChange: (TwsIslandLayoutMode) -> Unit,
     layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
@@ -1995,37 +2022,60 @@ private fun AppearanceTabContent(
         }
     )
 
-    val allAppearanceCards = if (!isLiveUpdatesMode) {
-        appearanceCards + listOf<@Composable () -> Unit> {
-            SectionCard(title = stringResource(R.string.section_aod_style)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AodDisplayStyle.entries.forEach { style ->
-                        AodStyleOptionCard(
-                            context = context,
-                            model = previewModel,
-                            batteryLevel = previewLevel,
-                            ancMode = ancMode,
-                            codecName = codecName,
-                            displayMode = displayMode,
-                            colorTheme = colorTheme,
-                            aodStyle = style,
-                            accentColor = accentColor,
-                            selected = aodDisplayStyle == style,
-                            onClick = { onAodDisplayStyleChange(style) }
-                        )
-                    }
+    val twsLayoutCard: @Composable () -> Unit = {
+        SectionCard(title = stringResource(R.string.section_tws_island)) {
+            val twsPreviewModel = if (previewModel.isTws) previewModel else HeadphoneModel.REDMI_BUDS_5
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TwsIslandLayoutMode.entries.forEach { mode ->
+                    TwsLayoutOptionCard(
+                        context = context,
+                        model = twsPreviewModel,
+                        displayMode = displayMode,
+                        colorTheme = colorTheme,
+                        layoutMode = mode,
+                        accentColor = accentColor,
+                        selected = twsIslandLayoutMode == mode,
+                        onClick = { onTwsIslandLayoutModeChange(mode) }
+                    )
                 }
             }
         }
+    }
+
+    val allAppearanceCards = if (!isLiveUpdatesMode) {
+        appearanceCards + listOf<@Composable () -> Unit>(
+            twsLayoutCard,
+            {
+                SectionCard(title = stringResource(R.string.section_aod_style)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AodDisplayStyle.entries.forEach { style ->
+                            AodStyleOptionCard(
+                                context = context,
+                                model = previewModel,
+                                batteryLevel = previewLevel,
+                                ancMode = ancMode,
+                                codecName = codecName,
+                                displayMode = displayMode,
+                                colorTheme = colorTheme,
+                                aodStyle = style,
+                                accentColor = accentColor,
+                                selected = aodDisplayStyle == style,
+                                onClick = { onAodDisplayStyleChange(style) }
+                            )
+                        }
+                    }
+                }
+            }
+        )
     } else {
-        appearanceCards
+        appearanceCards + listOf(twsLayoutCard)
     }
 
     AdaptiveCardGrid(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = allAppearanceCards,
-        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 340f) else listOf(380f, 220f, 130f)
+        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 210f, 340f) else listOf(380f, 220f, 130f, 210f)
     )
 }
 
@@ -2068,6 +2118,10 @@ private fun SettingsTabContent(
     onAutoHideChange: (Float) -> Unit,
     pinnedMac: String,
     onPinnedMacChange: (String) -> Unit,
+    enableGenericHeadphones: Boolean,
+    onEnableGenericHeadphonesChange: (Boolean) -> Unit,
+    bluetoothDenylist: Set<String>,
+    onToggleDeviceDenied: (String) -> Unit,
     onRequestPermissions: () -> Unit,
     highlightNotifPerms: Boolean = false,
     onDiagnosticsPositioned: (Int) -> Unit = {},
@@ -2680,7 +2734,12 @@ private fun SettingsTabContent(
         {
     // 5. Expandable Bluetooth Device Card (collapses into single bar, expands in-place)
     val activeDevice = pairedDevices.firstOrNull { pinnedMac.equals(it.second, ignoreCase = true) }
-    val deviceSummary = if (pinnedMac.isEmpty()) stringResource(R.string.auto_all_supported) else (activeDevice?.first ?: pinnedMac)
+    val baseSummary = if (pinnedMac.isEmpty()) stringResource(R.string.auto_all_supported) else (activeDevice?.first ?: pinnedMac)
+    val deviceSummary = if (bluetoothDenylist.isNotEmpty()) {
+        "$baseSummary · ${stringResource(R.string.denylist_blocked_count_fmt, bluetoothDenylist.size)}"
+    } else {
+        baseSummary
+    }
     var deviceExpanded by remember { mutableStateOf(false) }
 
     ExpandableSectionCard(
@@ -2692,6 +2751,17 @@ private fun SettingsTabContent(
             deviceExpanded = !deviceExpanded
         }
     ) {
+        ToggleRow(
+            title = stringResource(R.string.generic_headphones_title),
+            subtitle = stringResource(R.string.generic_headphones_sub),
+            checked = enableGenericHeadphones,
+            onCheckedChange = onEnableGenericHeadphonesChange
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 10.dp),
+            color = Color(0x1EFFFFFF),
+            thickness = 0.7.dp
+        )
         Text(
             text = stringResource(R.string.bt_device_hint),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2711,6 +2781,86 @@ private fun SettingsTabContent(
                 onClick = { onPinnedMacChange(mac) },
                 label = "$name ($mac)"
             )
+        }
+        if (pairedDevices.isNotEmpty()) {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = Color(0x1EFFFFFF),
+                thickness = 0.7.dp
+            )
+            Text(
+                text = stringResource(R.string.bluetooth_denylist_title),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = stringResource(R.string.bluetooth_denylist_sub),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                pairedDevices.forEach { (name, mac) ->
+                    val normalizedMac = mac.trim().uppercase()
+                    val isDenied = bluetoothDenylist.contains(normalizedMac)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isDenied) Color(0x22FF453A) else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isDenied) Color(0x66FF453A) else Color(0x16FFFFFF),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                performSystemHaptic(context, settingsView, stronger = false)
+                                onToggleDeviceDenied(mac)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = name,
+                                color = if (isDenied) Color(0xFFFF6961) else MaterialTheme.colorScheme.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = normalizedMac,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isDenied) Color(0x33FF453A) else accentColor.copy(alpha = 0.14f)
+                                )
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (isDenied) stringResource(R.string.denylist_blocked) else stringResource(R.string.denylist_allow),
+                                color = if (isDenied) Color(0xFFFF6961) else accentColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -3500,6 +3650,162 @@ private fun AodStyleOptionCard(
 }
 
 @Composable
+private fun TwsLayoutOptionCard(
+    context: Context,
+    model: HeadphoneModel,
+    displayMode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    layoutMode: TwsIslandLayoutMode,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val leftBudBmp = remember(model, displayMode, colorTheme) {
+        HeadphoneIconRenderer.createTwsBudSideBitmap(
+            context = context,
+            model = model,
+            isLeft = true,
+            batteryPercent = 88,
+            displayMode = displayMode,
+            colorTheme = colorTheme
+        ).asImageBitmap()
+    }
+    val rightBudBmp = remember(model, displayMode, colorTheme) {
+        HeadphoneIconRenderer.createTwsBudSideBitmap(
+            context = context,
+            model = model,
+            isLeft = false,
+            batteryPercent = 82,
+            displayMode = displayMode,
+            colorTheme = colorTheme
+        ).asImageBitmap()
+    }
+    val compactLeftBmp = remember(model, displayMode, colorTheme) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = model,
+            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) 82 else null,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val compactRightBmp = remember(displayMode, colorTheme) {
+        when (displayMode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(82, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(82, colorTheme)
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(82, colorTheme, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+        }.asImageBitmap()
+    }
+
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+    val subtitleRes = if (layoutMode == TwsIslandLayoutMode.SPLIT_BUDS) {
+        R.string.tws_layout_split_sub
+    } else {
+        R.string.tws_layout_compact_sub
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = layoutMode.label(context),
+                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                )
+                Text(
+                    text = stringResource(subtitleRes),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
+            }
+        }
+
+        // Mini-pill preview
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF000000))
+                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(22.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (layoutMode == TwsIslandLayoutMode.SPLIT_BUDS) {
+                Image(
+                    bitmap = leftBudBmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(26.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1A1A1A))
+                )
+                Image(
+                    bitmap = rightBudBmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(26.dp)
+                )
+            } else {
+                Image(
+                    bitmap = compactLeftBmp,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1A1A1A))
+                )
+                Image(
+                    bitmap = compactRightBmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(24.dp)
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
 private fun VisualStyleOptionPill(
     context: Context,
     model: HeadphoneModel,
@@ -3738,7 +4044,7 @@ private fun HyperIslandPreview(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(lerp(72.dp, 270.dp, f))
+            .height(lerp(72.dp, if (isConnected && state.isTws) 326.dp else 270.dp, f))
             .clip(previewShape)
             .background(Color(tokens.islandBackground))
             .border(1.dp, Color(tokens.islandStroke), previewShape)
@@ -3953,6 +4259,63 @@ private fun HyperIslandPreview(
                         lineHeight = 19.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            if (isConnected && state.isTws) {
+                Spacer(Modifier.height(12.dp))
+                val leftPct = if (state.leftBattery in 0..100) state.leftBattery else displayLevel
+                val rightPct = if (state.rightBattery in 0..100) state.rightBattery else displayLevel
+                val casePct = state.caseBattery
+                val caseTitle = stringResource(R.string.tws_case_short)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        Triple("L", leftPct, state.leftCharging),
+                        Triple(caseTitle, casePct, state.caseCharging),
+                        Triple("R", rightPct, state.rightCharging)
+                    ).forEach { (label, pct, charging) ->
+                        val itemColor = if (pct in 0..100) {
+                            Color(HeadphoneIconRenderer.batteryColor(pct, colorTheme))
+                        } else {
+                            Color(tokens.onSurfaceVariant)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(itemColor)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = label,
+                                color = Color(tokens.onSurfaceVariant),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (pct in 0..100) "${pct}%${if (charging) "⚡" else ""}" else "—",
+                                color = Color(tokens.onSurface),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }

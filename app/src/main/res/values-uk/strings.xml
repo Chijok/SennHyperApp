@@ -222,4 +222,18 @@
     <string name="aod_style_battery_time">Заряд і залишок часу</string>
     <string name="aod_style_battery_codec">Заряд і кодек</string>
     <string name="aod_style_model_battery">Модель і заряд</string>
+    <string name="section_tws_island">Міні-острів для TWS</string>
+    <string name="tws_layout_split">Розділений (L + R навушники)</string>
+    <string name="tws_layout_split_sub">Лівий навушник у кільці зліва, правий справа (кейс лише у відкритій картці)</string>
+    <string name="tws_layout_compact">Компактний (менший заряд)</string>
+    <string name="tws_layout_compact_sub">Загальна іконка навушників/кейсу та заряд навушника з меншим рівнем</string>
+    <string name="tws_case_short">Кейс</string>
+    <string name="generic_headphones_title">Непідтримувані навушники</string>
+    <string name="generic_headphones_sub">Загальний інтерфейс для інших Bluetooth-навушників (фільтрує адаптери та колонки)</string>
+    <string name="bluetooth_denylist_title">Чорний список Bluetooth (Denylist)</string>
+    <string name="bluetooth_denylist_sub">Ігнорувати вибрані пристрої (щоб лишити системний спливаючий екран або приховати адаптери)</string>
+    <string name="denylist_blocked_count_fmt">Заблоковано: %d</string>
+    <string name="denylist_blocked">Ігнорується</string>
+    <string name="denylist_allow">Активний</string>
+    <string name="msg_no_anc_model">Керування ANC не підтримується для цієї моделі</string>
 </resources>

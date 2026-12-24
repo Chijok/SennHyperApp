@@ -1,0 +1,40 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Headband -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D4D9E2"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M24,68 C24,34 40,18 64,18 C88,18 104,34 104,68" />
+    <!-- Inner headband cushion -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#5A616E"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M34,42 C42,29 52,25 64,25 C76,25 86,29 94,42" />
+    <!-- Left earcup outer -->
+    <path
+        android:fillColor="#2D323B"
+        android:strokeColor="#9AA2B0"
+        android:strokeWidth="2.5"
+        android:pathData="M18,64 C18,56 23,52 30,52 L34,52 C37,52 40,55 40,59 L40,94 C40,98 37,101 34,101 L30,101 C23,101 18,97 18,89 Z" />
+    <!-- Left earpad -->
+    <path
+        android:fillColor="#474E5B"
+        android:pathData="M36,56 L42,56 C44,56 46,58 46,61 L46,92 C46,95 44,97 42,97 L36,97 Z" />
+    <!-- Right earcup outer -->
+    <path
+        android:fillColor="#2D323B"
+        android:strokeColor="#9AA2B0"
+        android:strokeWidth="2.5"
+        android:pathData="M110,64 C110,56 105,52 98,52 L94,52 C91,52 88,55 88,59 L88,94 C88,98 91,101 94,101 L98,101 C105,101 110,97 110,89 Z" />
+    <!-- Right earpad -->
+    <path
+        android:fillColor="#474E5B"
+        android:pathData="M92,56 L86,56 C84,56 82,58 82,61 L82,92 C82,95 84,97 86,97 L92,97 Z" />
+</vector>

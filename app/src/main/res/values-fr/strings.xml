@@ -222,4 +222,18 @@ bruit</string>
     <string name="aod_style_battery_time">Batterie et autonomie</string>
     <string name="aod_style_battery_codec">Batterie et codec</string>
     <string name="aod_style_model_battery">Modèle et batterie</string>
+    <string name="section_tws_island">Mise en page mini-île TWS</string>
+    <string name="tws_layout_split">Divisé (écouteurs G + D)</string>
+    <string name="tws_layout_split_sub">Écouteur gauche à gauche, droit à droite (boîtier dans la carte étendue)</string>
+    <string name="tws_layout_compact">Compact (batterie la plus basse)</string>
+    <string name="tws_layout_compact_sub">Icône combinée écouteurs/boîtier avec le niveau de batterie le plus bas</string>
+    <string name="tws_case_short">Boîtier</string>
+    <string name="generic_headphones_title">Casques non pris en charge</string>
+    <string name="generic_headphones_sub">Interface générique pour d'autres casques Bluetooth (filtre adaptateurs et enceintes)</string>
+    <string name="bluetooth_denylist_title">Liste de blocage Bluetooth</string>
+    <string name="bluetooth_denylist_sub">Ignorer certains appareils (ex. garder le popup système Xiaomi/OPPO/OnePlus)</string>
+    <string name="denylist_blocked_count_fmt">%d bloqués</string>
+    <string name="denylist_blocked">Bloqué</string>
+    <string name="denylist_allow">Actif</string>
+    <string name="msg_no_anc_model">Le contrôle ANC n'est pas pris en charge pour ce modèle</string>
 </resources>

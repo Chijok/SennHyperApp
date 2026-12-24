@@ -222,4 +222,18 @@ Canceling</string>
     <string name="aod_style_battery_time">Battery &amp; time left</string>
     <string name="aod_style_battery_codec">Battery &amp; codec</string>
     <string name="aod_style_model_battery">Model &amp; battery</string>
+    <string name="section_tws_island">TWS Mini-Island Layout</string>
+    <string name="tws_layout_split">Split (L + R earbuds)</string>
+    <string name="tws_layout_split_sub">Left earbud in left ring, right earbud in right ring (case shown in expanded card)</string>
+    <string name="tws_layout_compact">Compact (lowest battery)</string>
+    <string name="tws_layout_compact_sub">Combined headphones/case icon with the lowest earbud battery</string>
+    <string name="tws_case_short">Case</string>
+    <string name="generic_headphones_title">Unsupported headphones</string>
+    <string name="generic_headphones_sub">Show generic UI for other Bluetooth headphones (excludes car adapters &amp; speakers)</string>
+    <string name="bluetooth_denylist_title">Bluetooth Denylist</string>
+    <string name="bluetooth_denylist_sub">Ignore specific devices (e.g., to keep system Xiaomi/OPPO/OnePlus popup or skip adapters)</string>
+    <string name="denylist_blocked_count_fmt">%d blocked</string>
+    <string name="denylist_blocked">Blocked</string>
+    <string name="denylist_allow">Active</string>
+    <string name="msg_no_anc_model">ANC control is not supported for this model</string>
 </resources>

@@ -1,11 +1,15 @@
 package com.sennheiser.hyperisland.prefs
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothClass
+import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.SharedPreferences
 import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.AodDisplayStyle
+import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
@@ -212,6 +216,39 @@ class AppPreferences(context: Context) {
         get() = AodDisplayStyle.fromPref(prefs.getString(KEY_AOD_DISPLAY_STYLE, null))
         set(value) = prefs.edit().putString(KEY_AOD_DISPLAY_STYLE, value.prefValue).apply()
 
+    var twsIslandLayoutMode: TwsIslandLayoutMode
+        get() = TwsIslandLayoutMode.fromPref(prefs.getString(KEY_TWS_ISLAND_LAYOUT, null))
+        set(value) = prefs.edit().putString(KEY_TWS_ISLAND_LAYOUT, value.prefValue).apply()
+
+    var enableGenericHeadphones: Boolean
+        get() = prefs.getBoolean(KEY_ENABLE_GENERIC_HEADPHONES, true)
+        set(value) = prefs.edit().putBoolean(KEY_ENABLE_GENERIC_HEADPHONES, value).apply()
+
+    var bluetoothDenylist: Set<String>
+        get() = (prefs.getStringSet(KEY_BLUETOOTH_DENYLIST, emptySet()) ?: emptySet())
+            .map { it.uppercase() }
+            .toSet()
+        set(value) = prefs.edit().putStringSet(KEY_BLUETOOTH_DENYLIST, value.map { it.uppercase() }.toSet()).apply()
+
+    fun isDeviceDenied(mac: String?): Boolean {
+        if (mac.isNullOrBlank()) return false
+        return mac.uppercase() in bluetoothDenylist
+    }
+
+    fun toggleDeviceDenied(mac: String): Boolean {
+        val norm = mac.uppercase()
+        val current = bluetoothDenylist.toMutableSet()
+        val nowDenied = if (norm in current) {
+            current.remove(norm)
+            false
+        } else {
+            current.add(norm)
+            true
+        }
+        bluetoothDenylist = current
+        return nowDenied
+    }
+
     var manualModelPref: String
         get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_MANUAL_MODEL, value).apply()
@@ -263,6 +300,7 @@ class AppPreferences(context: Context) {
     }
 
     fun matchesDevice(name: String?, address: String?): Boolean {
+        if (isDeviceDenied(address)) return false
         val pinnedMac = targetDeviceMac.trim()
         if (pinnedMac.isNotEmpty() && address != null) {
             return pinnedMac.equals(address, ignoreCase = true)
@@ -275,6 +313,38 @@ class AppPreferences(context: Context) {
 
         if (keywords.isEmpty()) return true
         return keywords.any { keyword -> deviceName.contains(keyword) }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun matchesBluetoothDevice(device: BluetoothDevice): Boolean {
+        val mac = device.address
+        val name = runCatching { device.name }.getOrNull()
+        if (isDeviceDenied(mac)) return false
+        val pinnedMac = targetDeviceMac.trim()
+        if (pinnedMac.isNotEmpty() && mac != null) {
+            return pinnedMac.equals(mac, ignoreCase = true)
+        }
+        if (matchesDevice(name, mac)) return true
+        if (!enableGenericHeadphones) return false
+
+        val lower = name?.lowercase()?.trim().orEmpty()
+        if (lower.isBlank()) return false
+        if (NON_HEADPHONE_NAME_PATTERNS.any { lower.contains(it) }) return false
+
+        val btClass = runCatching { device.bluetoothClass }.getOrNull()
+        val devClass = btClass?.deviceClass ?: -1
+        val majorClass = btClass?.majorDeviceClass ?: -1
+        if (majorClass != BluetoothClass.Device.Major.AUDIO_VIDEO) return false
+
+        return when (devClass) {
+            BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES,
+            BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
+            BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO -> true
+            BluetoothClass.Device.AUDIO_VIDEO_UNCATEGORIZED -> {
+                GENERIC_HEADPHONE_HINTS.any { lower.contains(it) }
+            }
+            else -> false
+        }
     }
 
     companion object {
@@ -310,6 +380,9 @@ class AppPreferences(context: Context) {
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
         private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
         private const val KEY_AOD_DISPLAY_STYLE = "aod_display_style"
+        private const val KEY_TWS_ISLAND_LAYOUT = "tws_island_layout_mode"
+        private const val KEY_ENABLE_GENERIC_HEADPHONES = "enable_generic_headphones"
+        private const val KEY_BLUETOOTH_DENYLIST = "bluetooth_denylist"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         private const val KEY_STATS_BLOCK_ORDER = "stats_block_order"
         private const val LEGACY_STATS_BLOCK_ORDER = "STATUS,SMART_CONTROL,ANC,MEDIA"
@@ -320,6 +393,21 @@ class AppPreferences(context: Context) {
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720"
         )
-        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco"
+        private val NON_HEADPHONE_NAME_PATTERNS = listOf(
+            "bt-car", "car kit", "carkit", "car audio", "fm-", "fm ", "aux",
+            "adapter", "dongle", "receiver", "transmitter", "speaker", "soundbar",
+            "jbl flip", "jbl charge", "jbl go", "jbl clip", "jbl boombox",
+            "jbl pulse", "jbl xtreme", "jbl partybox", "mi tv", "smart tv",
+            "watch", "mi band", "smart band", "gamepad", "controller",
+            "keyboard", "mouse", "eb01", "bt-music", "handsfree", "obd"
+        )
+        private val GENERIC_HEADPHONE_HINTS = listOf(
+            "buds", "pods", "tws", "earbuds", "headphone", "headset", "earphone",
+            "freebuds", "enco", "airpods", "galaxy buds", "pixel buds", "nothing ear",
+            "cmf", "qcy", "haylou", "soundpeats", "jabra", "bose", "beats",
+            "marshall major", "marshall minor", "marshall motif", "anker", "ugreen",
+            "baseus", "edifier", "moondrop", "1more", "shokz", "sennheiser", "sony", "jbl"
+        )
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco,Redmi Buds,Xiaomi Buds,WF-1000XM,LinkBuds,MOMENTUM TW,MOMENTUM True Wireless,ACCENTUM TW,ACCENTUM True Wireless"
     }
 }

@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <path
+        android:fillColor="#2B303A"
+        android:strokeColor="#BCC3D0"
+        android:strokeWidth="2.6"
+        android:pathData="M24,42 C24,28 36,22 64,22 C92,22 104,28 104,42 L104,78 C104,96 90,106 64,106 C38,106 24,96 24,78 Z" />
+    <!-- Lid seam -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#646C7B"
+        android:strokeWidth="2"
+        android:pathData="M25,52 L103,52" />
+    <!-- LED dot -->
+    <path
+        android:fillColor="#E4E9F2"
+        android:pathData="M64,66 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+</vector>

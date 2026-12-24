@@ -32,7 +32,7 @@ class BluetoothEventReceiver : BroadcastReceiver() {
 
         if (device == null) return
         val prefs = AppPreferences(context)
-        if (!prefs.matchesDevice(device.name, device.address)) return
+        if (!prefs.matchesBluetoothDevice(device)) return
 
         when (action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> {

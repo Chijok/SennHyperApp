@@ -26,6 +26,7 @@ import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -103,14 +104,29 @@ class HyperIslandNotifier(private val context: Context) {
             omitActionsForRelayout = omitActionsForRelayout
         )
 
-        val pillLeftBitmap = if (!state.isConnected) {
-            HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
-        } else {
-            HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+        val isSplitTwsPill = state.isConnected &&
+            state.isTws &&
+            prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+        val effectivePillBattery = if (state.isTws) state.effectiveMinBattery else state.batteryLevel
+        val leftBudBattery = if (state.leftBattery in 0..100) state.leftBattery else effectivePillBattery
+        val rightBudBattery = if (state.rightBattery in 0..100) state.rightBattery else effectivePillBattery
+
+        val pillLeftBitmap = when {
+            !state.isConnected -> HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
+            isSplitTwsPill -> HeadphoneIconRenderer.createTwsBudSideBitmap(
+                context = context,
+                budResId = state.model.effectiveLeftBudRes,
+                batteryPercent = leftBudBattery,
+                displayMode = displayMode,
+                colorTheme = colorTheme,
+                isRightSide = false,
+                heightPx = 144
+            )
+            else -> HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
                 context = context,
                 model = state.model,
                 batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
-                    state.batteryLevel
+                    effectivePillBattery
                 } else {
                     null
                 },
@@ -124,26 +140,34 @@ class HyperIslandNotifier(private val context: Context) {
             HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
                 context = context,
                 model = state.model,
-                batteryPercentForRing = state.batteryLevel,
+                batteryPercentForRing = effectivePillBattery,
                 colorTheme = colorTheme,
                 sizePx = 144
             )
         }
 
-        val pillRightBitmap = if (!state.isConnected) {
-            HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
-        } else {
-            when (displayMode) {
+        val pillRightBitmap = when {
+            !state.isConnected -> HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
+            isSplitTwsPill -> HeadphoneIconRenderer.createTwsBudSideBitmap(
+                context = context,
+                budResId = state.model.effectiveRightBudRes,
+                batteryPercent = rightBudBattery,
+                displayMode = displayMode,
+                colorTheme = colorTheme,
+                isRightSide = true,
+                heightPx = 144
+            )
+            else -> when (displayMode) {
                 BatteryDisplayMode.HYPER_OS_BATTERY ->
-                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(state.batteryLevel, colorTheme)
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(effectivePillBattery, colorTheme)
                 BatteryDisplayMode.ONE_UI_BATTERY ->
-                    HeadphoneIconRenderer.createOneUiBatteryBitmap(state.batteryLevel, colorTheme)
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(effectivePillBattery, colorTheme)
                 BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                    HeadphoneIconRenderer.createPercentTextBitmap(state.batteryLevel, colorTheme, 128)
+                    HeadphoneIconRenderer.createPercentTextBitmap(effectivePillBattery, colorTheme, 128)
                 BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                    HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+                    HeadphoneIconRenderer.createBatteryRingBitmap(effectivePillBattery, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
                 BatteryDisplayMode.INSIDE_RING_ONLY ->
-                    HeadphoneIconRenderer.createBatteryRingBitmap(state.batteryLevel, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+                    HeadphoneIconRenderer.createBatteryRingBitmap(effectivePillBattery, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
             }
         }
 
@@ -387,8 +411,17 @@ class HyperIslandNotifier(private val context: Context) {
             rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
 
             rv.setViewVisibility(R.id.tv_island_battery, View.VISIBLE)
-            rv.setTextViewText(R.id.tv_island_battery, batteryText)
-            rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme))
+            val displayBatteryLine = if (state.hasTwsSplitBattery) {
+                buildList {
+                    if (state.leftBattery in 0..100) add("L ${state.leftBattery}%${if (state.leftCharging) "⚡" else ""}")
+                    if (state.caseBattery in 0..100) add("${context.getString(R.string.tws_case_short)} ${state.caseBattery}%${if (state.caseCharging) "⚡" else ""}")
+                    if (state.rightBattery in 0..100) add("R ${state.rightBattery}%${if (state.rightCharging) "⚡" else ""}")
+                }.joinToString(" · ")
+            } else {
+                batteryText
+            }
+            rv.setTextViewText(R.id.tv_island_battery, displayBatteryLine)
+            rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme))
 
             if (state.effectiveCodecLabel.isNotBlank()) {
                 rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)

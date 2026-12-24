@@ -80,6 +80,118 @@ object HeadphoneIconRenderer {
         return lum > 155.0
     }
 
+    private fun decodeDrawableBitmap(context: Context, @DrawableRes resId: Int, targetPx: Int): Bitmap? {
+        BitmapFactory.decodeResource(context.resources, resId)?.let { return it }
+        val drawable = ContextCompat.getDrawable(context, resId) ?: return null
+        val bmp = Bitmap.createBitmap(targetPx, targetPx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        drawable.setBounds(0, 0, targetPx, targetPx)
+        drawable.draw(c)
+        return bmp
+    }
+
+    /**
+     * Renders one half (Left or Right earbud) for the Split TWS Hyper Island mini-pill.
+     * Supports all 5 BatteryDisplayMode styles cleanly without the case.
+     */
+    fun createTwsBudSideBitmap(
+        context: Context,
+        @DrawableRes budResId: Int,
+        batteryPercent: Int,
+        displayMode: BatteryDisplayMode,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        isRightSide: Boolean = false,
+        heightPx: Int = 144
+    ): Bitmap {
+        val clamped = batteryPercent.coerceIn(0, 100)
+        val hasValid = batteryPercent in 0..100
+        val pctLabel = if (hasValid) "$clamped%" else "—"
+        val ringColor = if (hasValid) batteryColor(clamped, colorTheme) else Color.parseColor("#8892A0")
+
+        // Wide capsule side: [Bud in Ring] + [% text] on Left, or [% text] + [Bud in Ring] on Right
+        val showRingAroundBud = displayMode != BatteryDisplayMode.HYPER_OS_BATTERY &&
+            displayMode != BatteryDisplayMode.ONE_UI_BATTERY
+        val showTextBeside = displayMode != BatteryDisplayMode.INSIDE_RING_ONLY
+
+        val widthPx = if (showTextBeside) (heightPx * 1.92f).toInt() else heightPx
+        val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val circleSize = heightPx.toFloat()
+        val circleLeft = if (showTextBeside && isRightSide) (widthPx - circleSize) else 0f
+        val cx = circleLeft + circleSize / 2f
+        val cy = circleSize / 2f
+
+        // Dark circular backdrop under bud
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0B0D12")
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, circleSize * 0.47f, bgPaint)
+
+        val ringStroke = if (showRingAroundBud) circleSize * 0.085f else 0f
+        val photoInset = if (showRingAroundBud) ringStroke + circleSize * 0.08f else circleSize * 0.08f
+        val raw = decodeDrawableBitmap(context, budResId, heightPx)
+        if (raw != null) {
+            val photoRect = RectF(
+                circleLeft + photoInset,
+                photoInset,
+                circleLeft + circleSize - photoInset,
+                circleSize - photoInset
+            )
+            val clipPath = Path().apply { addOval(photoRect, Path.Direction.CW) }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(raw, null, photoRect, bmpPaint)
+            canvas.restore()
+            raw.recycle()
+        }
+
+        if (showRingAroundBud && hasValid) {
+            val inset = ringStroke / 2f + circleSize * 0.02f
+            val oval = RectF(
+                circleLeft + inset,
+                inset,
+                circleLeft + circleSize - inset,
+                circleSize - inset
+            )
+            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#38FFFFFF")
+                style = Paint.Style.STROKE
+                strokeWidth = ringStroke
+            }
+            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ringColor
+                style = Paint.Style.STROKE
+                strokeWidth = ringStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+            canvas.drawArc(oval, -90f, (clamped / 100f) * 360f, false, arcPaint)
+        }
+
+        if (showTextBeside) {
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ||
+                    displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) Color.WHITE else ringColor
+                textSize = heightPx * 0.40f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val textCenterX = if (isRightSide) {
+                (widthPx - circleSize) / 2f
+            } else {
+                circleSize + (widthPx - circleSize) / 2f
+            }
+            val fm = textPaint.fontMetrics
+            val textY = heightPx / 2f - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(pctLabel, textCenterX, textY, textPaint)
+        }
+
+        return out
+    }
+
     fun createHeadphoneBadgeBitmap(
         context: Context,
         model: HeadphoneModel,
@@ -102,7 +214,7 @@ object HeadphoneIconRenderer {
         }
         canvas.drawCircle(cx, cy, sizePx * 0.48f, bgPaint)
 
-        val raw = BitmapFactory.decodeResource(context.resources, model.imageRes)
+        val raw = decodeDrawableBitmap(context, model.imageRes, sizePx)
         if (raw != null) {
             val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
             val clipPath = Path().apply {
@@ -652,7 +764,7 @@ object HeadphoneIconRenderer {
                 val photoInset = stroke + sizePx * 0.07f
 
                 // Real headphone photo clipped circularly inside the live colored battery ring
-                val raw = BitmapFactory.decodeResource(context.resources, model.imageRes)
+                val raw = decodeDrawableBitmap(context, model.imageRes, sizePx)
                 if (raw != null) {
                     val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
                     val clipPath = Path().apply {

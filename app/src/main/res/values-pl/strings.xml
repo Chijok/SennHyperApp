@@ -222,4 +222,18 @@ szumów</string>
     <string name="aod_style_battery_time">Bateria i czas pracy</string>
     <string name="aod_style_battery_codec">Bateria i kodek</string>
     <string name="aod_style_model_battery">Model i bateria</string>
+    <string name="section_tws_island">Układ mini-wyspy TWS</string>
+    <string name="tws_layout_split">Podzielony (słuchawki L + P)</string>
+    <string name="tws_layout_split_sub">Lewa słuchawka z lewej, prawa z prawej (etui tylko w rozwiniętej karcie)</string>
+    <string name="tws_layout_compact">Kompaktowy (niższy poziom)</string>
+    <string name="tws_layout_compact_sub">Wspólna ikona słuchawek/etui oraz poziom bardziej rozładowanej słuchawki</string>
+    <string name="tws_case_short">Etui</string>
+    <string name="generic_headphones_title">Nieobsługiwane słuchawki</string>
+    <string name="generic_headphones_sub">Ogólny widok dla innych słuchawek Bluetooth (filtruje adaptery i głośniki)</string>
+    <string name="bluetooth_denylist_title">Czarna lista Bluetooth</string>
+    <string name="bluetooth_denylist_sub">Ignoruj wybrane urządzenia (np. aby zachować systemowe okno Xiaomi/OPPO/OnePlus)</string>
+    <string name="denylist_blocked_count_fmt">Zablokowano: %d</string>
+    <string name="denylist_blocked">Ignorowane</string>
+    <string name="denylist_allow">Aktywne</string>
+    <string name="msg_no_anc_model">Sterowanie ANC nie jest obsługiwane dla tego modelu</string>
 </resources>

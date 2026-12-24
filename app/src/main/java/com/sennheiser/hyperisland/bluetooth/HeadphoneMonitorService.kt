@@ -168,10 +168,14 @@ class HeadphoneMonitorService : Service() {
                 val current = HeadphoneStateStore.state.value
                 if (current.isConnected) {
                     val resolved = prefs.resolveModel(current.deviceName)
+                    val testLvl = if (current.batteryLevel in 0..100) current.batteryLevel else 84
                     val updated = current.copy(
                         model = resolved,
                         deviceName = if (current.isTestMode) resolved.displayName else current.deviceName,
-                        codecName = if (current.isTestMode) resolved.defaultPreviewCodec else current.codecName
+                        codecName = if (current.isTestMode) resolved.defaultPreviewCodec else current.codecName,
+                        leftBattery = if (current.isTestMode) (if (resolved.isTws) (testLvl + 2).coerceAtMost(100) else -1) else current.leftBattery,
+                        rightBattery = if (current.isTestMode) (if (resolved.isTws) testLvl else -1) else current.rightBattery,
+                        caseBattery = if (current.isTestMode) (if (resolved.isTws) (testLvl - 14).coerceIn(10, 100) else -1) else current.caseBattery
                     )
                     HeadphoneStateStore.update(updated)
                     if (autoDismissRunnable != null || current.isTestMode) {
@@ -199,6 +203,9 @@ class HeadphoneMonitorService : Service() {
                         deviceAddress = "00:1B:66:XX:XX:XX",
                         model = selectedModel,
                         batteryLevel = battery,
+                        leftBattery = if (selectedModel.isTws) (battery + 2).coerceAtMost(100) else -1,
+                        rightBattery = if (selectedModel.isTws) battery else -1,
+                        caseBattery = if (selectedModel.isTws) (battery - 14).coerceIn(10, 100) else -1,
                         codecName = selectedModel.defaultPreviewCodec,
                         ancMode = current.ancMode,
                         sennheiserNoiseMode = current.sennheiserNoiseMode,
@@ -503,7 +510,7 @@ class HeadphoneMonitorService : Service() {
             if (lastName.isNotBlank()) {
                 bonded.firstOrNull { d -> d.name.equals(lastName, ignoreCase = true) }?.let { return it }
             }
-            bonded.firstOrNull { d -> prefs.matchesDevice(d.name, d.address) }
+            bonded.firstOrNull { d -> prefs.matchesBluetoothDevice(d) }
         } catch (_: Throwable) {
             null
         }
@@ -661,7 +668,7 @@ class HeadphoneMonitorService : Service() {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
                     val matched = try {
                         proxy.connectedDevices.firstOrNull { d ->
-                            prefs.matchesDevice(d.name, d.address)
+                            prefs.matchesBluetoothDevice(d)
                         }
                     } catch (_: Throwable) {
                         null
@@ -697,6 +704,9 @@ class HeadphoneMonitorService : Service() {
             showIsland = showIsland,
             resetTimer = showIsland
         )
+        if (HeadphoneStateStore.state.value.isTws) {
+            scheduleTwsBatteryRead(device, forceScan = false)
+        }
         if (HeadphoneStateStore.state.value.codecName.isBlank()) {
             scheduleSafeCodecRead(device, gaiaDelayMs = 1200L)
         }
@@ -741,8 +751,40 @@ class HeadphoneMonitorService : Service() {
             mainHandler.postDelayed(batTask, 1800L)
         }
 
+        val connectModel = prefs.resolveModel(runCatching { device.name }.getOrNull())
+        if (connectModel.isTws) {
+            scheduleTwsBatteryRead(device, forceScan = true)
+        }
+
         // Wait 4.0s after initial Bluetooth connect before any RFCOMM codec query so A2DP/HFP & BLE settle cleanly
         scheduleSafeCodecRead(device, gaiaDelayMs = 4000L)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun scheduleTwsBatteryRead(device: BluetoothDevice, forceScan: Boolean) {
+        TwsBatteryReader.readTwsBattery(this, device, forceScan = forceScan) { reading ->
+            if (reading == null || !reading.hasAnyBud) return@readTwsBattery
+            mainHandler.post {
+                val cur = HeadphoneStateStore.state.value
+                if (!cur.isConnected || cur.isTestMode) return@post
+                if (cur.deviceAddress.isNotBlank() && !cur.deviceAddress.equals(device.address, ignoreCase = true)) {
+                    return@post
+                }
+                val updated = cur.copy(
+                    batteryLevel = if (reading.summaryBattery in 0..100) reading.summaryBattery else cur.batteryLevel,
+                    leftBattery = reading.leftBattery,
+                    rightBattery = reading.rightBattery,
+                    caseBattery = reading.caseBattery,
+                    leftCharging = reading.leftCharging,
+                    rightCharging = reading.rightCharging,
+                    caseCharging = reading.caseCharging,
+                    source = reading.source,
+                    lastUpdatedMs = System.currentTimeMillis()
+                )
+                HeadphoneStateStore.update(updated)
+                dispatchIsland(updated, expandIsland = false)
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -772,6 +814,12 @@ class HeadphoneMonitorService : Service() {
             cachedBroadcastCodec.isNotBlank() -> cachedBroadcastCodec
             else -> ""
         }
+        val preservedLeft = if (sameRealDevice && resolvedModel.isTws) prev.leftBattery else -1
+        val preservedRight = if (sameRealDevice && resolvedModel.isTws) prev.rightBattery else -1
+        val preservedCase = if (sameRealDevice && resolvedModel.isTws) prev.caseBattery else -1
+        val preservedLeftChg = if (sameRealDevice && resolvedModel.isTws) prev.leftCharging else false
+        val preservedRightChg = if (sameRealDevice && resolvedModel.isTws) prev.rightCharging else false
+        val preservedCaseChg = if (sameRealDevice && resolvedModel.isTws) prev.caseCharging else false
         val newState = HeadphoneState(
             isConnected = true,
             isTestMode = false,
@@ -779,6 +827,12 @@ class HeadphoneMonitorService : Service() {
             deviceAddress = device.address ?: "",
             model = resolvedModel,
             batteryLevel = batteryLevel,
+            leftBattery = preservedLeft,
+            rightBattery = preservedRight,
+            caseBattery = preservedCase,
+            leftCharging = preservedLeftChg,
+            rightCharging = preservedRightChg,
+            caseCharging = preservedCaseChg,
             codecName = preservedCodec,
             isUsbAudio = (findConnectedUsbHeadphoneName() != null),
             codecStatusNote = if (preservedCodec.isNotBlank()) "" else if (sameRealDevice) prev.codecStatusNote else "",

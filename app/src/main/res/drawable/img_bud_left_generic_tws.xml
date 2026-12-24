@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Ear tip -->
+    <path
+        android:fillColor="#4E5563"
+        android:pathData="M34,36 C25,38 22,48 26,56 C30,63 39,64 46,58 Z" />
+    <!-- Main bud body + stem -->
+    <path
+        android:fillColor="#2C313A"
+        android:strokeColor="#C6CCD6"
+        android:strokeWidth="2.6"
+        android:pathData="M44,30 C54,22 72,24 78,36 C82,44 80,56 76,66 L73,102 C72,107 67,110 62,109 C57,108 54,104 55,99 L57,66 C45,64 38,54 38,44 C38,38 40,33 44,30 Z" />
+    <!-- Glossy stem highlight -->
+    <path
+        android:fillColor="#6A7384"
+        android:pathData="M64,54 L70,54 L68,98 L62,98 Z" />
+</vector>

@@ -12,6 +12,11 @@ import kotlin.math.roundToInt
 enum class BatterySource(val label: String, @StringRes val labelRes: Int? = null) {
     HFP("Bluetooth HFP"),
     BLE_GATT("BLE Battery Service"),
+    FAST_PAIR("Google Fast Pair"),
+    XIAOMI_BLE("Xiaomi BLE"),
+    SYSTEM_METADATA("Android Metadata"),
+    SONY_MDR("Sony MDR"),
+    SENNHEISER_GAIA("Sennheiser GAIA"),
     SIMULATED("Test mode", R.string.status_test_mode),
     UNKNOWN("Unknown", R.string.status_unknown);
 
@@ -165,6 +170,27 @@ enum class AodDisplayStyle(
     }
 }
 
+enum class HeadphoneFormFactor {
+    OVER_EAR,
+    TWS
+}
+
+enum class TwsIslandLayoutMode(
+    val prefValue: String,
+    @StringRes val labelRes: Int
+) {
+    SPLIT_BUDS("split_buds", R.string.tws_layout_split),
+    COMPACT_SINGLE("compact_single", R.string.tws_layout_compact);
+
+    fun label(context: Context): String = context.getString(labelRes)
+
+    companion object {
+        fun fromPref(value: String?): TwsIslandLayoutMode {
+            return entries.firstOrNull { it.prefValue == value } ?: SPLIT_BUDS
+        }
+    }
+}
+
 enum class HeadphoneBrand(
     val displayName: String,
     val groupTitle: String,
@@ -200,6 +226,18 @@ enum class HeadphoneBrand(
         groupTitle = "Hoco Over-Ear",
         companionAppName = "",
         companionPackages = emptyList()
+    ),
+    XIAOMI(
+        displayName = "Xiaomi",
+        groupTitle = "Xiaomi / Redmi Buds",
+        companionAppName = "Xiaomi Earbuds",
+        companionPackages = listOf("com.mi.earphone")
+    ),
+    GENERIC(
+        displayName = "",
+        groupTitle = "Universal",
+        companionAppName = "",
+        companionPackages = emptyList()
     )
 }
 
@@ -212,11 +250,15 @@ enum class HeadphoneModel(
     @DrawableRes val imageRes: Int,
     val supportsAnc: Boolean = true,
     val usesSonyMdrV1: Boolean = false,
-    val lowBatteryStep10Default: Boolean = false
+    val lowBatteryStep10Default: Boolean = false,
+    val formFactor: HeadphoneFormFactor = HeadphoneFormFactor.OVER_EAR,
+    @DrawableRes val leftBudImageRes: Int = 0,
+    @DrawableRes val rightBudImageRes: Int = 0,
+    @DrawableRes val caseImageRes: Int = 0
 ) {
     // Sennheiser
     ACCENTUM("accentum", HeadphoneBrand.SENNHEISER, "ACCENTUM", 50f, "aptX HD", R.drawable.img_model_accentum),
-    ACCENTUM_PLUS("accentum_plus", HeadphoneBrand.SENNHEISER, "ACCENTUM Plus", 50f, "aptX Adaptive", R.drawable.img_model_accentum_plus),
+    ACCENTUM_PLUS("accentum_plus", HeadphoneBrand.SENNHEISER, "ACCENTUM Plus", 50f, "aptX Adaptive", R.drawable.img_model_accentum_plus, lowBatteryStep10Default = true),
     MOMENTUM_4("momentum_4", HeadphoneBrand.SENNHEISER, "MOMENTUM 4", 60f, "aptX Adaptive", R.drawable.img_model_momentum4),
     MOMENTUM_5("momentum_5", HeadphoneBrand.SENNHEISER, "MOMENTUM 5", 65f, "aptX Lossless", R.drawable.img_model_momentum5),
 
@@ -258,10 +300,122 @@ enum class HeadphoneModel(
     HOCO_W45("hoco_w45", HeadphoneBrand.HOCO, "W45", 46f, "AAC", R.drawable.img_model_hoco_w45, supportsAnc = false, lowBatteryStep10Default = true),
     HOCO_W55_PLUS("hoco_w55_plus", HeadphoneBrand.HOCO, "W55 Plus", 90f, "AAC", R.drawable.img_model_hoco_w55_plus, supportsAnc = false, lowBatteryStep10Default = true),
     HOCO_W55("hoco_w55", HeadphoneBrand.HOCO, "W55", 90f, "AAC", R.drawable.img_model_hoco_w55, supportsAnc = false, lowBatteryStep10Default = true),
-    HOCO_W65("hoco_w65", HeadphoneBrand.HOCO, "W65", 45f, "AAC", R.drawable.img_model_hoco_w65, supportsAnc = false, lowBatteryStep10Default = true);
+    HOCO_W65("hoco_w65", HeadphoneBrand.HOCO, "W65", 45f, "AAC", R.drawable.img_model_hoco_w65, supportsAnc = false, lowBatteryStep10Default = true),
+
+    // Xiaomi / Redmi Buds (TWS)
+    REDMI_BUDS_5(
+        "redmi_buds_5", HeadphoneBrand.XIAOMI, "Redmi Buds 5", 10f, "AAC",
+        R.drawable.img_model_redmi_buds_5, supportsAnc = true, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS,
+        leftBudImageRes = R.drawable.img_bud_left_redmi_buds_5,
+        rightBudImageRes = R.drawable.img_bud_right_redmi_buds_5,
+        caseImageRes = R.drawable.img_case_redmi_buds_5
+    ),
+    REDMI_BUDS_5_PRO(
+        "redmi_buds_5_pro", HeadphoneBrand.XIAOMI, "Redmi Buds 5 Pro", 10f, "LDAC",
+        R.drawable.img_model_redmi_buds_5_pro, supportsAnc = true, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS,
+        leftBudImageRes = R.drawable.img_bud_left_redmi_buds_5_pro,
+        rightBudImageRes = R.drawable.img_bud_right_redmi_buds_5_pro,
+        caseImageRes = R.drawable.img_case_redmi_buds_5_pro
+    ),
+    REDMI_BUDS_6_PLAY(
+        "redmi_buds_6_play", HeadphoneBrand.XIAOMI, "Redmi Buds 6 Play", 7.5f, "AAC",
+        R.drawable.img_model_redmi_buds_6_play, supportsAnc = false, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS,
+        leftBudImageRes = R.drawable.img_bud_left_redmi_buds_6_play,
+        rightBudImageRes = R.drawable.img_bud_right_redmi_buds_6_play,
+        caseImageRes = R.drawable.img_case_redmi_buds_6_play
+    ),
+    REDMI_BUDS_6_LITE(
+        "redmi_buds_6_lite", HeadphoneBrand.XIAOMI, "Redmi Buds 6 Lite", 7f, "AAC",
+        R.drawable.img_model_redmi_buds_6_lite, supportsAnc = true, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    REDMI_BUDS_4(
+        "redmi_buds_4", HeadphoneBrand.XIAOMI, "Redmi Buds 4", 6f, "AAC",
+        R.drawable.img_model_redmi_buds_4, supportsAnc = true, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    REDMI_BUDS_3_PRO(
+        "redmi_buds_3_pro", HeadphoneBrand.XIAOMI, "Redmi Buds 3 Pro", 6f, "AAC",
+        R.drawable.img_model_redmi_buds_3_pro, supportsAnc = true, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    XIAOMI_BUDS_4_PRO(
+        "xiaomi_buds_4_pro", HeadphoneBrand.XIAOMI, "Xiaomi Buds 4 Pro", 9f, "LDAC",
+        R.drawable.img_model_xiaomi_buds_4_pro, supportsAnc = true, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+
+    // Sennheiser TWS (GAIA v3)
+    MOMENTUM_TW_4(
+        "momentum_tw_4", HeadphoneBrand.SENNHEISER, "MOMENTUM TW 4", 7.5f, "aptX Lossless",
+        R.drawable.img_model_generic_tws, supportsAnc = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    MOMENTUM_TW_3(
+        "momentum_tw_3", HeadphoneBrand.SENNHEISER, "MOMENTUM TW 3", 7f, "aptX Adaptive",
+        R.drawable.img_model_generic_tws, supportsAnc = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    ACCENTUM_TW(
+        "accentum_tw", HeadphoneBrand.SENNHEISER, "ACCENTUM TW", 8f, "aptX",
+        R.drawable.img_model_generic_tws, supportsAnc = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+
+    // Sony TWS (MDR V2)
+    SONY_WF_1000XM5(
+        "wf_1000xm5", HeadphoneBrand.SONY, "WF-1000XM5", 8f, "LDAC",
+        R.drawable.img_model_generic_tws, supportsAnc = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    SONY_WF_1000XM4(
+        "wf_1000xm4", HeadphoneBrand.SONY, "WF-1000XM4", 8f, "LDAC",
+        R.drawable.img_model_generic_tws, supportsAnc = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    SONY_WF_1000XM3(
+        "wf_1000xm3", HeadphoneBrand.SONY, "WF-1000XM3", 6f, "AAC",
+        R.drawable.img_model_generic_tws, supportsAnc = true, usesSonyMdrV1 = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+    SONY_LINKBUDS_S(
+        "linkbuds_s", HeadphoneBrand.SONY, "LinkBuds S", 6f, "LDAC",
+        R.drawable.img_model_generic_tws, supportsAnc = true,
+        formFactor = HeadphoneFormFactor.TWS
+    ),
+
+    // Universal fallback profiles (any unsupported Over-Ear or TWS)
+    GENERIC_OVER_EAR(
+        "generic_over_ear", HeadphoneBrand.GENERIC, "Headphones", 30f, "AAC",
+        R.drawable.img_model_generic_over_ear, supportsAnc = false, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.OVER_EAR
+    ),
+    GENERIC_TWS(
+        "generic_tws", HeadphoneBrand.GENERIC, "TWS Earbuds", 6f, "AAC",
+        R.drawable.img_model_generic_tws, supportsAnc = false, lowBatteryStep10Default = true,
+        formFactor = HeadphoneFormFactor.TWS
+    );
+
+    val isTws: Boolean get() = formFactor == HeadphoneFormFactor.TWS
+
+    val effectiveLeftBudRes: Int
+        get() = if (leftBudImageRes != 0) leftBudImageRes else R.drawable.img_bud_left_generic_tws
+
+    val effectiveRightBudRes: Int
+        get() = if (rightBudImageRes != 0) rightBudImageRes else R.drawable.img_bud_right_generic_tws
+
+    val effectiveCaseRes: Int
+        get() = if (caseImageRes != 0) caseImageRes else R.drawable.img_case_generic_tws
 
     fun fullTitle(rawDeviceName: String? = null): String {
         val base = rawDeviceName?.takeIf { it.isNotBlank() } ?: displayName
+        if (brand.displayName.isBlank()) return base
+        if (brand == HeadphoneBrand.XIAOMI && (base.contains("redmi", ignoreCase = true) || base.contains("xiaomi", ignoreCase = true))) {
+            return base
+        }
         return if (base.contains(brand.displayName, ignoreCase = true)) {
             base
         } else {
@@ -320,13 +474,51 @@ enum class HeadphoneModel(
                 (compact.contains("w65") && compact.contains("hoco")) || compact == "w65" -> HOCO_W65
                 compact.contains("hoco") -> HOCO_W35_MAX
 
-                // Sennheiser
+                // Xiaomi / Redmi Buds
+                compact.contains("redmibuds5pro") || compact.contains("buds5pro") -> REDMI_BUDS_5_PRO
+                compact.contains("redmibuds5") -> REDMI_BUDS_5
+                compact.contains("redmibuds6play") || compact.contains("buds6play") -> REDMI_BUDS_6_PLAY
+                compact.contains("redmibuds6lite") || compact.contains("buds6lite") -> REDMI_BUDS_6_LITE
+                compact.contains("redmibuds4") -> REDMI_BUDS_4
+                compact.contains("redmibuds3pro") || compact.contains("buds3pro") -> REDMI_BUDS_3_PRO
+                compact.contains("xiaomibuds4pro") || compact.contains("xiaomibuds") -> XIAOMI_BUDS_4_PRO
+
+                // Sony TWS
+                compact.contains("wf1000xm5") -> SONY_WF_1000XM5
+                compact.contains("wf1000xm4") -> SONY_WF_1000XM4
+                compact.contains("wf1000xm3") -> SONY_WF_1000XM3
+                compact.contains("linkbudss") || compact.contains("linkbuds") -> SONY_LINKBUDS_S
+
+                // Sennheiser TWS
+                (compact.contains("momentum") && (compact.contains("tw4") || compact.contains("truewireless4"))) || compact.contains("mtw4") -> MOMENTUM_TW_4
+                (compact.contains("momentum") && (compact.contains("tw3") || compact.contains("truewireless3"))) || compact.contains("mtw3") -> MOMENTUM_TW_3
+                compact.contains("accentumtw") || compact.contains("accentumtruewireless") -> ACCENTUM_TW
+
+                // Sennheiser Over-Ear
                 lower.contains("momentum 5") || compact.contains("momentum5") -> MOMENTUM_5
                 lower.contains("momentum 4") || compact.contains("momentum4") || lower.contains("momentum") -> MOMENTUM_4
                 lower.contains("accentum plus") || lower.contains("accentum+") -> ACCENTUM_PLUS
                 lower.contains("accentum") -> ACCENTUM
-                else -> ACCENTUM_PLUS
+                else -> detectGenericFromName(name)
             }
+        }
+
+        fun detectKnownFromName(name: String?): HeadphoneModel? {
+            if (name.isNullOrBlank()) return null
+            val detected = detectFromName(name)
+            return if (detected == GENERIC_OVER_EAR || detected == GENERIC_TWS) null else detected
+        }
+
+        fun detectGenericFromName(name: String?): HeadphoneModel {
+            val lower = name?.lowercase()?.trim().orEmpty()
+            val twsKeywords = listOf(
+                "buds", "pods", "tws", "earbuds", "true wireless", "airpods",
+                "freebuds", "enco", "liberty", "wf-", "mtw", "dots", "airdots",
+                "ear (", "nothing ear", "cmf buds", "qcy", "haylou", "tozo",
+                "earfun", "jabra elite", "soundpeats", "moondrop", "oppo enco",
+                "oneplus buds", "realme buds", "huawei freebuds", "galaxy buds", "pixel buds"
+            )
+            return if (twsKeywords.any { lower.contains(it) }) GENERIC_TWS else GENERIC_OVER_EAR
         }
     }
 }
@@ -338,6 +530,12 @@ data class HeadphoneState(
     val deviceAddress: String = "",
     val model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
     val batteryLevel: Int = -1,
+    val leftBattery: Int = -1,
+    val rightBattery: Int = -1,
+    val caseBattery: Int = -1,
+    val leftCharging: Boolean = false,
+    val rightCharging: Boolean = false,
+    val caseCharging: Boolean = false,
     val codecName: String = "",
     val isUsbAudio: Boolean = false,
     val codecStatusNote: String = "",
@@ -349,6 +547,18 @@ data class HeadphoneState(
     val source: BatterySource = BatterySource.UNKNOWN,
     val lastUpdatedMs: Long = 0L
 ) {
+    val isTws: Boolean
+        get() = model.isTws
+
+    val hasTwsSplitBattery: Boolean
+        get() = isTws && (leftBattery in 0..100 || rightBattery in 0..100)
+
+    val effectiveMinBattery: Int
+        get() {
+            val validBuds = listOf(leftBattery, rightBattery).filter { it in 0..100 }
+            return validBuds.minOrNull() ?: batteryLevel
+        }
+
     val effectiveCodecLabel: String
         get() = if (isUsbAudio) "USB-C" else codecName
 

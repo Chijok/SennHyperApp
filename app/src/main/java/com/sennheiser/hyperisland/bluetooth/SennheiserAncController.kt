@@ -361,6 +361,10 @@ object SennheiserAncController {
                 applySennheiserNoiseControl(context, deviceAddress, mappedMode, mappedLevel, model, onResult)
                 return
             }
+            HeadphoneBrand.XIAOMI, HeadphoneBrand.GENERIC -> {
+                onResult(false, context.getString(R.string.msg_no_anc_model))
+                return
+            }
         }
     }
 

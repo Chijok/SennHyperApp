@@ -222,4 +222,18 @@ unterdr.</string>
     <string name="aod_style_battery_time">Akku &amp; Restzeit</string>
     <string name="aod_style_battery_codec">Akku &amp; Codec</string>
     <string name="aod_style_model_battery">Modell &amp; Akku</string>
+    <string name="section_tws_island">TWS Mini-Insel Layout</string>
+    <string name="tws_layout_split">Geteilt (L + R Ohrhörer)</string>
+    <string name="tws_layout_split_sub">Linker Ohrhörer links, rechter rechts (Case nur in erweiterter Karte)</string>
+    <string name="tws_layout_compact">Kompakt (niedrigster Akku)</string>
+    <string name="tws_layout_compact_sub">Gemeinsames Symbol mit dem niedrigeren Akkustand beider Ohrhörer</string>
+    <string name="tws_case_short">Case</string>
+    <string name="generic_headphones_title">Nicht unterstützte Kopfhörer</string>
+    <string name="generic_headphones_sub">Allgemeine Ansicht für andere Bluetooth-Kopfhörer (filtert Adapter &amp; Lautsprecher)</string>
+    <string name="bluetooth_denylist_title">Bluetooth-Blockierliste</string>
+    <string name="bluetooth_denylist_sub">Geräte ignorieren (z. B. für das System-Popup von Xiaomi/OPPO/OnePlus)</string>
+    <string name="denylist_blocked_count_fmt">%d blockiert</string>
+    <string name="denylist_blocked">Blockiert</string>
+    <string name="denylist_allow">Aktiv</string>
+    <string name="msg_no_anc_model">ANC-Steuerung wird für dieses Modell nicht unterstützt</string>
 </resources>
