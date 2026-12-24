@@ -22,7 +22,7 @@ class CompanionLaunchActivity : Activity() {
         val model = if (state.isConnected && !state.isTestMode) {
             prefs.resolveModel(state.deviceName)
         } else {
-            if (prefs.enableTestMode) prefs.resolveModel("ACCENTUM Plus") else prefs.resolveLastConnectedModel()
+            if (prefs.enableTestMode) prefs.resolveTestModel() else prefs.resolveLastConnectedModel()
         }
 
         if (model.brand.companionPackages.isNotEmpty()) {

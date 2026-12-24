@@ -23,6 +23,7 @@ object SennheiserAncController {
     private val SENNHEISER_GAIA_UUID: UUID = UUID.fromString("a2129ff3-081b-4c45-8afe-469d9c4842ec")
     private const val SOUNDCORE_RFCOMM_PREFIX = "0cf12d31-fac3-4553-bd80-d6832e7"
     private val SOUNDCORE_DEFAULT_UUID: UUID = UUID.fromString("0cf12d31-fac3-4553-bd80-d6832e7b3158")
+    private val SOUNDCORE_LIBERTY_4_NC_UUID: UUID = UUID.fromString("0cf12d31-fac3-4553-bd80-d6832e7b3947")
     private val SPP_FALLBACK_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
     private const val SONY_MDR_V2_PREFIX = "956c7b26-"
     private const val SONY_MDR_V1_PREFIX = "96cc203e-"
@@ -872,7 +873,7 @@ object SennheiserAncController {
                     }?.uuid
                 }.getOrNull()
 
-                val candidates = listOfNotNull(advertisedUuid, SOUNDCORE_DEFAULT_UUID, SPP_FALLBACK_UUID).distinct()
+                val candidates = listOfNotNull(advertisedUuid, SOUNDCORE_LIBERTY_4_NC_UUID, SOUNDCORE_DEFAULT_UUID, SPP_FALLBACK_UUID).distinct()
                 var connected = false
                 for (uuid in candidates) {
                     try {

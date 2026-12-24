@@ -167,7 +167,7 @@ class HeadphoneMonitorService : Service() {
             ACTION_REFRESH_ISLAND -> {
                 val current = HeadphoneStateStore.state.value
                 if (current.isConnected) {
-                    val resolved = prefs.resolveModel(current.deviceName)
+                    val resolved = if (current.isTestMode) prefs.resolveTestModel() else prefs.resolveModel(current.deviceName)
                     val testLvl = if (current.batteryLevel in 0..100) current.batteryLevel else 84
                     val updated = current.copy(
                         model = resolved,
@@ -195,7 +195,7 @@ class HeadphoneMonitorService : Service() {
                 } else if (prefs.enableTestMode) {
                     // Test Mode ON: show full simulated connected headphone state
                     val battery = intent.getIntExtra(EXTRA_BATTERY_LEVEL, 84)
-                    val selectedModel = prefs.resolveModel("ACCENTUM Plus")
+                    val selectedModel = prefs.resolveTestModel()
                     val testState = HeadphoneState(
                         isConnected = true,
                         isTestMode = true,
@@ -218,7 +218,7 @@ class HeadphoneMonitorService : Service() {
                     scheduleAutoDismiss()
                 } else {
                     // Test Mode OFF & no headphones connected: show real disconnected state on island
-                    val selectedModel = prefs.resolveModel("ACCENTUM Plus")
+                    val selectedModel = prefs.resolveTestModel()
                     val disconnectedPreview = HeadphoneState(
                         isConnected = false,
                         isTestMode = true,

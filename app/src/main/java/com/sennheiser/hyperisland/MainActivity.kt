@@ -439,6 +439,7 @@ private fun SennHyperAppRoot(
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
     var testModeEnabled by remember { mutableStateOf(prefs.enableTestMode) }
+    var testModeModelPref by remember { mutableStateOf(prefs.testModeModelPref) }
     val realHeadphonesConnected = state.isConnected && !state.isTestMode
     LaunchedEffect(realHeadphonesConnected) {
         if (realHeadphonesConnected && (testModeEnabled || prefs.enableTestMode)) {
@@ -473,8 +474,11 @@ private fun SennHyperAppRoot(
     var statsBlockOrder by remember { mutableStateOf(prefs.statsBlockOrder) }
     var isEditingStatsOrder by remember { mutableStateOf(false) }
 
-    val previewModel = remember(selectedModelPref, state.deviceName) {
-        HeadphoneModel.fromPref(selectedModelPref) ?: state.model
+    val previewModel = remember(selectedModelPref, state.deviceName, testModeEnabled, testModeModelPref, realHeadphonesConnected) {
+        when {
+            !realHeadphonesConnected && testModeEnabled -> HeadphoneModel.fromPref(testModeModelPref) ?: HeadphoneModel.ACCENTUM_PLUS
+            else -> HeadphoneModel.fromPref(selectedModelPref) ?: state.model
+        }
     }
     val previewLevel = if (state.batteryLevel in 0..100) state.batteryLevel else 84
     val accentColor = MaterialTheme.colorScheme.primary
@@ -907,6 +911,12 @@ private fun SennHyperAppRoot(
                                 HeadphoneMonitorService.refreshIsland(context)
                             }
                         }
+                    },
+                    testModeModelPref = testModeModelPref,
+                    onTestModeModelChange = { prefVal ->
+                        testModeModelPref = prefVal
+                        prefs.testModeModelPref = prefVal
+                        HeadphoneMonitorService.refreshIsland(context)
                     },
                     customOutputMenuEnabled = customOutputMenuEnabled,
                     onCustomOutputMenuChange = {
@@ -2126,6 +2136,8 @@ private fun SettingsTabContent(
     testModeEnabled: Boolean,
     testModeToggleEnabled: Boolean,
     onTestModeChange: (Boolean) -> Unit,
+    testModeModelPref: String,
+    onTestModeModelChange: (String) -> Unit,
     customOutputMenuEnabled: Boolean,
     onCustomOutputMenuChange: (Boolean) -> Unit,
     lowBatteryAlertsEnabled: Boolean,
@@ -2347,17 +2359,56 @@ private fun SettingsTabContent(
                     )
                 },
                 {
-                    ToggleRow(
-                        title = stringResource(R.string.status_test_mode),
-                        subtitle = if (testModeToggleEnabled) {
-                            stringResource(R.string.mode_test_sub_on)
-                        } else {
-                            stringResource(R.string.mode_test_sub_off)
-                        },
-                        checked = testModeEnabled && testModeToggleEnabled,
-                        enabled = testModeToggleEnabled,
-                        onCheckedChange = onTestModeChange
-                    )
+                    Column {
+                        ToggleRow(
+                            title = stringResource(R.string.status_test_mode),
+                            subtitle = if (testModeToggleEnabled) {
+                                stringResource(R.string.mode_test_sub_on)
+                            } else {
+                                stringResource(R.string.mode_test_sub_off)
+                            },
+                            checked = testModeEnabled && testModeToggleEnabled,
+                            enabled = testModeToggleEnabled,
+                            onCheckedChange = onTestModeChange
+                        )
+                        if (testModeEnabled && testModeToggleEnabled) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    HeadphoneModel.ACCENTUM_PLUS to "ACCENTUM Plus",
+                                    HeadphoneModel.REDMI_BUDS_5_PRO to "Redmi Buds 5 Pro"
+                                ).forEach { (demoModel, chipLabel) ->
+                                    val isSel = testModeModelPref == demoModel.prefValue
+                                    Surface(
+                                        onClick = { onTestModeModelChange(demoModel.prefValue) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSel) accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSel) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = chipLabel,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            color = if (isSel) accentColor else MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
                 {
                     ToggleRow(
@@ -2459,6 +2510,43 @@ private fun SettingsTabContent(
                 enabled = testModeToggleEnabled,
                 onCheckedChange = onTestModeChange
             )
+                        if (testModeEnabled && testModeToggleEnabled) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    HeadphoneModel.ACCENTUM_PLUS to "ACCENTUM Plus",
+                                    HeadphoneModel.REDMI_BUDS_5_PRO to "Redmi Buds 5 Pro"
+                                ).forEach { (demoModel, chipLabel) ->
+                                    val isSel = testModeModelPref == demoModel.prefValue
+                                    Surface(
+                                        onClick = { onTestModeModelChange(demoModel.prefValue) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSel) accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSel) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = chipLabel,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            color = if (isSel) accentColor else MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
             if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
             else Spacer(Modifier.height(12.dp))
 

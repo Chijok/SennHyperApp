@@ -316,7 +316,7 @@ private fun QuickControlPanelScreen(
             rawState.copy(model = liveModel)
         }
         prefs.enableTestMode -> {
-            val testModel = prefs.resolveModel("ACCENTUM Plus")
+            val testModel = prefs.resolveTestModel()
             HeadphoneState(
                 isConnected = true,
                 isTestMode = true,

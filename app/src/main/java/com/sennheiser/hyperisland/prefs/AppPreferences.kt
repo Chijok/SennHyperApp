@@ -117,6 +117,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_TEST_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_TEST_MODE, value).apply()
 
+    var testModeModelPref: String
+        get() = prefs.getString(KEY_TEST_MODE_MODEL, HeadphoneModel.ACCENTUM_PLUS.prefValue)
+            ?: HeadphoneModel.ACCENTUM_PLUS.prefValue
+        set(value) = prefs.edit().putString(KEY_TEST_MODE_MODEL, value).apply()
+
     var enableCustomOutputMenu: Boolean
         get() = prefs.getBoolean(KEY_CUSTOM_OUTPUT_MENU, false)
         set(value) = prefs.edit().putBoolean(KEY_CUSTOM_OUTPUT_MENU, value).apply()
@@ -299,6 +304,10 @@ class AppPreferences(context: Context) {
         return HeadphoneModel.fromPref(manualModelPref) ?: HeadphoneModel.detectFromName(deviceName)
     }
 
+    fun resolveTestModel(): HeadphoneModel {
+        return HeadphoneModel.fromPref(testModeModelPref) ?: HeadphoneModel.ACCENTUM_PLUS
+    }
+
     fun matchesDevice(name: String?, address: String?): Boolean {
         if (isDeviceDenied(address)) return false
         val pinnedMac = targetDeviceMac.trim()
@@ -357,6 +366,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CUSTOM_EXPANDED_CARD = "enable_custom_expanded_card"
         private const val KEY_OVERLAY_FALLBACK = "enable_overlay_fallback"
         private const val KEY_TEST_MODE = "enable_test_mode"
+        private const val KEY_TEST_MODE_MODEL = "test_mode_model"
         private const val KEY_CUSTOM_OUTPUT_MENU = "enable_custom_output_menu"
         private const val KEY_LOW_BATTERY_ALERTS = "enable_low_battery_alerts"
         private const val KEY_LOW_BATTERY_STEP_MODE = "low_battery_step_mode"
@@ -391,7 +401,8 @@ class AppPreferences(context: Context) {
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser",
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space Q45,Space A40,soundcore,WH-1000XM,WF-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
             "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH",
-            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720"
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720",
+            "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco,Redmi Buds,Xiaomi Buds,WF-1000XM,LinkBuds,MOMENTUM TW,MOMENTUM True Wireless,ACCENTUM TW,ACCENTUM True Wireless"
         )
         private val NON_HEADPHONE_NAME_PATTERNS = listOf(
             "bt-car", "car kit", "carkit", "car audio", "fm-", "fm ", "aux",
@@ -408,6 +419,6 @@ class AppPreferences(context: Context) {
             "marshall major", "marshall minor", "marshall motif", "anker", "ugreen",
             "baseus", "edifier", "moondrop", "1more", "shokz", "sennheiser", "sony", "jbl"
         )
-        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco,Redmi Buds,Xiaomi Buds,WF-1000XM,LinkBuds,MOMENTUM TW,MOMENTUM True Wireless,ACCENTUM TW,ACCENTUM True Wireless"
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco,Redmi Buds,Xiaomi Buds,WF-1000XM,LinkBuds,MOMENTUM TW,MOMENTUM True Wireless,ACCENTUM TW,ACCENTUM True Wireless,Liberty 4 NC"
     }
 }

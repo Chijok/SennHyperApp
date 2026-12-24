@@ -205,7 +205,7 @@ enum class HeadphoneBrand(
     ),
     SOUNDCORE(
         displayName = "soundcore",
-        groupTitle = "soundcore Space",
+        groupTitle = "soundcore Space / Liberty",
         companionAppName = "soundcore",
         companionPackages = listOf("com.oceanwing.soundcore")
     ),
@@ -268,6 +268,7 @@ enum class HeadphoneModel(
     SOUNDCORE_SPACE_2("space_2", HeadphoneBrand.SOUNDCORE, "Space 2", 50f, "LDAC", R.drawable.img_model_space_2),
     SOUNDCORE_SPACE_2_PRO("space_2_pro", HeadphoneBrand.SOUNDCORE, "Space 2 Pro", 50f, "LDAC", R.drawable.img_model_space_2_pro),
     SOUNDCORE_SPACE_Q45("space_q45", HeadphoneBrand.SOUNDCORE, "Space Q45", 50f, "LDAC", R.drawable.img_model_space_q45),
+    SOUNDCORE_LIBERTY_4_NC("liberty_4_nc", HeadphoneBrand.SOUNDCORE, "Liberty 4 NC", 10f, "LDAC", R.drawable.ic_generic_tws, formFactor = HeadphoneFormFactor.TWS),
 
     // Sony 1000XM series (over-ear)
     SONY_WH_1000XM3("wh_1000xm3", HeadphoneBrand.SONY, "WH-1000XM3", 30f, "LDAC", R.drawable.img_model_wh_1000xm3, usesSonyMdrV1 = true),
@@ -439,6 +440,7 @@ enum class HeadphoneModel(
                 compact.contains("spaceone") || compact.contains("a3035") -> SOUNDCORE_SPACE_ONE
                 compact.contains("space2") || compact.contains("spacetwo") || compact.contains("d1402") -> SOUNDCORE_SPACE_2
                 compact.contains("spaceq45") || compact.contains("q45") || compact.contains("a3040") -> SOUNDCORE_SPACE_Q45
+                compact.contains("liberty4nc") || compact.contains("a3947") -> SOUNDCORE_LIBERTY_4_NC
 
                 // Sony XM series (over-ear)
                 compact.contains("wh1000xm6") || compact.contains("1000xm6") -> SONY_WH_1000XM6
