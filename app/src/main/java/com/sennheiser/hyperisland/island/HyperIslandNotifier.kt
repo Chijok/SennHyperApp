@@ -107,21 +107,33 @@ class HyperIslandNotifier(private val context: Context) {
         val isSplitTwsPill = state.isConnected &&
             state.isTws &&
             prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+        val effectiveSplitMode = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT
+        } else {
+            displayMode
+        }
         val effectivePillBattery = if (state.isTws) state.effectiveMinBattery else state.batteryLevel
         val leftBudBattery = if (state.leftBattery in 0..100) state.leftBattery else effectivePillBattery
         val rightBudBattery = if (state.rightBattery in 0..100) state.rightBattery else effectivePillBattery
 
         val pillLeftBitmap = when {
             !state.isConnected -> HeadphoneIconRenderer.createDisconnectedHeadphoneBadgeBitmap(context, sizePx = 144)
-            isSplitTwsPill -> HeadphoneIconRenderer.createTwsBudSideBitmap(
-                context = context,
-                budResId = state.model.effectiveLeftBudRes,
-                batteryPercent = leftBudBattery,
-                displayMode = displayMode,
-                colorTheme = colorTheme,
-                isRightSide = false,
-                heightPx = 144
-            )
+            isSplitTwsPill -> when (effectiveSplitMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(leftBudBattery, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(leftBudBattery, colorTheme)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(leftBudBattery, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+                else ->
+                    HeadphoneIconRenderer.createSingleBudBadgeBitmap(
+                        context = context,
+                        budResId = state.model.effectiveLeftBudRes,
+                        batteryPercentForRing = leftBudBattery,
+                        colorTheme = colorTheme,
+                        sizePx = 144
+                    )
+            }
             else -> HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
                 context = context,
                 model = state.model,
@@ -148,15 +160,22 @@ class HyperIslandNotifier(private val context: Context) {
 
         val pillRightBitmap = when {
             !state.isConnected -> HeadphoneIconRenderer.createDisconnectedCrossBadgeBitmap(sizePx = 128)
-            isSplitTwsPill -> HeadphoneIconRenderer.createTwsBudSideBitmap(
-                context = context,
-                budResId = state.model.effectiveRightBudRes,
-                batteryPercent = rightBudBattery,
-                displayMode = displayMode,
-                colorTheme = colorTheme,
-                isRightSide = true,
-                heightPx = 144
-            )
+            isSplitTwsPill -> when (effectiveSplitMode) {
+                BatteryDisplayMode.HYPER_OS_BATTERY ->
+                    HeadphoneIconRenderer.createHyperOsBatteryBitmap(rightBudBattery, colorTheme)
+                BatteryDisplayMode.ONE_UI_BATTERY ->
+                    HeadphoneIconRenderer.createOneUiBatteryBitmap(rightBudBattery, colorTheme)
+                BatteryDisplayMode.INSIDE_RING_ONLY ->
+                    HeadphoneIconRenderer.createBatteryRingBitmap(rightBudBattery, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+                else ->
+                    HeadphoneIconRenderer.createSingleBudBadgeBitmap(
+                        context = context,
+                        budResId = state.model.effectiveRightBudRes,
+                        batteryPercentForRing = rightBudBattery,
+                        colorTheme = colorTheme,
+                        sizePx = 144
+                    )
+            }
             else -> when (displayMode) {
                 BatteryDisplayMode.HYPER_OS_BATTERY ->
                     HeadphoneIconRenderer.createHyperOsBatteryBitmap(effectivePillBattery, colorTheme)
@@ -559,24 +578,63 @@ class HyperIslandNotifier(private val context: Context) {
             put("pic", PIC_RIGHT_BADGE)
         }
 
+        val isSplitTws = state.isConnected && state.isTws && prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+        val effectiveSplitMode = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT
+        } else {
+            displayMode
+        }
+        val leftPct = if (state.leftBattery in 0..100) state.leftBattery else state.effectiveMinBattery
+        val rightPct = if (state.rightBattery in 0..100) state.rightBattery else state.effectiveMinBattery
+        val leftSplitText = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
+            if (leftPct in 0..100) "$leftPct%" else "—"
+        } else {
+            "L"
+        }
+        val rightSplitText = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
+            if (rightPct in 0..100) "$rightPct%" else "—"
+        } else {
+            "R"
+        }
+
         val imageTextInfoLeft = JSONObject().apply {
             put("type", 1)
             put("picInfo", picLeftInfo)
-            if (state.isConnected && displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-                put("textInfo", JSONObject().apply {
-                    put("title", batteryText)
-                    put("showHighlightColor", state.batteryLevel in 0..20)
-                })
-            } else {
-                put("textInfo", JSONObject().apply {
-                    put("title", "")
-                })
+            when {
+                isSplitTws -> {
+                    put("textInfo", JSONObject().apply {
+                        put("title", leftSplitText)
+                        put("showHighlightColor", leftPct in 0..20)
+                    })
+                }
+                state.isConnected && displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
+                    put("textInfo", JSONObject().apply {
+                        put("title", batteryText)
+                        put("showHighlightColor", state.batteryLevel in 0..20)
+                    })
+                }
+                else -> {
+                    put("textInfo", JSONObject().apply {
+                        put("title", "")
+                    })
+                }
             }
         }
 
         val bigIslandArea = JSONObject().apply {
             put("imageTextInfoLeft", imageTextInfoLeft)
-            put("picInfo", picRightInfo)
+            if (isSplitTws) {
+                put("imageTextInfoRight", JSONObject().apply {
+                    put("type", 2)
+                    put("picInfo", picRightInfo)
+                    put("textInfo", JSONObject().apply {
+                        put("title", rightSplitText)
+                        put("showHighlightColor", rightPct in 0..20)
+                    })
+                })
+            } else {
+                put("picInfo", picRightInfo)
+            }
         }
 
         val smallIslandArea = JSONObject().apply {
@@ -681,25 +739,64 @@ class HyperIslandNotifier(private val context: Context) {
             put("type", 1)
             put("pic", PIC_RIGHT_BADGE)
         }
+        val isSplitTws = state.isConnected && state.isTws && prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+        val effectiveSplitMode = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT
+        } else {
+            displayMode
+        }
+        val leftPct = if (state.leftBattery in 0..100) state.leftBattery else state.effectiveMinBattery
+        val rightPct = if (state.rightBattery in 0..100) state.rightBattery else state.effectiveMinBattery
+        val leftSplitText = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
+            if (leftPct in 0..100) "$leftPct%" else "—"
+        } else {
+            "L"
+        }
+        val rightSplitText = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) {
+            if (rightPct in 0..100) "$rightPct%" else "—"
+        } else {
+            "R"
+        }
+
         val imageTextInfoLeft = JSONObject().apply {
             put("type", 1)
             put("picInfo", picLeftInfo)
-            if (state.isConnected && displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-                put("textInfo", JSONObject().apply {
-                    put("title", batteryText)
-                    put("showHighlightColor", state.batteryLevel in 0..20)
-                })
-            } else {
-                put("textInfo", JSONObject().apply {
-                    put("title", "")
-                })
+            when {
+                isSplitTws -> {
+                    put("textInfo", JSONObject().apply {
+                        put("title", leftSplitText)
+                        put("showHighlightColor", leftPct in 0..20)
+                    })
+                }
+                state.isConnected && displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
+                    put("textInfo", JSONObject().apply {
+                        put("title", batteryText)
+                        put("showHighlightColor", state.batteryLevel in 0..20)
+                    })
+                }
+                else -> {
+                    put("textInfo", JSONObject().apply {
+                        put("title", "")
+                    })
+                }
             }
         }
         val paramIsland = JSONObject().apply {
             put("islandProperty", 1)
             put("bigIslandArea", JSONObject().apply {
                 put("imageTextInfoLeft", imageTextInfoLeft)
-                put("picInfo", picRightInfo)
+                if (isSplitTws) {
+                    put("imageTextInfoRight", JSONObject().apply {
+                        put("type", 2)
+                        put("picInfo", picRightInfo)
+                        put("textInfo", JSONObject().apply {
+                            put("title", rightSplitText)
+                            put("showHighlightColor", rightPct in 0..20)
+                        })
+                    })
+                } else {
+                    put("picInfo", picRightInfo)
+                }
             })
             put("smallIslandArea", JSONObject().apply {
                 put("picInfo", picLeftInfo)

@@ -193,6 +193,66 @@ object HeadphoneIconRenderer {
         return out
     }
 
+    /**
+     * Renders a full-size square circular badge for a single TWS earbud (Left or Right),
+     * optionally surrounded by a battery progress ring. Uses a 1:1 aspect ratio so HyperOS
+     * bigIslandArea renders it at full native island height without vertical shrinking.
+     */
+    fun createSingleBudBadgeBitmap(
+        context: Context,
+        @DrawableRes budResId: Int,
+        batteryPercentForRing: Int? = null,
+        colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
+        sizePx: Int = 144
+    ): Bitmap {
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+
+        val hasRing = batteryPercentForRing != null
+        val ringStroke = if (hasRing) sizePx * 0.085f else 0f
+        val photoInset = if (hasRing) ringStroke + sizePx * 0.06f else sizePx * 0.04f
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0B0D12")
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, sizePx * 0.48f, bgPaint)
+
+        val raw = decodeDrawableBitmap(context, budResId, sizePx)
+        if (raw != null) {
+            val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
+            val clipPath = Path().apply { addOval(photoRect, Path.Direction.CW) }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(raw, null, photoRect, bmpPaint)
+            canvas.restore()
+            raw.recycle()
+        }
+
+        if (hasRing && batteryPercentForRing != null && batteryPercentForRing in 0..100) {
+            val inset = ringStroke / 2f + sizePx * 0.02f
+            val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
+            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#38FFFFFF")
+                style = Paint.Style.STROKE
+                strokeWidth = ringStroke
+            }
+            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = batteryColor(batteryPercentForRing, colorTheme)
+                style = Paint.Style.STROKE
+                strokeWidth = ringStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+            canvas.drawArc(oval, -90f, (batteryPercentForRing / 100f) * 360f, false, arcPaint)
+        }
+
+        return out
+    }
+
     fun createHeadphoneBadgeBitmap(
         context: Context,
         model: HeadphoneModel,
