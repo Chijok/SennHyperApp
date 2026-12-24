@@ -216,4 +216,10 @@ Canceling</string>
     <string name="qs_panel_charge">Battery</string>
     <string name="qs_panel_remaining">Left</string>
     <string name="qs_panel_more_settings">More settings</string>
+    <string name="section_aod_style">Always-On Display (AOD)</string>
+    <string name="aod_style_battery_only">Battery only</string>
+    <string name="aod_style_battery_anc">Battery &amp; ANC</string>
+    <string name="aod_style_battery_time">Battery &amp; time left</string>
+    <string name="aod_style_battery_codec">Battery &amp; codec</string>
+    <string name="aod_style_model_battery">Model &amp; battery</string>
 </resources>

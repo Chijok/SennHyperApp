@@ -216,4 +216,10 @@ ruido</string>
     <string name="qs_panel_charge">Batería</string>
     <string name="qs_panel_remaining">Restante</string>
     <string name="qs_panel_more_settings">Más ajustes</string>
+    <string name="section_aod_style">Always-On Display (AOD)</string>
+    <string name="aod_style_battery_only">Solo batería</string>
+    <string name="aod_style_battery_anc">Batería y ANC</string>
+    <string name="aod_style_battery_time">Batería y tiempo restante</string>
+    <string name="aod_style_battery_codec">Batería y códec</string>
+    <string name="aod_style_model_battery">Modelo y batería</string>
 </resources>

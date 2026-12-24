@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
+import com.sennheiser.hyperisland.model.AodDisplayStyle
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
@@ -207,6 +208,10 @@ class AppPreferences(context: Context) {
         get() = BatteryColorTheme.fromPref(prefs.getString(KEY_BATTERY_COLOR_THEME, null))
         set(value) = prefs.edit().putString(KEY_BATTERY_COLOR_THEME, value.prefValue).apply()
 
+    var aodDisplayStyle: AodDisplayStyle
+        get() = AodDisplayStyle.fromPref(prefs.getString(KEY_AOD_DISPLAY_STYLE, null))
+        set(value) = prefs.edit().putString(KEY_AOD_DISPLAY_STYLE, value.prefValue).apply()
+
     var manualModelPref: String
         get() = prefs.getString(KEY_MANUAL_MODEL, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_MANUAL_MODEL, value).apply()
@@ -304,6 +309,7 @@ class AppPreferences(context: Context) {
         private const val KEY_APP_UI_THEME = "app_ui_theme"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
         private const val KEY_BATTERY_COLOR_THEME = "battery_color_theme"
+        private const val KEY_AOD_DISPLAY_STYLE = "aod_display_style"
         private const val KEY_MANUAL_MODEL = "manual_headphone_model"
         private const val KEY_STATS_BLOCK_ORDER = "stats_block_order"
         private const val LEGACY_STATS_BLOCK_ORDER = "STATUS,SMART_CONTROL,ANC,MEDIA"

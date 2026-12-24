@@ -216,4 +216,10 @@ szumów</string>
     <string name="qs_panel_charge">Bateria</string>
     <string name="qs_panel_remaining">Pozostało</string>
     <string name="qs_panel_more_settings">Więcej ustawień</string>
+    <string name="section_aod_style">Always-On Display (AOD)</string>
+    <string name="aod_style_battery_only">Tylko bateria</string>
+    <string name="aod_style_battery_anc">Bateria i ANC</string>
+    <string name="aod_style_battery_time">Bateria i czas pracy</string>
+    <string name="aod_style_battery_codec">Bateria i kodek</string>
+    <string name="aod_style_model_battery">Model i bateria</string>
 </resources>

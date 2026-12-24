@@ -216,4 +216,10 @@
     <string name="qs_panel_charge">Заряд</string>
     <string name="qs_panel_remaining">Залишок</string>
     <string name="qs_panel_more_settings">Додаткові налаштування</string>
+    <string name="section_aod_style">Always-On Display (AOD)</string>
+    <string name="aod_style_battery_only">Лише заряд</string>
+    <string name="aod_style_battery_anc">Заряд і ANC</string>
+    <string name="aod_style_battery_time">Заряд і залишок часу</string>
+    <string name="aod_style_battery_codec">Заряд і кодек</string>
+    <string name="aod_style_model_battery">Модель і заряд</string>
 </resources>

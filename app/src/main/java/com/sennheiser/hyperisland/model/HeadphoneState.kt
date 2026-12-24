@@ -104,6 +104,72 @@ enum class BatteryDisplayMode(
     }
 }
 
+enum class AodDisplayStyle(
+    val prefValue: String,
+    @StringRes val labelRes: Int
+) {
+    BATTERY_ONLY("battery_only", R.string.aod_style_battery_only),
+    BATTERY_AND_ANC("battery_anc", R.string.aod_style_battery_anc),
+    BATTERY_AND_TIME("battery_time", R.string.aod_style_battery_time),
+    BATTERY_AND_CODEC("battery_codec", R.string.aod_style_battery_codec),
+    MODEL_AND_BATTERY("model_battery", R.string.aod_style_model_battery);
+
+    fun label(context: Context): String = context.getString(labelRes)
+
+    fun formatTitle(context: Context, state: HeadphoneState, batteryText: String): String {
+        if (!state.isConnected) return context.getString(R.string.status_disconnected)
+        return when (this) {
+            BATTERY_ONLY -> batteryText
+            BATTERY_AND_ANC -> if (state.model.supportsAnc) {
+                "$batteryText · ${state.ancDisplayShortLabel(context)}"
+            } else {
+                batteryText
+            }
+            BATTERY_AND_TIME -> if (state.batteryLevel in 0..100) {
+                "$batteryText · ${context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)}"
+            } else {
+                batteryText
+            }
+            BATTERY_AND_CODEC -> if (state.effectiveCodecLabel.isNotBlank()) {
+                "$batteryText · ${state.effectiveCodecLabel}"
+            } else {
+                batteryText
+            }
+            MODEL_AND_BATTERY -> "${state.deviceName} · $batteryText"
+        }
+    }
+
+    fun formatPreview(
+        context: Context,
+        model: HeadphoneModel,
+        batteryLevel: Int,
+        ancMode: AncMode,
+        codecName: String
+    ): String {
+        val batteryText = "$batteryLevel%"
+        val estHours = ((batteryLevel / 100f) * model.maxBatteryHours).toInt().coerceAtLeast(1)
+        val ancShort = when (ancMode) {
+            AncMode.ON -> context.getString(R.string.anc_short_on)
+            AncMode.TRANSPARENCY -> context.getString(R.string.anc_short_transparency)
+            AncMode.OFF -> context.getString(R.string.anc_short_off)
+            AncMode.UNKNOWN -> context.getString(R.string.anc_short_on)
+        }
+        return when (this) {
+            BATTERY_ONLY -> batteryText
+            BATTERY_AND_ANC -> if (model.supportsAnc) "$batteryText · $ancShort" else batteryText
+            BATTERY_AND_TIME -> "$batteryText · ${context.getString(R.string.hours_approx_short_fmt, estHours)}"
+            BATTERY_AND_CODEC -> if (codecName.isNotBlank()) "$batteryText · $codecName" else batteryText
+            MODEL_AND_BATTERY -> "${model.displayName} · $batteryText"
+        }
+    }
+
+    companion object {
+        fun fromPref(value: String?): AodDisplayStyle {
+            return entries.firstOrNull { it.prefValue == value } ?: BATTERY_AND_ANC
+        }
+    }
+}
+
 enum class HeadphoneBrand(
     val displayName: String,
     val groupTitle: String,

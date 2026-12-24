@@ -216,4 +216,10 @@ unterdr.</string>
     <string name="qs_panel_charge">Akku</string>
     <string name="qs_panel_remaining">Restzeit</string>
     <string name="qs_panel_more_settings">Weitere Einstellungen</string>
+    <string name="section_aod_style">Always-On Display (AOD)</string>
+    <string name="aod_style_battery_only">Nur Akku</string>
+    <string name="aod_style_battery_anc">Akku &amp; ANC</string>
+    <string name="aod_style_battery_time">Akku &amp; Restzeit</string>
+    <string name="aod_style_battery_codec">Akku &amp; Codec</string>
+    <string name="aod_style_model_battery">Modell &amp; Akku</string>
 </resources>

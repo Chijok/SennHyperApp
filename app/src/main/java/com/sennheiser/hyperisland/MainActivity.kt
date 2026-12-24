@@ -157,6 +157,7 @@ import com.sennheiser.hyperisland.island.LiveUpdatesCompat
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
+import com.sennheiser.hyperisland.model.AodDisplayStyle
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.BatterySource
 import com.sennheiser.hyperisland.model.HeadphoneBrand
@@ -463,6 +464,7 @@ private fun SennHyperAppRoot(
     var pinnedMac by remember { mutableStateOf(prefs.targetDeviceMac) }
     var batteryDisplayMode by remember { mutableStateOf(prefs.batteryDisplayMode) }
     var batteryColorTheme by remember { mutableStateOf(prefs.batteryColorTheme) }
+    var aodDisplayStyle by remember { mutableStateOf(prefs.aodDisplayStyle) }
     var selectedModelPref by remember { mutableStateOf(prefs.manualModelPref) }
     var statsBlockOrder by remember { mutableStateOf(prefs.statsBlockOrder) }
     var isEditingStatsOrder by remember { mutableStateOf(false) }
@@ -798,6 +800,12 @@ private fun SennHyperAppRoot(
                     onColorThemeChange = {
                         batteryColorTheme = it
                         prefs.batteryColorTheme = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    aodDisplayStyle = aodDisplayStyle,
+                    onAodDisplayStyleChange = {
+                        aodDisplayStyle = it
+                        prefs.aodDisplayStyle = it
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     layoutColumns = layoutColumns
@@ -1867,6 +1875,8 @@ private fun AppearanceTabContent(
     onCustomExpandedChange: (Boolean) -> Unit,
     colorTheme: BatteryColorTheme,
     onColorThemeChange: (BatteryColorTheme) -> Unit,
+    aodDisplayStyle: AodDisplayStyle,
+    onAodDisplayStyleChange: (AodDisplayStyle) -> Unit,
     layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
@@ -1985,11 +1995,37 @@ private fun AppearanceTabContent(
         }
     )
 
+    val allAppearanceCards = if (!isLiveUpdatesMode) {
+        appearanceCards + listOf<@Composable () -> Unit> {
+            SectionCard(title = stringResource(R.string.section_aod_style)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AodDisplayStyle.entries.forEach { style ->
+                        AodStyleOptionCard(
+                            context = context,
+                            model = previewModel,
+                            batteryLevel = previewLevel,
+                            ancMode = ancMode,
+                            codecName = codecName,
+                            displayMode = displayMode,
+                            colorTheme = colorTheme,
+                            aodStyle = style,
+                            accentColor = accentColor,
+                            selected = aodDisplayStyle == style,
+                            onClick = { onAodDisplayStyleChange(style) }
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        appearanceCards
+    }
+
     AdaptiveCardGrid(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
-        items = appearanceCards,
-        weights = listOf(380f, 220f, 130f)
+        items = allAppearanceCards,
+        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 340f) else listOf(380f, 220f, 130f)
     )
 }
 
@@ -3374,6 +3410,91 @@ private fun LiveUpdateStyleOptionPill(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AodStyleOptionCard(
+    context: Context,
+    model: HeadphoneModel,
+    batteryLevel: Int,
+    ancMode: AncMode,
+    codecName: String,
+    displayMode: BatteryDisplayMode,
+    colorTheme: BatteryColorTheme,
+    aodStyle: AodDisplayStyle,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val aodBmp = remember(model, batteryLevel, displayMode, colorTheme) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = model,
+            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) batteryLevel else null,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val previewTitle = remember(context, model, batteryLevel, ancMode, codecName, aodStyle) {
+        aodStyle.formatPreview(context, model, batteryLevel, ancMode, codecName)
+    }
+    val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
+    val bgColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(bgColor)
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = aodStyle.label(context),
+                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF000000))
+                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(22.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                bitmap = aodBmp,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = previewTitle,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
