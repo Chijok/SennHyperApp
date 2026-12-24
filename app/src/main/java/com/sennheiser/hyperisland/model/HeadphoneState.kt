@@ -147,13 +147,8 @@ enum class AodDisplayStyle(
         codecName: String
     ): String {
         val batteryText = "$batteryLevel%"
-        val estHours = ((batteryLevel / 100f) * model.maxBatteryHours).toInt().coerceAtLeast(1)
-        val ancShort = when (ancMode) {
-            AncMode.ON -> context.getString(R.string.anc_short_on)
-            AncMode.TRANSPARENCY -> context.getString(R.string.anc_short_transparency)
-            AncMode.OFF -> context.getString(R.string.anc_short_off)
-            AncMode.UNKNOWN -> context.getString(R.string.anc_short_on)
-        }
+        val estHours = ((batteryLevel / 100f) * model.ratedHours).roundToInt().coerceAtLeast(1)
+        val ancShort = ancMode.shortLabel(context)
         return when (this) {
             BATTERY_ONLY -> batteryText
             BATTERY_AND_ANC -> if (model.supportsAnc) "$batteryText · $ancShort" else batteryText
