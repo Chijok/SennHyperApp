@@ -1921,7 +1921,6 @@ private fun AppearanceTabContent(
     layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
-    var showTwsLayoutOverlay by remember { mutableStateOf(false) }
 
     val appearanceCards = listOf<@Composable () -> Unit>(
         {
@@ -2056,47 +2055,22 @@ private fun AppearanceTabContent(
 
     val twsLayoutCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.section_tws_island)) {
-            val subtitleRes = if (twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS) {
-                R.string.tws_layout_split_sub
-            } else {
-                R.string.tws_layout_compact_sub
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
-                    .clickable { showTwsLayoutOverlay = true }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                    Text(
-                        text = twsIslandLayoutMode.label(context),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(subtitleRes),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+            val twsPreviewModel = if (previewModel.isTws) previewModel else HeadphoneModel.REDMI_BUDS_5_PRO
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TwsIslandLayoutMode.entries.forEach { mode ->
+                    TwsLayoutOptionCard(
+                        context = context,
+                        model = twsPreviewModel,
+                        displayMode = displayMode,
+                        ancMode = ancMode,
+                        colorTheme = colorTheme,
+                        layoutMode = mode,
+                        isLiveUpdatesMode = isLiveUpdatesMode,
+                        accentColor = accentColor,
+                        selected = twsIslandLayoutMode == mode,
+                        onClick = { onTwsIslandLayoutModeChange(mode) }
                     )
                 }
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
             }
         }
     }
@@ -2134,24 +2108,8 @@ private fun AppearanceTabContent(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = allAppearanceCards,
-        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 110f, 340f) else listOf(380f, 220f, 130f, 110f)
+        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 210f, 340f) else listOf(380f, 220f, 130f, 210f)
     )
-
-    if (showTwsLayoutOverlay) {
-        val twsPreviewModel = if (previewModel.isTws) previewModel else HeadphoneModel.REDMI_BUDS_5_PRO
-        TwsLayoutOverlayDialog(
-            context = context,
-            model = twsPreviewModel,
-            displayMode = displayMode,
-            ancMode = ancMode,
-            colorTheme = colorTheme,
-            selectedMode = twsIslandLayoutMode,
-            isLiveUpdatesMode = isLiveUpdatesMode,
-            accentColor = accentColor,
-            onSelectMode = { onTwsIslandLayoutModeChange(it) },
-            onDismiss = { showTwsLayoutOverlay = false }
-        )
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -2206,6 +2164,11 @@ private fun SettingsTabContent(
     supportsSideNav: Boolean = layoutColumns >= 2
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
+    var showTestModelOverlay by remember { mutableStateOf(false) }
+    var showNavBarOverlay by remember { mutableStateOf(false) }
+    val selectedTestModel = remember(testModeModelPref) {
+        HeadphoneModel.fromPref(testModeModelPref) ?: HeadphoneModel.ACCENTUM_PLUS
+    }
     val activeVendor = DesignSystem.resolveVendor(effectiveTheme, systemInfo)
     val designPack = remember(activeVendor) { DesignAssets.forVendor(activeVendor) }
     val canPromote = LiveUpdatesCompat.canPostPromotedNotifications(context)
@@ -2286,77 +2249,68 @@ private fun SettingsTabContent(
                 AppUiTheme.ONE_UI -> oneUiFloatingBarEnabled
                 else -> false
             }
-            if (showFloatingToggle) {
-                val onFloatChange: (Boolean) -> Unit = when (effectiveTheme) {
-                    AppUiTheme.HYPER_OS -> onHyperOsFloatingBarChange
-                    AppUiTheme.MATERIAL_YOU -> onExpressiveFloatingBarChange
-                    else -> onOneUiFloatingBarChange
+            if (showFloatingToggle || supportsSideNav) {
+                val effectiveSelectedPos = if (!isFloatChecked && floatingBarPosition == FloatingBarPosition.BOTTOM) {
+                    FloatingBarPosition.LEFT
+                } else {
+                    floatingBarPosition
+                }
+                val posLabel = when (effectiveSelectedPos) {
+                    FloatingBarPosition.LEFT -> stringResource(R.string.floating_nav_pos_left)
+                    FloatingBarPosition.RIGHT -> stringResource(R.string.floating_nav_pos_right)
+                    FloatingBarPosition.BOTTOM -> stringResource(R.string.floating_nav_pos_bottom)
                 }
                 val baseSub = when (effectiveTheme) {
                     AppUiTheme.HYPER_OS -> stringResource(R.string.floating_nav_sub_hyperos)
                     AppUiTheme.MATERIAL_YOU -> stringResource(R.string.floating_nav_sub_m3e)
                     else -> stringResource(R.string.floating_nav_sub_oneui)
                 }
+                val navSummary = if (supportsSideNav) {
+                    if (isFloatChecked) "${stringResource(R.string.floating_nav_title)} · $posLabel" else posLabel
+                } else {
+                    baseSub
+                }
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
                     color = themeDividerCol,
                     thickness = 0.7.dp
                 )
-                ToggleRow(
-                    title = stringResource(R.string.floating_nav_title),
-                    subtitle = baseSub,
-                    checked = isFloatChecked,
-                    onCheckedChange = onFloatChange
-                )
-            }
-
-            // Separate Navigation Position item — shown ONLY on wide non-portrait screens where side navigation is supported
-            if (supportsSideNav) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = themeDividerCol,
-                    thickness = 0.7.dp
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+                        .clickable { showNavBarOverlay = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = stringResource(R.string.nav_position_title),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = if (supportsSideNav) stringResource(R.string.nav_position_title) else stringResource(R.string.floating_nav_title),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = navSummary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
-                    val posOptions = if (isFloatChecked) {
-                        listOf(
-                            FloatingBarPosition.LEFT to stringResource(R.string.floating_nav_pos_left),
-                            FloatingBarPosition.BOTTOM to stringResource(R.string.floating_nav_pos_bottom),
-                            FloatingBarPosition.RIGHT to stringResource(R.string.floating_nav_pos_right)
-                        )
-                    } else {
-                        listOf(
-                            FloatingBarPosition.LEFT to stringResource(R.string.floating_nav_pos_left),
-                            FloatingBarPosition.RIGHT to stringResource(R.string.floating_nav_pos_right)
-                        )
-                    }
-                    val effectiveSelectedPos = if (!isFloatChecked && floatingBarPosition == FloatingBarPosition.BOTTOM) {
-                        FloatingBarPosition.LEFT
-                    } else {
-                        floatingBarPosition
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        posOptions.forEach { (pos, label) ->
-                            ThemedChip(
-                                selected = effectiveSelectedPos == pos,
-                                onClick = { onFloatingBarPositionChange(pos) },
-                                label = label,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -2420,40 +2374,10 @@ private fun SettingsTabContent(
                         )
                         if (testModeEnabled && testModeToggleEnabled) {
                             Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(
-                                    HeadphoneModel.ACCENTUM_PLUS to "ACCENTUM Plus",
-                                    HeadphoneModel.REDMI_BUDS_5_PRO to "Redmi Buds 5 Pro"
-                                ).forEach { (demoModel, chipLabel) ->
-                                    val isSel = testModeModelPref == demoModel.prefValue
-                                    Surface(
-                                        onClick = { onTestModeModelChange(demoModel.prefValue) },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isSel) accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isSel) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                        )
-                                    ) {
-                                        Text(
-                                            text = chipLabel,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            color = if (isSel) accentColor else MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
+                            TestModeModelRow(
+                                selectedModel = selectedTestModel,
+                                onClick = { showTestModelOverlay = true }
+                            )
                         }
                     }
                 },
@@ -2559,40 +2483,10 @@ private fun SettingsTabContent(
             )
                         if (testModeEnabled && testModeToggleEnabled) {
                             Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(
-                                    HeadphoneModel.ACCENTUM_PLUS to "ACCENTUM Plus",
-                                    HeadphoneModel.REDMI_BUDS_5_PRO to "Redmi Buds 5 Pro"
-                                ).forEach { (demoModel, chipLabel) ->
-                                    val isSel = testModeModelPref == demoModel.prefValue
-                                    Surface(
-                                        onClick = { onTestModeModelChange(demoModel.prefValue) },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isSel) accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isSel) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                        )
-                                    ) {
-                                        Text(
-                                            text = chipLabel,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            color = if (isSel) accentColor else MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
+                            TestModeModelRow(
+                                selectedModel = selectedTestModel,
+                                onClick = { showTestModelOverlay = true }
+                            )
                         }
             if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
             else Spacer(Modifier.height(12.dp))
@@ -3178,6 +3072,48 @@ private fun SettingsTabContent(
             else -> null
         }
     )
+
+    if (showTestModelOverlay) {
+        TestModeModelOverlayDialog(
+            selectedModel = selectedTestModel,
+            accentColor = accentColor,
+            onSelectModel = { onTestModeModelChange(it.prefValue) },
+            onDismiss = { showTestModelOverlay = false }
+        )
+    }
+
+    if (showNavBarOverlay) {
+        val showFloatingToggle = effectiveTheme == AppUiTheme.HYPER_OS ||
+            effectiveTheme == AppUiTheme.MATERIAL_YOU ||
+            (effectiveTheme == AppUiTheme.ONE_UI && supportsSideNav)
+        val isFloatChecked = when (effectiveTheme) {
+            AppUiTheme.HYPER_OS -> hyperOsFloatingBarEnabled
+            AppUiTheme.MATERIAL_YOU -> expressiveFloatingBarEnabled
+            AppUiTheme.ONE_UI -> oneUiFloatingBarEnabled
+            else -> false
+        }
+        val onFloatChange: (Boolean) -> Unit = when (effectiveTheme) {
+            AppUiTheme.HYPER_OS -> onHyperOsFloatingBarChange
+            AppUiTheme.MATERIAL_YOU -> onExpressiveFloatingBarChange
+            else -> onOneUiFloatingBarChange
+        }
+        val floatSub = when (effectiveTheme) {
+            AppUiTheme.HYPER_OS -> stringResource(R.string.floating_nav_sub_hyperos)
+            AppUiTheme.MATERIAL_YOU -> stringResource(R.string.floating_nav_sub_m3e)
+            else -> stringResource(R.string.floating_nav_sub_oneui)
+        }
+        NavigationBarOverlayDialog(
+            showFloatingToggle = showFloatingToggle,
+            isFloatingEnabled = isFloatChecked,
+            floatingSubtitle = floatSub,
+            onFloatingChange = onFloatChange,
+            supportsSideNav = supportsSideNav,
+            selectedPosition = floatingBarPosition,
+            onPositionChange = onFloatingBarPositionChange,
+            accentColor = accentColor,
+            onDismiss = { showNavBarOverlay = false }
+        )
+    }
 }
 
 @Composable
@@ -3832,96 +3768,292 @@ private fun AodStyleOptionCard(
 }
 
 @Composable
-private fun TwsLayoutOverlayDialog(
-    context: Context,
-    model: HeadphoneModel,
-    displayMode: BatteryDisplayMode,
-    ancMode: AncMode,
-    colorTheme: BatteryColorTheme,
-    selectedMode: TwsIslandLayoutMode,
-    isLiveUpdatesMode: Boolean,
+private fun TestModeModelRow(
+    selectedModel: HeadphoneModel,
+    onClick: () -> Unit
+) {
+    val caseWord = stringResource(R.string.tws_case_short)
+    val subtitleText = if (selectedModel.isTws) {
+        "TWS · L / $caseWord / R"
+    } else {
+        "Over-ear"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0A0D13))
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = selectedModel.imageRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = selectedModel.displayName,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitleText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun TestModeModelOverlayDialog(
+    selectedModel: HeadphoneModel,
     accentColor: Color,
-    onSelectMode: (TwsIslandLayoutMode) -> Unit,
+    onSelectModel: (HeadphoneModel) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val isSplit = selectedMode == TwsIslandLayoutMode.SPLIT_BUDS
-    val effectiveSplitMode = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT
+    val caseWord = stringResource(R.string.tws_case_short)
+    val demoModels = listOf(
+        HeadphoneModel.ACCENTUM_PLUS,
+        HeadphoneModel.REDMI_BUDS_5_PRO
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 420.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(28.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.status_test_mode),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // Live headphone preview at the top
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF07090D))
+                    .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = selectedModel.imageRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(96.dp)
+                )
+                Text(
+                    text = selectedModel.displayName,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFF151C28))
+                        .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (selectedModel.isTws) {
+                            "L 88% · $caseWord 64% · R 82%"
+                        } else {
+                            "84% · ANC · aptX Adaptive"
+                        },
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = if (selectedModel.isTws) "TWS · ANC · LDAC" else "Over-ear",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+
+            // Selectable test models below
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                demoModels.forEach { demoModel ->
+                    val selected = selectedModel == demoModel
+                    val sub = if (demoModel.isTws) {
+                        "TWS · L / $caseWord / R · ANC"
+                    } else {
+                        "Over-ear · ANC"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) accentColor else Color(0x22FFFFFF),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .clickable { onSelectModel(demoModel) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF0A0D13))
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = demoModel.imageRes),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = demoModel.displayName,
+                                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = sub,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationBarOverlayDialog(
+    showFloatingToggle: Boolean,
+    isFloatingEnabled: Boolean,
+    floatingSubtitle: String,
+    onFloatingChange: (Boolean) -> Unit,
+    supportsSideNav: Boolean,
+    selectedPosition: FloatingBarPosition,
+    onPositionChange: (FloatingBarPosition) -> Unit,
+    accentColor: Color,
+    onDismiss: () -> Unit
+) {
+    val effectivePos = if (!supportsSideNav) {
+        FloatingBarPosition.BOTTOM
+    } else if (!isFloatingEnabled && selectedPosition == FloatingBarPosition.BOTTOM) {
+        FloatingBarPosition.LEFT
     } else {
-        displayMode
+        selectedPosition
     }
-    val liveIconBmp = remember(model, displayMode, colorTheme, isSplit) {
-        HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
-            context = context,
-            model = model,
-            mode = displayMode,
-            batteryPercent = 82,
-            isConnected = true,
-            colorTheme = colorTheme,
-            sizePx = 128,
-            leftBattery = if (isSplit) 88 else -1,
-            rightBattery = if (isSplit) 82 else -1,
-            isTwsSplit = isSplit
-        ).asImageBitmap()
-    }
-    val leftBudBmp = remember(model, effectiveSplitMode, colorTheme) {
-        when (effectiveSplitMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(88, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(88, colorTheme)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(88, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
-            else ->
-                HeadphoneIconRenderer.createSingleBudBadgeBitmap(
-                    context = context,
-                    budResId = model.effectiveLeftBudRes,
-                    batteryPercentForRing = 88,
-                    colorTheme = colorTheme,
-                    sizePx = 128
-                )
-        }.asImageBitmap()
-    }
-    val rightBudBmp = remember(model, effectiveSplitMode, colorTheme) {
-        when (effectiveSplitMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(82, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(82, colorTheme)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
-            else ->
-                HeadphoneIconRenderer.createSingleBudBadgeBitmap(
-                    context = context,
-                    budResId = model.effectiveRightBudRes,
-                    batteryPercentForRing = 82,
-                    colorTheme = colorTheme,
-                    sizePx = 128
-                )
-        }.asImageBitmap()
-    }
-    val compactLeftBmp = remember(model, displayMode, colorTheme) {
-        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
-            context = context,
-            model = model,
-            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) 82 else null,
-            colorTheme = colorTheme,
-            sizePx = 128
-        ).asImageBitmap()
-    }
-    val compactRightBmp = remember(displayMode, colorTheme) {
-        when (displayMode) {
-            BatteryDisplayMode.HYPER_OS_BATTERY ->
-                HeadphoneIconRenderer.createHyperOsBatteryBitmap(82, colorTheme)
-            BatteryDisplayMode.ONE_UI_BATTERY ->
-                HeadphoneIconRenderer.createOneUiBatteryBitmap(82, colorTheme)
-            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
-                HeadphoneIconRenderer.createPercentTextBitmap(82, colorTheme, 128)
-            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
-            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
-        }.asImageBitmap()
+    val posOptions = if (isFloatingEnabled) {
+        listOf(
+            FloatingBarPosition.LEFT to stringResource(R.string.floating_nav_pos_left),
+            FloatingBarPosition.BOTTOM to stringResource(R.string.floating_nav_pos_bottom),
+            FloatingBarPosition.RIGHT to stringResource(R.string.floating_nav_pos_right)
+        )
+    } else {
+        listOf(
+            FloatingBarPosition.LEFT to stringResource(R.string.floating_nav_pos_left),
+            FloatingBarPosition.RIGHT to stringResource(R.string.floating_nav_pos_right)
+        )
     }
 
     Dialog(
@@ -3946,7 +4078,7 @@ private fun TwsLayoutOverlayDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = stringResource(R.string.section_tws_island),
+                    text = if (supportsSideNav) stringResource(R.string.nav_position_title) else stringResource(R.string.floating_nav_title),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
@@ -3968,175 +4100,209 @@ private fun TwsLayoutOverlayDialog(
                 }
             }
 
-            // Live preview banner at the top
-            Column(
+            // Live device & navigation bar preview at the top
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color(0xFF07090D))
                     .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 16.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(vertical = 18.dp, horizontal = 16.dp),
+                contentAlignment = Alignment.Center
             ) {
-                if (isLiveUpdatesMode) {
-                    val chipText = if (isSplit) {
-                        when (displayMode) {
-                            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                                if (model.supportsAnc) "88|82 ${stringResource(ancMode.shortLabelRes)}" else "L88 R82"
-                            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                                if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "L88 R82"
-                            else -> "L88 R82"
+                val frameW = if (supportsSideNav) 224.dp else 132.dp
+                val frameH = if (supportsSideNav) 136.dp else 174.dp
+                Box(
+                    modifier = Modifier
+                        .width(frameW)
+                        .height(frameH)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF10141C))
+                        .border(1.5.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
+                ) {
+                    // Mock content cards inside the preview screen
+                    val contentStartPad = if (supportsSideNav && effectivePos == FloatingBarPosition.LEFT) 42.dp else 12.dp
+                    val contentEndPad = if (supportsSideNav && effectivePos == FloatingBarPosition.RIGHT) 42.dp else 12.dp
+                    val contentBottomPad = if (effectivePos == FloatingBarPosition.BOTTOM) 42.dp else 12.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = contentStartPad, end = contentEndPad, top = 12.dp, bottom = contentBottomPad),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF1A202C))
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(0.85f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1A202C))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1A202C))
+                            )
+                        }
+                    }
+
+                    // Live Navigation Bar / Side Rail mockup
+                    val navIcons = listOf(
+                        Icons.Rounded.Headphones,
+                        Icons.Rounded.Palette,
+                        Icons.Rounded.Settings
+                    )
+                    if (effectivePos == FloatingBarPosition.BOTTOM) {
+                        val barModifier = if (isFloatingEnabled) {
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 8.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E2634))
+                                .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        } else {
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(Color(0xFF181E2A))
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        }
+                        Row(
+                            modifier = barModifier,
+                            horizontalArrangement = if (isFloatingEnabled) Arrangement.spacedBy(10.dp) else Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            navIcons.forEachIndexed { idx, icon ->
+                                val active = idx == 0
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) accentColor.copy(alpha = 0.28f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (active) accentColor else Color(0xFF94A3B8),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
                         }
                     } else {
-                        when (displayMode) {
-                            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-                                if (model.supportsAnc) "82% ${stringResource(ancMode.shortLabelRes)}" else "82%"
-                            BatteryDisplayMode.INSIDE_RING_ONLY ->
-                                if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "82%"
-                            else -> "82%"
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFF1A2232))
-                            .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            bitmap = liveIconBmp,
-                            contentDescription = null,
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = chipText,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                    Text(
-                        text = "L 88% · ${stringResource(R.string.tws_case_short)} 64% · R 82%",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp,
-                        maxLines = 1
-                    )
-                } else {
-                    val isWidePill = effectiveSplitMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-                        effectiveSplitMode == BatteryDisplayMode.ONE_UI_BATTERY
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(Color(0xFF000000))
-                            .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(28.dp))
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (isSplit) {
-                            val leftLabel = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) "88%" else "L"
-                            val rightLabel = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) "82%" else "R"
-                            Image(
-                                bitmap = leftBudBmp,
-                                contentDescription = null,
-                                modifier = if (isWidePill) Modifier.width(42.dp).height(26.dp) else Modifier.size(28.dp)
-                            )
-                            Text(leftLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF151922))
-                            )
-                            Text(rightLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Image(
-                                bitmap = rightBudBmp,
-                                contentDescription = null,
-                                modifier = if (isWidePill) Modifier.width(42.dp).height(26.dp) else Modifier.size(28.dp)
-                            )
+                        val isLeft = effectivePos == FloatingBarPosition.LEFT
+                        val railAlign = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
+                        val railModifier = if (isFloatingEnabled) {
+                            Modifier
+                                .align(railAlign)
+                                .padding(horizontal = 7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E2634))
+                                .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+                                .padding(horizontal = 5.dp, vertical = 8.dp)
                         } else {
-                            val isCompactWide = displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
-                                displayMode == BatteryDisplayMode.ONE_UI_BATTERY
-                            Image(
-                                bitmap = compactLeftBmp,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
-                                Text("82%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Modifier
+                                .align(railAlign)
+                                .fillMaxHeight()
+                                .background(Color(0xFF181E2A))
+                                .padding(horizontal = 7.dp, vertical = 12.dp)
+                        }
+                        Column(
+                            modifier = railModifier,
+                            verticalArrangement = if (isFloatingEnabled) Arrangement.spacedBy(8.dp) else Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            navIcons.forEachIndexed { idx, icon ->
+                                val active = idx == 0
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) accentColor.copy(alpha = 0.28f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (active) accentColor else Color(0xFF94A3B8),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF151922))
-                            )
-                            Image(
-                                bitmap = compactRightBmp,
-                                contentDescription = null,
-                                modifier = if (isCompactWide) Modifier.width(44.dp).height(26.dp) else Modifier.size(28.dp)
-                            )
                         }
                     }
-                    Text(
-                        text = model.displayName,
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp,
-                        maxLines = 1
+                }
+            }
+
+            // Floating bar toggle inside overlay
+            if (showFloatingToggle) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    ToggleRow(
+                        title = stringResource(R.string.floating_nav_title),
+                        subtitle = floatingSubtitle,
+                        checked = isFloatingEnabled,
+                        onCheckedChange = onFloatingChange
                     )
                 }
             }
 
-            // Selectable options below
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TwsIslandLayoutMode.entries.forEach { mode ->
-                    val selected = selectedMode == mode
-                    val subtitleRes = if (mode == TwsIslandLayoutMode.SPLIT_BUDS) {
-                        R.string.tws_layout_split_sub
-                    } else {
-                        R.string.tws_layout_compact_sub
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) accentColor else Color(0x22FFFFFF),
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .clickable { onSelectMode(mode) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            // Position options (shown on wide screens supporting side navigation)
+            if (supportsSideNav) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    posOptions.forEach { (pos, label) ->
+                        val selected = effectivePos == pos
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) accentColor else Color(0x22FFFFFF),
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                                .clickable { onPositionChange(pos) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                text = mode.label(context),
+                                text = label,
                                 color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(subtitleRes),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp
-                            )
-                        }
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -4150,8 +4316,10 @@ private fun TwsLayoutOptionCard(
     context: Context,
     model: HeadphoneModel,
     displayMode: BatteryDisplayMode,
+    ancMode: AncMode = AncMode.ANC,
     colorTheme: BatteryColorTheme,
     layoutMode: TwsIslandLayoutMode,
+    isLiveUpdatesMode: Boolean = false,
     accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit
@@ -4270,7 +4438,63 @@ private fun TwsLayoutOptionCard(
         }
 
         // Mini-pill preview
-        Row(
+        if (isLiveUpdatesMode) {
+            val isSplit = layoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+            val liveIconBmp = remember(model, displayMode, colorTheme, isSplit) {
+                HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
+                    context = context,
+                    model = model,
+                    mode = displayMode,
+                    batteryPercent = 82,
+                    isConnected = true,
+                    colorTheme = colorTheme,
+                    sizePx = 128,
+                    leftBattery = if (isSplit) 88 else -1,
+                    rightBattery = if (isSplit) 82 else -1,
+                    isTwsSplit = isSplit
+                ).asImageBitmap()
+            }
+            val liveChipText = if (isSplit) {
+                when (displayMode) {
+                    BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                        if (model.supportsAnc) "88|82 ${stringResource(ancMode.shortLabelRes)}" else "L88 R82"
+                    BatteryDisplayMode.INSIDE_RING_ONLY ->
+                        if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "L88 R82"
+                    else -> "L88 R82"
+                }
+            } else {
+                when (displayMode) {
+                    BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                        if (model.supportsAnc) "82% ${stringResource(ancMode.shortLabelRes)}" else "82%"
+                    BatteryDisplayMode.INSIDE_RING_ONLY ->
+                        if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "82%"
+                    else -> "82%"
+                }
+            }
+            val pillColor = if (LocalAppUiTheme.current == AppUiTheme.ONE_UI) Color(0xFF1E293B) else Color(0xFF141821)
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(pillColor)
+                    .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    bitmap = liveIconBmp,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = liveChipText,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        } else Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color(0xFF000000))
