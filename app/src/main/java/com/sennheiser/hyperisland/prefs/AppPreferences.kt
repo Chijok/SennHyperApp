@@ -419,6 +419,6 @@ class AppPreferences(context: Context) {
             "marshall major", "marshall minor", "marshall motif", "anker", "ugreen",
             "baseus", "edifier", "moondrop", "1more", "shokz", "sennheiser", "sony", "jbl"
         )
-        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco,Redmi Buds,Xiaomi Buds,WF-1000XM,LinkBuds,MOMENTUM TW,MOMENTUM True Wireless,ACCENTUM TW,ACCENTUM True Wireless,Liberty 4 NC"
+        const val DEFAULT_NAME_FILTER = "ACCENTUM Plus,ACCENTUM,MOMENTUM 4,MOMENTUM 5,MOMENTUM,Sennheiser,Space One,Space One Pro,Space 2,Space 2 Pro,Space Q45,soundcore,WH-1000XM,WH-CH730N,WH-CH720N,WH-CH710N,WH-CH700N,WH-CH530,WH-CH520,WH-CH,JBL Tour One,JBL Live 770,JBL Live 670,JBL Tune 780,JBL Tune 770,JBL Tune 730,JBL Tune 720,HOCO W35,HOCO W45,HOCO W55,HOCO W65,Hoco,Redmi Buds,Xiaomi Buds,WF-1000XM,LinkBuds,MOMENTUM TW,MOMENTUM True Wireless,ACCENTUM TW,ACCENTUM True Wireless,Liberty 4 NC,Liberty 4,Space A40,P40i,WF-C710N,WF-C700N,WF-C510,JBL Tour Pro,JBL Live Beam,JBL Tune Beam"
     }
 }
