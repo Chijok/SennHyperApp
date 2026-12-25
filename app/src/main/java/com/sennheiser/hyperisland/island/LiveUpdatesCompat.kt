@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.util.Log
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 
 /**
  * Wires ongoing headphone notifications into Android 16/17 Live Updates and Samsung One UI 7/8/9 Now Bar
@@ -59,20 +60,44 @@ object LiveUpdatesCompat {
         runCatching { context.startActivity(fallback) }
     }
 
-    fun formatCriticalText(context: Context, mode: BatteryDisplayMode, state: HeadphoneState): String {
+    fun formatTwsBatteryLine(context: Context, state: HeadphoneState): String {
+        return buildList {
+            if (state.leftBattery in 0..100) add("L ${state.leftBattery}%${if (state.leftCharging) "⚡" else ""}")
+            if (state.caseBattery in 0..100) add("${context.getString(R.string.tws_case_short)} ${state.caseBattery}%${if (state.caseCharging) "⚡" else ""}")
+            if (state.rightBattery in 0..100) add("R ${state.rightBattery}%${if (state.rightCharging) "⚡" else ""}")
+        }.joinToString(" · ")
+    }
+
+    fun formatCriticalText(
+        context: Context,
+        mode: BatteryDisplayMode,
+        state: HeadphoneState,
+        twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS
+    ): String {
         if (!state.isConnected) return "✕"
-        val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
+        val isSplitTws = state.hasTwsSplitBattery && twsLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS &&
+            state.leftBattery in 0..100 && state.rightBattery in 0..100
+        val effMin = state.effectiveMinBattery
+        val batteryPart = when {
+            isSplitTws -> "L${state.leftBattery} R${state.rightBattery}"
+            effMin in 0..100 -> "${effMin}%"
+            state.model.supportsAnc -> state.ancDisplayShortLabel(context)
+            else -> "—"
+        }
         return when (mode) {
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
-                if (state.model.supportsAnc && state.batteryLevel in 0..100) {
-                    "${state.batteryLevel}% ${state.ancDisplayShortLabel(context)}"
+                if (state.model.supportsAnc && isSplitTws) {
+                    "${state.leftBattery}|${state.rightBattery} ${state.ancDisplayShortLabel(context)}"
+                } else if (state.model.supportsAnc && effMin in 0..100) {
+                    "${effMin}% ${state.ancDisplayShortLabel(context)}"
                 } else {
                     batteryPart
                 }
             }
             BatteryDisplayMode.INSIDE_RING_ONLY -> {
                 if (state.model.supportsAnc) state.ancDisplayShortLabel(context)
-                else if (state.batteryLevel in 0..100) context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)
+                else if (isSplitTws) "L${state.leftBattery} R${state.rightBattery}"
+                else if (effMin in 0..100) context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)
                 else batteryPart
             }
             else -> batteryPart
@@ -87,6 +112,7 @@ object LiveUpdatesCompat {
         enableNowBar: Boolean,
         useCompactStyle: Boolean = true,
         displayMode: BatteryDisplayMode = BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT,
+        twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
         smallIcon: Icon? = null,
         trackerIcon: Icon? = null,
         barColor: Int = 0xFF3E91FF.toInt()
@@ -118,22 +144,36 @@ object LiveUpdatesCompat {
             builder.setContentText(secondarySubtitle)
             applyPlatformPromotion(builder, criticalText)
         } else {
-            val batteryPart = if (state.batteryLevel in 0..100) "${state.batteryLevel}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
-            criticalText = formatCriticalText(context, displayMode, state)
+            val effMin = state.effectiveMinBattery
+            val batteryPart = if (effMin in 0..100) "${effMin}%" else if (state.model.supportsAnc) state.ancDisplayShortLabel(context) else "—"
+            val twsLine = if (state.hasTwsSplitBattery) formatTwsBatteryLine(context, state) else ""
+            criticalText = formatCriticalText(context, displayMode, state, twsLayoutMode)
 
             if (useCompactStyle) {
-                // Compact Live Update: truly 1-line body (no redundant ANC text since buttons already show active dot)
-                primaryTitle = batteryPart
+                // Compact Live Update: TWS shows L/Case/R in title, over-ear shows single %
+                primaryTitle = twsLine.ifBlank { batteryPart }
                 secondarySubtitle = buildString {
                     append(state.model.displayName)
                     if (state.effectiveCodecLabel.isNotBlank()) append(" · ${state.effectiveCodecLabel}")
                 }
                 builder.setContentTitle(primaryTitle)
                 builder.setContentText(secondarySubtitle)
+            } else if (twsLine.isNotBlank()) {
+                // Expanded Live Update for TWS: Model title, Line 1 = L/Case/R, Line 2 = Codec · Runtime
+                primaryTitle = state.model.displayName
+                val runtimeLine = if (effMin in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
+                val metaLine = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
+                val twoLines = listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("\n")
+                secondarySubtitle = twsLine
+                builder.setContentTitle(primaryTitle)
+                builder.setContentText(twsLine)
+                if (twoLines.contains("\n")) {
+                    builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+                }
             } else {
-                // Expanded Live Update: battery + model in title, codec + estimated runtime in body (no redundant ANC text)
+                // Expanded Live Update for Over-Ear: battery + model in title, codec + estimated runtime in body
                 primaryTitle = "$batteryPart · ${state.model.displayName}"
-                val runtimeLine = if (state.batteryLevel in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
+                val runtimeLine = if (effMin in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
                 val singleLine = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
                 val twoLines = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
                 secondarySubtitle = singleLine

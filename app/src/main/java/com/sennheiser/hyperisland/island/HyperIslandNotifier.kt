@@ -298,14 +298,18 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         if (useLiveUpdates || useNowBar) {
+            val isLiveTwsSplit = state.hasTwsSplitBattery && prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
             val liveSmallBmp = HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
                 context = context,
                 model = state.model,
                 mode = displayMode,
-                batteryPercent = state.batteryLevel,
+                batteryPercent = state.effectiveMinBattery,
                 isConnected = state.isConnected,
                 colorTheme = colorTheme,
-                sizePx = 128
+                sizePx = 128,
+                leftBattery = state.leftBattery,
+                rightBattery = state.rightBattery,
+                isTwsSplit = isLiveTwsSplit
             )
             LiveUpdatesCompat.apply(
                 context = context,
@@ -315,6 +319,7 @@ class HyperIslandNotifier(private val context: Context) {
                 enableNowBar = useNowBar,
                 useCompactStyle = isLiveCompactStyle,
                 displayMode = displayMode,
+                twsLayoutMode = prefs.twsIslandLayoutMode,
                 smallIcon = Icon.createWithBitmap(liveSmallBmp),
                 trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
                 barColor = adaptiveBarColor

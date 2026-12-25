@@ -1031,15 +1031,6 @@ private fun QuickGenericAncRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ControlCenterModeButton(
-                label = stringResource(R.string.trans_label),
-                glyph = NoiseGlyphKind.AMBIENT,
-                materialIcon = Icons.Rounded.SurroundSound,
-                selected = ancMode == AncMode.TRANSPARENCY,
-                style = style,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelect(AncMode.TRANSPARENCY) }
-            )
-            ControlCenterModeButton(
                 label = stringResource(R.string.anc_tile_label),
                 glyph = NoiseGlyphKind.ANC,
                 materialIcon = Icons.Rounded.Hearing,
@@ -1047,6 +1038,15 @@ private fun QuickGenericAncRow(
                 style = style,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AncMode.ANC) }
+            )
+            ControlCenterModeButton(
+                label = stringResource(R.string.trans_label),
+                glyph = NoiseGlyphKind.AMBIENT,
+                materialIcon = Icons.Rounded.SurroundSound,
+                selected = ancMode == AncMode.TRANSPARENCY,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AncMode.TRANSPARENCY) }
             )
             ControlCenterModeButton(
                 label = stringResource(R.string.off_dot),

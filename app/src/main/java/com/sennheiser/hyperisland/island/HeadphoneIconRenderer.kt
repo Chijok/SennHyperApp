@@ -715,7 +715,10 @@ object HeadphoneIconRenderer {
         batteryPercent: Int,
         isConnected: Boolean,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        sizePx: Int = 128
+        sizePx: Int = 128,
+        leftBattery: Int = -1,
+        rightBattery: Int = -1,
+        isTwsSplit: Boolean = false
     ): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -854,14 +857,34 @@ object HeadphoneIconRenderer {
                 }
                 canvas.drawArc(oval, 0f, 360f, false, trackPaint)
 
-                val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = accent
-                    style = Paint.Style.STROKE
-                    strokeWidth = stroke
-                    strokeCap = Paint.Cap.ROUND
+                val useDualArc = isTwsSplit && leftBattery in 0..100 && rightBattery in 0..100
+                if (useDualArc) {
+                    val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = batteryColor(leftBattery, colorTheme)
+                        style = Paint.Style.STROKE
+                        strokeWidth = stroke
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = batteryColor(rightBattery, colorTheme)
+                        style = Paint.Style.STROKE
+                        strokeWidth = stroke
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    // Left semicircle (bottom-left up to top-left): start 106 deg, max sweep 148 deg
+                    canvas.drawArc(oval, 106f, (leftBattery.coerceIn(0, 100) / 100f) * 148f, false, leftPaint)
+                    // Right semicircle (bottom-right up to top-right): start 74 deg, max sweep -148 deg
+                    canvas.drawArc(oval, 74f, -(rightBattery.coerceIn(0, 100) / 100f) * 148f, false, rightPaint)
+                } else {
+                    val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accent
+                        style = Paint.Style.STROKE
+                        strokeWidth = stroke
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
+                    canvas.drawArc(oval, -90f, sweep, false, progPaint)
                 }
-                val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
-                canvas.drawArc(oval, -90f, sweep, false, progPaint)
             }
 
             BatteryDisplayMode.LEFT_TEXT_CLEAN_RING -> {
@@ -876,14 +899,32 @@ object HeadphoneIconRenderer {
                 }
                 canvas.drawArc(oval, 0f, 360f, false, trackPaint)
 
-                val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = accent
-                    style = Paint.Style.STROKE
-                    strokeWidth = stroke
-                    strokeCap = Paint.Cap.ROUND
+                val useDualArc = isTwsSplit && leftBattery in 0..100 && rightBattery in 0..100
+                if (useDualArc) {
+                    val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = batteryColor(leftBattery, colorTheme)
+                        style = Paint.Style.STROKE
+                        strokeWidth = stroke
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = batteryColor(rightBattery, colorTheme)
+                        style = Paint.Style.STROKE
+                        strokeWidth = stroke
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    canvas.drawArc(oval, 106f, (leftBattery.coerceIn(0, 100) / 100f) * 148f, false, leftPaint)
+                    canvas.drawArc(oval, 74f, -(rightBattery.coerceIn(0, 100) / 100f) * 148f, false, rightPaint)
+                } else {
+                    val progPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accent
+                        style = Paint.Style.STROKE
+                        strokeWidth = stroke
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
+                    canvas.drawArc(oval, -90f, sweep, false, progPaint)
                 }
-                val sweep = if (batteryPercent < 0) 270f else (clamped / 100f) * 360f
-                canvas.drawArc(oval, -90f, sweep, false, progPaint)
             }
 
             BatteryDisplayMode.INSIDE_RING_ONLY -> {

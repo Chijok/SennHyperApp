@@ -1921,6 +1921,7 @@ private fun AppearanceTabContent(
     layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
+    var showTwsLayoutOverlay by remember { mutableStateOf(false) }
 
     val appearanceCards = listOf<@Composable () -> Unit>(
         {
@@ -1952,6 +1953,7 @@ private fun AppearanceTabContent(
                         colorTheme = colorTheme,
                         accentColor = accentColor,
                         selected = effectiveSelectedMode == mode,
+                        twsLayoutMode = twsIslandLayoutMode,
                         onClick = { onDisplayModeChange(mode) }
                     )
                 } else {
@@ -1987,6 +1989,7 @@ private fun AppearanceTabContent(
                 colorTheme = colorTheme,
                 accentColor = accentColor,
                 selected = customExpandedEnabled,
+                twsLayoutMode = twsIslandLayoutMode,
                 onClick = { onCustomExpandedChange(true) }
             )
             ExpandedCardStyleVisual(
@@ -2001,6 +2004,7 @@ private fun AppearanceTabContent(
                 colorTheme = colorTheme,
                 accentColor = accentColor,
                 selected = !customExpandedEnabled,
+                twsLayoutMode = twsIslandLayoutMode,
                 onClick = { onCustomExpandedChange(false) }
             )
         }
@@ -2052,20 +2056,47 @@ private fun AppearanceTabContent(
 
     val twsLayoutCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.section_tws_island)) {
-            val twsPreviewModel = if (previewModel.isTws) previewModel else HeadphoneModel.REDMI_BUDS_5
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TwsIslandLayoutMode.entries.forEach { mode ->
-                    TwsLayoutOptionCard(
-                        context = context,
-                        model = twsPreviewModel,
-                        displayMode = displayMode,
-                        colorTheme = colorTheme,
-                        layoutMode = mode,
-                        accentColor = accentColor,
-                        selected = twsIslandLayoutMode == mode,
-                        onClick = { onTwsIslandLayoutModeChange(mode) }
+            val subtitleRes = if (twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS) {
+                R.string.tws_layout_split_sub
+            } else {
+                R.string.tws_layout_compact_sub
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
+                    .clickable { showTwsLayoutOverlay = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = twsIslandLayoutMode.label(context),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(subtitleRes),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
@@ -2103,8 +2134,24 @@ private fun AppearanceTabContent(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = allAppearanceCards,
-        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 210f, 340f) else listOf(380f, 220f, 130f, 210f)
+        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 110f, 340f) else listOf(380f, 220f, 130f, 110f)
     )
+
+    if (showTwsLayoutOverlay) {
+        val twsPreviewModel = if (previewModel.isTws) previewModel else HeadphoneModel.REDMI_BUDS_5_PRO
+        TwsLayoutOverlayDialog(
+            context = context,
+            model = twsPreviewModel,
+            displayMode = displayMode,
+            ancMode = ancMode,
+            colorTheme = colorTheme,
+            selectedMode = twsIslandLayoutMode,
+            isLiveUpdatesMode = isLiveUpdatesMode,
+            accentColor = accentColor,
+            onSelectMode = { onTwsIslandLayoutModeChange(it) },
+            onDismiss = { showTwsLayoutOverlay = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -3243,6 +3290,7 @@ private fun ExpandedCardStyleVisual(
     colorTheme: BatteryColorTheme,
     accentColor: Color,
     selected: Boolean,
+    twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
     onClick: () -> Unit
 ) {
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
@@ -3313,8 +3361,14 @@ private fun ExpandedCardStyleVisual(
                                 maxLines = 1
                             )
                             Spacer(Modifier.height(2.dp))
+                            val caseWord = stringResource(R.string.tws_case_short)
+                            val twsBatterySummary = "L 88% · $caseWord 64% · R 82%"
                             Text(
-                                text = if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}",
+                                text = if (model.isTws) {
+                                    if (!isNewStyle) twsBatterySummary else model.displayName
+                                } else {
+                                    if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}"
+                                },
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3322,7 +3376,14 @@ private fun ExpandedCardStyleVisual(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (!isNewStyle) {
+                                text = if (model.isTws) {
+                                    if (!isNewStyle) {
+                                        "${model.displayName} · $codecName"
+                                    } else {
+                                        val hrs = stringResource(R.string.hours_runtime_fmt, (82 / 100f * model.ratedHours).roundToInt())
+                                        "$twsBatterySummary\n$codecName · $hrs"
+                                    }
+                                } else if (!isNewStyle) {
                                     "${model.displayName} · $codecName"
                                 } else {
                                     stringResource(R.string.hours_runtime_fmt, (batteryLevel / 100f * model.ratedHours).roundToInt()).let { "$codecName\n$it" }
@@ -3584,25 +3645,40 @@ private fun LiveUpdateStyleOptionPill(
     colorTheme: BatteryColorTheme,
     accentColor: Color,
     selected: Boolean,
+    twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
     onClick: () -> Unit
 ) {
-    val iconBmp = remember(model, batteryLevel, mode, colorTheme) {
+    val isTwsSplit = model.isTws && twsLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+    val iconBmp = remember(model, batteryLevel, mode, colorTheme, isTwsSplit) {
         HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
             context = context,
             model = model,
             mode = mode,
-            batteryPercent = batteryLevel,
+            batteryPercent = if (isTwsSplit) 82 else batteryLevel,
             isConnected = true,
             colorTheme = colorTheme,
-            sizePx = 128
+            sizePx = 128,
+            leftBattery = if (isTwsSplit) 88 else -1,
+            rightBattery = if (isTwsSplit) 82 else -1,
+            isTwsSplit = isTwsSplit
         ).asImageBitmap()
     }
-    val chipText = when (mode) {
-        BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
-            if (model.supportsAnc) "$batteryLevel% ${stringResource(ancMode.shortLabelRes)}" else "$batteryLevel%"
-        BatteryDisplayMode.INSIDE_RING_ONLY ->
-            if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else stringResource(R.string.hours_approx_short_fmt, 30)
-        else -> "$batteryLevel%"
+    val chipText = if (isTwsSplit) {
+        when (mode) {
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                if (model.supportsAnc) "88|82 ${stringResource(ancMode.shortLabelRes)}" else "L88 R82"
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "L88 R82"
+            else -> "L88 R82"
+        }
+    } else {
+        when (mode) {
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                if (model.supportsAnc) "$batteryLevel% ${stringResource(ancMode.shortLabelRes)}" else "$batteryLevel%"
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else stringResource(R.string.hours_approx_short_fmt, 30)
+            else -> "$batteryLevel%"
+        }
     }
     val modeLabel = when (mode) {
         BatteryDisplayMode.HYPER_OS_BATTERY -> stringResource(R.string.display_hyperos_battery)
@@ -3751,6 +3827,320 @@ private fun AodStyleOptionCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun TwsLayoutOverlayDialog(
+    context: Context,
+    model: HeadphoneModel,
+    displayMode: BatteryDisplayMode,
+    ancMode: AncMode,
+    colorTheme: BatteryColorTheme,
+    selectedMode: TwsIslandLayoutMode,
+    isLiveUpdatesMode: Boolean,
+    accentColor: Color,
+    onSelectMode: (TwsIslandLayoutMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isSplit = selectedMode == TwsIslandLayoutMode.SPLIT_BUDS
+    val effectiveSplitMode = if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+        BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT
+    } else {
+        displayMode
+    }
+    val liveIconBmp = remember(model, displayMode, colorTheme, isSplit) {
+        HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
+            context = context,
+            model = model,
+            mode = displayMode,
+            batteryPercent = 82,
+            isConnected = true,
+            colorTheme = colorTheme,
+            sizePx = 128,
+            leftBattery = if (isSplit) 88 else -1,
+            rightBattery = if (isSplit) 82 else -1,
+            isTwsSplit = isSplit
+        ).asImageBitmap()
+    }
+    val leftBudBmp = remember(model, effectiveSplitMode, colorTheme) {
+        when (effectiveSplitMode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(88, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(88, colorTheme)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(88, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            else ->
+                HeadphoneIconRenderer.createSingleBudBadgeBitmap(
+                    context = context,
+                    budResId = model.effectiveLeftBudRes,
+                    batteryPercentForRing = 88,
+                    colorTheme = colorTheme,
+                    sizePx = 128
+                )
+        }.asImageBitmap()
+    }
+    val rightBudBmp = remember(model, effectiveSplitMode, colorTheme) {
+        when (effectiveSplitMode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(82, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(82, colorTheme)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+            else ->
+                HeadphoneIconRenderer.createSingleBudBadgeBitmap(
+                    context = context,
+                    budResId = model.effectiveRightBudRes,
+                    batteryPercentForRing = 82,
+                    colorTheme = colorTheme,
+                    sizePx = 128
+                )
+        }.asImageBitmap()
+    }
+    val compactLeftBmp = remember(model, displayMode, colorTheme) {
+        HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+            context = context,
+            model = model,
+            batteryPercentForRing = if (displayMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) 82 else null,
+            colorTheme = colorTheme,
+            sizePx = 128
+        ).asImageBitmap()
+    }
+    val compactRightBmp = remember(displayMode, colorTheme) {
+        when (displayMode) {
+            BatteryDisplayMode.HYPER_OS_BATTERY ->
+                HeadphoneIconRenderer.createHyperOsBatteryBitmap(82, colorTheme)
+            BatteryDisplayMode.ONE_UI_BATTERY ->
+                HeadphoneIconRenderer.createOneUiBatteryBitmap(82, colorTheme)
+            BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT ->
+                HeadphoneIconRenderer.createPercentTextBitmap(82, colorTheme, 128)
+            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = false, colorTheme = colorTheme, sizePx = 128)
+            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                HeadphoneIconRenderer.createBatteryRingBitmap(82, showTextInside = true, colorTheme = colorTheme, sizePx = 128)
+        }.asImageBitmap()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 420.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(28.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.section_tws_island),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // Live preview banner at the top
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF07090D))
+                    .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (isLiveUpdatesMode) {
+                    val chipText = if (isSplit) {
+                        when (displayMode) {
+                            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                                if (model.supportsAnc) "88|82 ${stringResource(ancMode.shortLabelRes)}" else "L88 R82"
+                            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                                if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "L88 R82"
+                            else -> "L88 R82"
+                        }
+                    } else {
+                        when (displayMode) {
+                            BatteryDisplayMode.LEFT_TEXT_CLEAN_RING ->
+                                if (model.supportsAnc) "82% ${stringResource(ancMode.shortLabelRes)}" else "82%"
+                            BatteryDisplayMode.INSIDE_RING_ONLY ->
+                                if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "82%"
+                            else -> "82%"
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF1A2232))
+                            .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            bitmap = liveIconBmp,
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = chipText,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = "L 88% · ${stringResource(R.string.tws_case_short)} 64% · R 82%",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                } else {
+                    val isWidePill = effectiveSplitMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                        effectiveSplitMode == BatteryDisplayMode.ONE_UI_BATTERY
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color(0xFF000000))
+                            .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(28.dp))
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isSplit) {
+                            val leftLabel = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) "88%" else "L"
+                            val rightLabel = if (effectiveSplitMode == BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT) "82%" else "R"
+                            Image(
+                                bitmap = leftBudBmp,
+                                contentDescription = null,
+                                modifier = if (isWidePill) Modifier.width(42.dp).height(26.dp) else Modifier.size(28.dp)
+                            )
+                            Text(leftLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF151922))
+                            )
+                            Text(rightLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Image(
+                                bitmap = rightBudBmp,
+                                contentDescription = null,
+                                modifier = if (isWidePill) Modifier.width(42.dp).height(26.dp) else Modifier.size(28.dp)
+                            )
+                        } else {
+                            val isCompactWide = displayMode == BatteryDisplayMode.HYPER_OS_BATTERY ||
+                                displayMode == BatteryDisplayMode.ONE_UI_BATTERY
+                            Image(
+                                bitmap = compactLeftBmp,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            if (displayMode == BatteryDisplayMode.LEFT_TEXT_CLEAN_RING) {
+                                Text("82%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF151922))
+                            )
+                            Image(
+                                bitmap = compactRightBmp,
+                                contentDescription = null,
+                                modifier = if (isCompactWide) Modifier.width(44.dp).height(26.dp) else Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = model.displayName,
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Selectable options below
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TwsIslandLayoutMode.entries.forEach { mode ->
+                    val selected = selectedMode == mode
+                    val subtitleRes = if (mode == TwsIslandLayoutMode.SPLIT_BUDS) {
+                        R.string.tws_layout_split_sub
+                    } else {
+                        R.string.tws_layout_compact_sub
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) accentColor else Color(0x22FFFFFF),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .clickable { onSelectMode(mode) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = mode.label(context),
+                                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(subtitleRes),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -4165,7 +4555,7 @@ private fun ColorThemeCard(
             .background(bgColor)
             .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -4183,11 +4573,12 @@ private fun ColorThemeCard(
         Text(
             text = title,
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
             textAlign = TextAlign.Center,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 2
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
