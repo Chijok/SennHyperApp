@@ -22,10 +22,15 @@ import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
  * Supports 4 card styles via [LiveCardStyle]:
  * - EXPANDED: battery-first title and 2-line BigTextStyle details.
  * - COMPACT: concise 1-line card.
- * - PROGRESS: Android 16+ Notification.ProgressStyle colored battery bar + tracker icon.
+ * - PROGRESS: Android 16+ Notification.ProgressStyle colored battery bar + minimal tracker thumb.
  * - METRICS: Android 17+ Notification.MetricStyle (3 native metrics on card & AOD, BigText fallback on API 36).
  */
 object LiveUpdatesCompat {
+
+    private sealed class MetricSpec(val label: String) {
+        class IntMetric(label: String, val value: Int, val unit: String? = null) : MetricSpec(label)
+        class TextMetric(label: String, val text: String) : MetricSpec(label)
+    }
 
     fun isPlatformLiveUpdatesSupported(): Boolean = Build.VERSION.SDK_INT >= 36
 
@@ -136,6 +141,7 @@ object LiveUpdatesCompat {
         val primaryTitle: String
         val secondarySubtitle: String
         val criticalText: String
+        var appliedNativeModernStyle = false
 
         if (!state.isConnected) {
             primaryTitle = context.getString(R.string.status_disconnected)
@@ -150,8 +156,8 @@ object LiveUpdatesCompat {
             val twsLine = if (state.hasTwsSplitBattery) formatTwsBatteryLine(context, state) else ""
             criticalText = formatCriticalText(context, displayMode, state, twsLayoutMode)
 
-            // ColorOS / OxygenOS / Realme UI 16 Live Alerts explicitly reads subText on the expanded card
-            if (enableLiveAlerts) {
+            // ColorOS / OxygenOS / Realme UI 16 Live Alerts & MetricStyle header subText
+            if (enableLiveAlerts || liveCardStyle == LiveCardStyle.METRICS) {
                 val liveSub = listOfNotNull(
                     state.effectiveCodecLabel.takeIf { it.isNotBlank() },
                     state.ancDisplayShortLabel(context).takeIf { state.model.supportsAnc }
@@ -192,6 +198,7 @@ object LiveUpdatesCompat {
                     } else {
                         false
                     }
+                    appliedNativeModernStyle = appliedProgress
                     if (!appliedProgress && twsLine.isNotBlank() && metaLine.isNotBlank()) {
                         builder.setStyle(Notification.BigTextStyle().bigText("$twsLine\n$metaLine"))
                     }
@@ -200,16 +207,15 @@ object LiveUpdatesCompat {
                     primaryTitle = state.model.displayName
                     secondarySubtitle = if (twsLine.isNotBlank()) twsLine else metaLine.ifBlank { batteryPart }
                     builder.setContentTitle(primaryTitle)
-                    builder.setContentText(secondarySubtitle)
-                    val metrics = buildList {
+                    val metrics = buildList<MetricSpec> {
                         if (state.hasTwsSplitBattery) {
-                            if (state.leftBattery in 0..100) add("L" to "${state.leftBattery}%")
-                            if (state.caseBattery in 0..100) add(context.getString(R.string.tws_case_short) to "${state.caseBattery}%")
-                            if (state.rightBattery in 0..100) add("R" to "${state.rightBattery}%")
+                            if (state.leftBattery in 0..100) add(MetricSpec.IntMetric("L", state.leftBattery, "%"))
+                            if (state.caseBattery in 0..100) add(MetricSpec.IntMetric(context.getString(R.string.tws_case_short), state.caseBattery, "%"))
+                            if (state.rightBattery in 0..100) add(MetricSpec.IntMetric("R", state.rightBattery, "%"))
                         } else {
-                            if (effMin in 0..100) add(context.getString(R.string.metric_battery_short) to "${effMin}%")
-                            if (state.effectiveCodecLabel.isNotBlank()) add(context.getString(R.string.metric_codec_short) to state.effectiveCodecLabel)
-                            if (effMin in 0..100) add(context.getString(R.string.metric_time_short) to context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft))
+                            if (effMin in 0..100) add(MetricSpec.IntMetric(context.getString(R.string.metric_battery_short), effMin, "%"))
+                            if (state.effectiveCodecLabel.isNotBlank()) add(MetricSpec.TextMetric(context.getString(R.string.metric_codec_short), state.effectiveCodecLabel))
+                            if (effMin in 0..100) add(MetricSpec.TextMetric(context.getString(R.string.metric_time_short), context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)))
                         }
                     }.take(3)
                     val appliedMetrics = if (metrics.isNotEmpty()) {
@@ -217,7 +223,9 @@ object LiveUpdatesCompat {
                     } else {
                         false
                     }
+                    appliedNativeModernStyle = appliedMetrics
                     if (!appliedMetrics) {
+                        builder.setContentText(secondarySubtitle)
                         val fallbackLines = if (twsLine.isNotBlank()) {
                             listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("\n")
                         } else {
@@ -261,19 +269,22 @@ object LiveUpdatesCompat {
                 if (enableNowBar) {
                     // Android 17 / One UI 9.0: keep high-contrast smallIcon instead of forcing app launcher icon in Now Bar
                     putBoolean("android.app.preferSmallIcon", true)
-                    // Legacy Samsung One UI 7/8 Ongoing Activity extras (retained for allowlisted/fallback builds)
-                    putInt("android.ongoingActivityNoti.style", 1)
-                    putString("android.ongoingActivityNoti.primaryInfo", primaryTitle)
-                    putString("android.ongoingActivityNoti.secondaryInfo", secondarySubtitle)
-                    putString("android.ongoingActivityNoti.chipExpandedText", criticalText)
-                    putInt("android.ongoingActivityNoti.chipBgColor", barColor)
-                    if (smallIcon != null) {
-                        putParcelable("android.ongoingActivityNoti.chipIcon", smallIcon)
+                    // Avoid attaching legacy One UI 7 style=1 extras when native ProgressStyle / MetricStyle is active,
+                    // so One UI 8/9 SystemUI routes through pure AOSP RON (mIsRon=true) instead of overriding the card template.
+                    if (!appliedNativeModernStyle) {
+                        putInt("android.ongoingActivityNoti.style", 1)
+                        putString("android.ongoingActivityNoti.primaryInfo", primaryTitle)
+                        putString("android.ongoingActivityNoti.secondaryInfo", secondarySubtitle)
+                        putString("android.ongoingActivityNoti.chipExpandedText", criticalText)
+                        putInt("android.ongoingActivityNoti.chipBgColor", barColor)
+                        if (smallIcon != null) {
+                            putParcelable("android.ongoingActivityNoti.chipIcon", smallIcon)
+                        }
+                        putString("android.ongoingActivityNoti.nowbarPrimaryInfo", primaryTitle)
+                        putString("android.ongoingActivityNoti.nowbarSecondaryInfo", secondarySubtitle)
+                        putInt("android.ongoingActivityNoti.actionType", 1)
+                        putInt("android.ongoingActivityNoti.actionPrimarySet", 0)
                     }
-                    putString("android.ongoingActivityNoti.nowbarPrimaryInfo", primaryTitle)
-                    putString("android.ongoingActivityNoti.nowbarSecondaryInfo", secondarySubtitle)
-                    putInt("android.ongoingActivityNoti.actionType", 1)
-                    putInt("android.ongoingActivityNoti.actionPrimarySet", 0)
                 }
             }
             builder.addExtras(extras)
@@ -307,34 +318,97 @@ object LiveUpdatesCompat {
             builder.setStyle(style as Notification.Style)
             true
         }.getOrElse {
-            Log.d(TAG, "ProgressStyle unavailable: ${it.message}")
+            Log.w(TAG, "ProgressStyle unavailable: ${it.javaClass.simpleName}: ${it.message}")
             false
         }
     }
 
+    private fun instantiateFixedInt(fixedIntCls: Class<*>, value: Int, unit: String?): Any? {
+        if (!unit.isNullOrBlank()) {
+            val twoArg = fixedIntCls.constructors.firstOrNull { c ->
+                val p = c.parameterTypes
+                p.size == 2 &&
+                    (p[0] == Int::class.javaPrimitiveType || p[0] == Integer::class.java) &&
+                    CharSequence::class.java.isAssignableFrom(p[1])
+            }
+            if (twoArg != null) return twoArg.newInstance(value, unit)
+        }
+        val oneArg = fixedIntCls.constructors.firstOrNull { c ->
+            val p = c.parameterTypes
+            p.size == 1 && (p[0] == Int::class.javaPrimitiveType || p[0] == Integer::class.java)
+        }
+        return oneArg?.newInstance(value)
+    }
+
+    private fun instantiateFixedText(fixedTextCls: Class<*>, text: String): Any? {
+        val oneArg = fixedTextCls.constructors.firstOrNull { c ->
+            val p = c.parameterTypes
+            p.size == 1 && CharSequence::class.java.isAssignableFrom(p[0])
+        }
+        if (oneArg != null) return oneArg.newInstance(text)
+        val twoArg = fixedTextCls.constructors.firstOrNull { c ->
+            val p = c.parameterTypes
+            p.size == 2 && CharSequence::class.java.isAssignableFrom(p[0])
+        }
+        return twoArg?.newInstance(text, null)
+    }
+
+    private fun instantiateMetric(metricCls: Class<*>, valueObj: Any, label: String): Any? {
+        val shortLabel = label.take(10)
+        // Prefer 2-arg Metric(MetricValue, CharSequence/String)
+        val twoArg = metricCls.constructors.firstOrNull { c ->
+            val p = c.parameterTypes
+            p.size == 2 && p[0].isInstance(valueObj) && CharSequence::class.java.isAssignableFrom(p[1])
+        }
+        if (twoArg != null) return twoArg.newInstance(valueObj, shortLabel)
+        // Fallback to 3-arg Metric(MetricValue, CharSequence/String, Int semanticStyle)
+        val threeArg = metricCls.constructors.firstOrNull { c ->
+            val p = c.parameterTypes
+            p.size == 3 && p[0].isInstance(valueObj) &&
+                CharSequence::class.java.isAssignableFrom(p[1]) &&
+                (p[2] == Int::class.javaPrimitiveType || p[2] == Integer::class.java)
+        }
+        return threeArg?.newInstance(valueObj, shortLabel, 0)
+    }
+
     private fun applyMetricStyle(
         builder: Notification.Builder,
-        metrics: List<Pair<String, String>>
+        metrics: List<MetricSpec>
     ): Boolean {
         if (Build.VERSION.SDK_INT < 36) return false
         return runCatching {
             val styleCls = Class.forName("android.app.Notification\$MetricStyle")
             val metricCls = Class.forName("android.app.Notification\$Metric")
-            val valueCls = Class.forName("android.app.Notification\$Metric\$MetricValue")
+            val fixedIntCls = Class.forName("android.app.Notification\$Metric\$FixedInt")
             val fixedTextCls = Class.forName("android.app.Notification\$Metric\$FixedText")
             val style = styleCls.getDeclaredConstructor().newInstance()
-            val fixedTextCtor = fixedTextCls.getDeclaredConstructor(CharSequence::class.java)
-            val metricCtor = metricCls.getDeclaredConstructor(valueCls, CharSequence::class.java)
-            val addMetricMethod = styleCls.getMethod("addMetric", metricCls)
-            metrics.take(3).forEach { (label, valueText) ->
-                val valueObj = fixedTextCtor.newInstance(valueText)
-                val metricObj = metricCtor.newInstance(valueObj, label.take(10))
-                addMetricMethod.invoke(style, metricObj)
+            val addMetricMethod = styleCls.methods.first { m ->
+                m.name == "addMetric" && m.parameterTypes.size == 1 && m.parameterTypes[0] == metricCls
+            }
+            var addedCount = 0
+            metrics.take(3).forEach { spec ->
+                val valueObj = when (spec) {
+                    is MetricSpec.IntMetric -> instantiateFixedInt(fixedIntCls, spec.value, spec.unit)
+                        ?: instantiateFixedText(fixedTextCls, "${spec.value}${spec.unit.orEmpty()}")
+                    is MetricSpec.TextMetric -> instantiateFixedText(fixedTextCls, spec.text)
+                }
+                if (valueObj != null) {
+                    val metricObj = instantiateMetric(metricCls, valueObj, spec.label)
+                    if (metricObj != null) {
+                        addMetricMethod.invoke(style, metricObj)
+                        addedCount++
+                    }
+                }
+            }
+            if (addedCount == 0) return false
+            runCatching {
+                styleCls.getMethod("setCriticalMetric", Int::class.javaPrimitiveType).invoke(style, 0)
             }
             builder.setStyle(style as Notification.Style)
+            Log.i(TAG, "MetricStyle applied cleanly ($addedCount metrics)")
             true
         }.getOrElse {
-            Log.d(TAG, "MetricStyle unavailable on this API level: ${it.message}")
+            Log.w(TAG, "MetricStyle unavailable: ${it.javaClass.simpleName}: ${it.message}")
             false
         }
     }
