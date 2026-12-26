@@ -276,7 +276,7 @@ class HyperIslandNotifier(private val context: Context) {
         val activeChannelId = if (useAnyPromotedLive) CHANNEL_ID_LIVE_UPDATES else CHANNEL_ID
 
         val builder = Notification.Builder(context, activeChannelId)
-            .setSmallIcon(R.drawable.ic_accentum_plus)
+            .setSmallIcon(if (state.model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus)
             .setContentTitle(fullModelTitle)
             .setContentText(richText)
             .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
@@ -332,7 +332,12 @@ class HyperIslandNotifier(private val context: Context) {
                 displayMode = displayMode,
                 twsLayoutMode = prefs.twsIslandLayoutMode,
                 smallIcon = Icon.createWithBitmap(liveSmallBmp),
-                trackerIcon = Icon.createWithBitmap(pillLeftBitmap),
+                trackerIcon = Icon.createWithBitmap(
+                    HeadphoneIconRenderer.createProgressTrackerBitmap(
+                        isCharging = state.leftCharging || state.rightCharging || state.caseCharging,
+                        barColor = adaptiveBarColor
+                    )
+                ),
                 barColor = adaptiveBarColor
             )
 

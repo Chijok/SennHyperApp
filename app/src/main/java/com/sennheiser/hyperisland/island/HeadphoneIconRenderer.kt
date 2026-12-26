@@ -729,6 +729,55 @@ object HeadphoneIconRenderer {
      * Uses real theme colors (preserved on ColorOS/OxygenOS) on a fully transparent canvas with crisp outlines
      * and hollow negative space so strict monochrome status bars (Pixel/One UI) also render sharp silhouettes.
      */
+    /**
+     * Minimal, high-contrast circular thumb for Android 16+ ProgressStyle tracker icon:
+     * clean white-core glowing dot (or bold white lightning bolt when charging), avoiding tiny muddy photos.
+     */
+    fun createProgressTrackerBitmap(
+        isCharging: Boolean,
+        barColor: Int,
+        sizePx: Int = 64
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val outerR = sizePx * 0.42f
+
+        val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = barColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, outerR, outerPaint)
+
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(90, 255, 255, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.055f
+        }
+        canvas.drawCircle(cx, cy, outerR - rimPaint.strokeWidth / 2f, rimPaint)
+
+        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        if (isCharging) {
+            val bolt = Path().apply {
+                moveTo(cx + sizePx * 0.04f, cy - sizePx * 0.24f)
+                lineTo(cx - sizePx * 0.14f, cy + sizePx * 0.02f)
+                lineTo(cx - sizePx * 0.01f, cy + sizePx * 0.02f)
+                lineTo(cx - sizePx * 0.05f, cy + sizePx * 0.24f)
+                lineTo(cx + sizePx * 0.14f, cy - sizePx * 0.02f)
+                lineTo(cx + sizePx * 0.01f, cy - sizePx * 0.02f)
+                close()
+            }
+            canvas.drawPath(bolt, corePaint)
+        } else {
+            canvas.drawCircle(cx, cy, sizePx * 0.19f, corePaint)
+        }
+        return bmp
+    }
+
     fun createLiveUpdateSmallIconBitmap(
         context: Context,
         model: HeadphoneModel,
@@ -756,7 +805,8 @@ object HeadphoneIconRenderer {
                 strokeWidth = stroke
             }
             canvas.drawCircle(cx, cy, r, ringPaint)
-            val iconDrawable = ContextCompat.getDrawable(context, R.drawable.ic_accentum_plus)?.mutate()
+            val statusGlyphRes = if (model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
+            val iconDrawable = ContextCompat.getDrawable(context, statusGlyphRes)?.mutate()
             if (iconDrawable != null) {
                 val inset = (sizePx * 0.24f).toInt()
                 iconDrawable.setTint(Color.parseColor("#DCE2EC"))
@@ -844,66 +894,18 @@ object HeadphoneIconRenderer {
             }
 
             BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT -> {
-                val stroke = sizePx * 0.095f
-                val inset = stroke / 2f + sizePx * 0.03f
+                val stroke = sizePx * 0.085f
+                val inset = stroke / 2f + sizePx * 0.025f
                 val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
-                val photoInset = stroke + sizePx * 0.07f
 
-                if (monochromeForM3e) {
-                    // Pure alpha silhouette inside ring for M3E monochrome status-bar tinting
-                    if (model.isTws) {
-                        val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = Color.WHITE
-                            style = Paint.Style.FILL
-                        }
-                        val headR = sizePx * 0.115f
-                        val stemW = sizePx * 0.068f
-                        val stemH = sizePx * 0.20f
-                        val budY = cy - sizePx * 0.06f
-                        val leftX = cx - sizePx * 0.135f
-                        val rightX = cx + sizePx * 0.135f
-                        canvas.drawCircle(leftX, budY, headR, glyphPaint)
-                        canvas.drawRoundRect(
-                            RectF(leftX - stemW * 0.65f, budY, leftX + stemW * 0.35f, budY + stemH),
-                            stemW * 0.5f, stemW * 0.5f, glyphPaint
-                        )
-                        canvas.drawCircle(rightX, budY, headR, glyphPaint)
-                        canvas.drawRoundRect(
-                            RectF(rightX - stemW * 0.35f, budY, rightX + stemW * 0.65f, budY + stemH),
-                            stemW * 0.5f, stemW * 0.5f, glyphPaint
-                        )
-                    } else {
-                        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_accentum_plus)?.mutate()
-                        if (drawable != null) {
-                            DrawableCompat.setTint(drawable, Color.WHITE)
-                            val iconPad = (sizePx * 0.24f).toInt()
-                            drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
-                            drawable.draw(canvas)
-                        }
-                    }
-                } else {
-                    // Real headphone photo clipped circularly inside the live colored battery ring
-                    val raw = decodeDrawableBitmap(context, model.imageRes, sizePx)
-                    if (raw != null) {
-                        val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
-                        val clipPath = Path().apply {
-                            addOval(photoRect, Path.Direction.CW)
-                        }
-                        canvas.save()
-                        canvas.clipPath(clipPath)
-                        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                        canvas.drawBitmap(raw, null, photoRect, bmpPaint)
-                        canvas.restore()
-                        raw.recycle()
-                    } else {
-                        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
-                        if (drawable != null) {
-                            DrawableCompat.setTint(drawable, Color.WHITE)
-                            val iconPad = (sizePx * 0.27f).toInt()
-                            drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
-                            drawable.draw(canvas)
-                        }
-                    }
+                // Crisp high-contrast sculpted vector glyph inside the status-bar ring (TWS vs Over-Ear)
+                val statusGlyphRes = if (model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
+                val drawable = ContextCompat.getDrawable(context, statusGlyphRes)?.mutate()
+                if (drawable != null) {
+                    DrawableCompat.setTint(drawable, Color.WHITE)
+                    val iconPad = (sizePx * 0.205f).toInt()
+                    drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+                    drawable.draw(canvas)
                 }
 
                 val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

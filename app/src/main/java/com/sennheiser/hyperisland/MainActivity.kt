@@ -3570,17 +3570,17 @@ private fun ExpandedCardStyleVisual(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(18.dp)
+                                            .size(15.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF0E1116))
-                                            .border(1.5.dp, batteryColor, CircleShape)
-                                            .padding(2.dp),
+                                            .background(batteryColor)
+                                            .border(1.25.dp, Color(0x55FFFFFF), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = model.imageRes),
-                                            contentDescription = null,
-                                            modifier = Modifier.fillMaxSize()
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White)
                                         )
                                     }
                                     if (fillFraction < 0.98f) {
