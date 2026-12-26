@@ -10,8 +10,13 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -329,6 +334,7 @@ private fun QuickControlPanelScreen(
                 leftBattery = if (testModel.isTws) 88 else -1,
                 rightBattery = if (testModel.isTws) 82 else -1,
                 caseBattery = if (testModel.isTws) 64 else -1,
+                caseCharging = testModel.isTws,
                 codecName = testModel.defaultPreviewCodec,
                 ancMode = rawState.ancMode,
                 sennheiserNoiseMode = rawState.sennheiserNoiseMode,
@@ -519,10 +525,20 @@ private fun QuickControlPanelScreen(
                         ).forEach { (imgRes, label, battPair) ->
                             val (pct, charging) = battPair
                             val hasPct = pct in 0..100
-                            val barColor = if (hasPct) {
-                                Color(HeadphoneIconRenderer.batteryColor(pct, colorTheme))
-                            } else {
+                            val barColor = if (!hasPct) {
                                 Color.White.copy(alpha = 0.25f)
+                            } else when (style.uiTheme) {
+                                AppUiTheme.SMART_CONTROL -> Color(HeadphoneIconRenderer.batteryColor(pct, colorTheme))
+                                AppUiTheme.MATERIAL_YOU -> style.accent
+                                AppUiTheme.HYPER_OS, AppUiTheme.ONE_UI ->
+                                    if (charging) Color(0xFF34C759) else Color.White
+                                else ->
+                                    if (charging) Color(0xFF34C759) else Color.White
+                            }
+                            val boltColor = when (style.uiTheme) {
+                                AppUiTheme.SMART_CONTROL -> barColor
+                                AppUiTheme.MATERIAL_YOU -> style.accent
+                                else -> Color(0xFF34C759)
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -541,7 +557,7 @@ private fun QuickControlPanelScreen(
                                                 .background(
                                                     Brush.radialGradient(
                                                         colors = listOf(
-                                                            barColor.copy(alpha = 0.20f),
+                                                            barColor.copy(alpha = if (style.uiTheme == AppUiTheme.SMART_CONTROL || charging) 0.22f else 0.13f),
                                                             Color.Transparent
                                                         )
                                                     )
@@ -569,28 +585,32 @@ private fun QuickControlPanelScreen(
                                         maxLines = 1
                                     )
                                     Text(
-                                        text = if (hasPct) "$pct%${if (charging) "⚡" else ""}" else "—",
+                                        text = if (hasPct) "$pct%" else "—",
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
                                 }
-                                Box(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 6.dp)
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    if (hasPct) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth((pct / 100f).coerceIn(0.06f, 1f))
-                                                .fillMaxHeight()
-                                                .clip(CircleShape)
-                                                .background(barColor)
+                                    TwsThemedBatteryBar(
+                                        level = pct,
+                                        hasLevel = hasPct,
+                                        charging = charging,
+                                        uiTheme = style.uiTheme,
+                                        barColor = barColor,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (hasPct && charging) {
+                                        MiniLightningBolt(
+                                            color = boltColor,
+                                            modifier = Modifier.size(width = 8.dp, height = 11.dp)
                                         )
                                     }
                                 }
@@ -1939,6 +1959,102 @@ private fun HyperOsNoiseSilhouetteGlyph(
             }
             else -> Unit
         }
+    }
+}
+
+@Composable
+private fun TwsThemedBatteryBar(
+    level: Int,
+    hasLevel: Boolean,
+    charging: Boolean,
+    uiTheme: AppUiTheme,
+    barColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val fraction = if (hasLevel) (level / 100f).coerceIn(0.06f, 1f) else 0f
+    val showM3eWave = uiTheme == AppUiTheme.MATERIAL_YOU && charging && hasLevel
+
+    if (showM3eWave) {
+        val infiniteTransition = rememberInfiniteTransition(label = "twsM3eWave")
+        val phase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1050, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "twsM3eWavePhase"
+        )
+        Canvas(modifier = modifier.height(10.dp)) {
+            val cy = size.height / 2f
+            val strokePx = 2.6.dp.toPx()
+            val fillEnd = (size.width * fraction).coerceIn(strokePx, size.width)
+            // Inactive straight track on the right
+            if (fillEnd < size.width - strokePx) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.14f),
+                    start = Offset(fillEnd + strokePx * 0.8f, cy),
+                    end = Offset(size.width, cy),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+            // Flowing M3E sine wave for active charging segment
+            val wavePath = Path()
+            val amplitude = 2.3.dp.toPx()
+            val wavelength = 11.dp.toPx()
+            val steps = (fillEnd / 1.5f).roundToInt().coerceAtLeast(12)
+            for (i in 0..steps) {
+                val x = (i.toFloat() / steps.toFloat()) * fillEnd
+                // Smoothly taper amplitude at endpoints so caps stay centered
+                val edgeTaper = (minOf(x, fillEnd - x) / (wavelength * 0.35f)).coerceIn(0f, 1f)
+                val y = cy + sin((x / wavelength) * (2.0 * PI) - phase).toFloat() * amplitude * edgeTaper
+                if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+            }
+            drawPath(
+                path = wavePath,
+                color = barColor,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f))
+        ) {
+            if (hasLevel) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(barColor)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniLightningBolt(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.62f, 0f)
+            lineTo(w * 0.12f, h * 0.54f)
+            lineTo(w * 0.48f, h * 0.54f)
+            lineTo(w * 0.34f, h)
+            lineTo(w * 0.88f, h * 0.42f)
+            lineTo(w * 0.52f, h * 0.42f)
+            close()
+        }
+        drawPath(path = path, color = color)
     }
 }
 
