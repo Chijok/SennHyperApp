@@ -422,6 +422,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
         private const val KEY_NOW_BAR = "enable_now_bar"
         private const val KEY_LIVE_ALERTS = "enable_live_alerts"
+        private const val KEY_LIVE_CARD_STYLE = "live_card_style"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
         private const val KEY_APP_UI_THEME = "app_ui_theme"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
