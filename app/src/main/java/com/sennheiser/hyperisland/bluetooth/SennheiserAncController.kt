@@ -806,8 +806,9 @@ object SennheiserAncController {
                 if (i + 8 + payloadLen > data.size) return null
                 val vendor = ((data[i + 4].toInt() and 0xFF) shl 8) or (data[i + 5].toInt() and 0xFF)
                 val cmdId = ((data[i + 6].toInt() and 0xFF) shl 8) or (data[i + 7].toInt() and 0xFF)
-                // Match response/notification for 0x0800 (command 0x0800, notif 0x0880, response 0x0900/0x0800)
-                if (vendor == VENDOR_SENNHEISER && (cmdId and 0xFE7F) == CMD_GET_CODEC && payloadLen >= 1) {
+                val pduType = (cmdId shr 7) and 0x03 // 0=cmd, 1=notif, 2=resp, 3=error
+                // Match non-error response/notification for 0x0800
+                if (vendor == VENDOR_SENNHEISER && pduType != 3 && (cmdId and 0xFE7F) == CMD_GET_CODEC && payloadLen >= 1) {
                     return data[i + 8 + payloadLen - 1].toInt() and 0xFF
                 }
                 i += 8 + payloadLen
@@ -828,6 +829,7 @@ object SennheiserAncController {
             0x08 -> "aptX Adaptive" to ""
             0x09 -> "aptX Lossless" to ""
             0x0A -> "LC3" to ""
+            0xF0 -> "HFP" to ""
             0xFF -> "" to context.getString(R.string.status_idle_audio)
             else -> context.getString(R.string.codec_unknown_fmt, code) to ""
         }
