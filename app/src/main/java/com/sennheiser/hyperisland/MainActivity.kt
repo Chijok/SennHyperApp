@@ -242,6 +242,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.Dp
 import com.sennheiser.hyperisland.media.AudioOutputSwitcherDialog
@@ -789,11 +790,18 @@ private fun SennHyperAppRoot(
                 )
                 }
 
-                AppTab.APPEARANCE -> AppearanceTabContent(
+                AppTab.APPEARANCE -> {
+                    val previewPlatform = when {
+                        nativeIslandEnabled -> LivePreviewPlatform.HYPER_ISLAND
+                        nowBarEnabled -> LivePreviewPlatform.SAMSUNG_NOW_BAR
+                        liveAlertsEnabled -> LivePreviewPlatform.OPLUS_LIVE_ALERTS
+                        liveUpdatesEnabled -> LivePreviewPlatform.PIXEL_LIVE_UPDATES
+                        else -> LivePreviewPlatform.HYPER_ISLAND
+                    }
+                    AppearanceTabContent(
                     context = context,
                     previewModel = previewModel,
-                    isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled || liveAlertsEnabled),
-                    isPixelLiveUpdatesMode = !nativeIslandEnabled && liveUpdatesEnabled && !nowBarEnabled && !liveAlertsEnabled,
+                    previewPlatform = previewPlatform,
                     previewLevel = previewLevel,
                     ancMode = state.ancMode,
                     codecName = state.effectiveCodecLabel.ifBlank { previewModel.defaultPreviewCodec },
@@ -833,6 +841,7 @@ private fun SennHyperAppRoot(
                     },
                     layoutColumns = layoutColumns
                 )
+                }
 
                 AppTab.SETTINGS -> SettingsTabContent(
                     context = context,
@@ -1916,12 +1925,21 @@ private fun AdaptiveCardGrid(
     }
 }
 
+private enum class LivePreviewPlatform {
+    HYPER_ISLAND,
+    PIXEL_LIVE_UPDATES,
+    SAMSUNG_NOW_BAR,
+    OPLUS_LIVE_ALERTS;
+
+    val isLiveMode: Boolean get() = this != HYPER_ISLAND
+    val isMonochromeM3e: Boolean get() = this == PIXEL_LIVE_UPDATES
+}
+
 @Composable
 private fun AppearanceTabContent(
     context: Context,
     previewModel: HeadphoneModel,
-    isLiveUpdatesMode: Boolean,
-    isPixelLiveUpdatesMode: Boolean = false,
+    previewPlatform: LivePreviewPlatform,
     previewLevel: Int,
     ancMode: AncMode,
     codecName: String,
@@ -1938,11 +1956,18 @@ private fun AppearanceTabContent(
     layoutColumns: Int = 1
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
+    val isLiveUpdatesMode = previewPlatform.isLiveMode
+    val pillSectionTitle = when (previewPlatform) {
+        LivePreviewPlatform.HYPER_ISLAND,
+        LivePreviewPlatform.OPLUS_LIVE_ALERTS -> stringResource(R.string.section_pill_island)
+        LivePreviewPlatform.PIXEL_LIVE_UPDATES,
+        LivePreviewPlatform.SAMSUNG_NOW_BAR -> stringResource(R.string.section_pill_live)
+    }
 
     val appearanceCards = listOf<@Composable () -> Unit>(
         {
     SectionCard(
-        title = if (isLiveUpdatesMode) stringResource(R.string.section_pill_live) else stringResource(R.string.section_pill_island)
+        title = pillSectionTitle
     ) {
         val isTwsSplitActive = !isLiveUpdatesMode &&
             previewModel.isTws &&
@@ -1970,7 +1995,7 @@ private fun AppearanceTabContent(
                         accentColor = accentColor,
                         selected = effectiveSelectedMode == mode,
                         twsLayoutMode = twsIslandLayoutMode,
-                        monochromeForM3e = isPixelLiveUpdatesMode,
+                        previewPlatform = previewPlatform,
                         onClick = { onDisplayModeChange(mode) }
                     )
                 } else {
@@ -1998,7 +2023,7 @@ private fun AppearanceTabContent(
                 title = stringResource(R.string.style_expanded_title),
                 subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_expanded_sub_live) else stringResource(R.string.style_expanded_sub_island),
                 isNewStyle = true,
-                isLiveUpdatesMode = isLiveUpdatesMode,
+                previewPlatform = previewPlatform,
                 model = previewModel,
                 batteryLevel = previewLevel,
                 codecName = codecName,
@@ -2013,7 +2038,7 @@ private fun AppearanceTabContent(
                 title = stringResource(R.string.style_compact_title),
                 subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_compact_sub_live) else stringResource(R.string.style_compact_sub_island),
                 isNewStyle = false,
-                isLiveUpdatesMode = isLiveUpdatesMode,
+                previewPlatform = previewPlatform,
                 model = previewModel,
                 batteryLevel = previewLevel,
                 codecName = codecName,
@@ -2083,8 +2108,7 @@ private fun AppearanceTabContent(
                         ancMode = ancMode,
                         colorTheme = colorTheme,
                         layoutMode = mode,
-                        isLiveUpdatesMode = isLiveUpdatesMode,
-                        monochromeForM3e = isPixelLiveUpdatesMode,
+                        previewPlatform = previewPlatform,
                         accentColor = accentColor,
                         selected = twsIslandLayoutMode == mode,
                         onClick = { onTwsIslandLayoutModeChange(mode) }
@@ -3258,7 +3282,7 @@ private fun ExpandedCardStyleVisual(
     title: String,
     subtitle: String,
     isNewStyle: Boolean,
-    isLiveUpdatesMode: Boolean = false,
+    previewPlatform: LivePreviewPlatform = LivePreviewPlatform.HYPER_ISLAND,
     model: HeadphoneModel,
     batteryLevel: Int,
     codecName: String,
@@ -3314,7 +3338,375 @@ private fun ExpandedCardStyleVisual(
             }
         }
 
-        Box(
+        if (previewPlatform.isLiveMode) {
+            val previewContext = LocalContext.current
+            val previewUiTheme = LocalAppUiTheme.current
+            val isTwsSplit = model.isTws && twsLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+            val caseWord = stringResource(R.string.tws_case_short)
+            val twsBatterySummary = "L 88% · $caseWord 64% · R 82%"
+            val estHours = ((if (model.isTws) 82 else batteryLevel) / 100f * model.ratedHours).roundToInt()
+            val hoursText = stringResource(R.string.hours_runtime_fmt, estHours)
+            val transShort = stringResource(R.string.trans_short)
+            val offShort = stringResource(R.string.off_short)
+
+            val badgeBmp = remember(model, batteryLevel, colorTheme, isTwsSplit) {
+                HeadphoneIconRenderer.createHeadphoneBadgeBitmap(
+                    context = previewContext,
+                    model = model,
+                    batteryPercentForRing = if (isTwsSplit) 82 else batteryLevel,
+                    colorTheme = colorTheme,
+                    sizePx = 144,
+                    leftBattery = if (isTwsSplit) 88 else -1,
+                    rightBattery = if (isTwsSplit) 82 else -1,
+                    isTwsSplit = isTwsSplit
+                ).asImageBitmap()
+            }
+
+            when (previewPlatform) {
+                LivePreviewPlatform.PIXEL_LIVE_UPDATES -> {
+                    // Authentic Google Pixel Android 16/17 Live Updates card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFF1A1D21))
+                            .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(22.dp))
+                            .padding(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (model.isTws) {
+                                            if (!isNewStyle) twsBatterySummary else model.displayName
+                                        } else {
+                                            if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}"
+                                        },
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = if (model.isTws) {
+                                            if (!isNewStyle) {
+                                                "${model.displayName} · $codecName"
+                                            } else {
+                                                "$twsBatterySummary\n$codecName · $hoursText"
+                                            }
+                                        } else if (!isNewStyle) {
+                                            "${model.displayName} · $codecName"
+                                        } else {
+                                            "$codecName · $hoursText"
+                                        },
+                                        color = Color(0xFFD1D5DB),
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp,
+                                        maxLines = if (!isNewStyle) 1 else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Image(
+                                    bitmap = badgeBmp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val pixelButtons = listOf(
+                                    Triple(AncMode.ANC, if (ancMode == AncMode.ANC) "● ANC" else "ANC", ancMode == AncMode.ANC),
+                                    Triple(AncMode.TRANSPARENCY, if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort, ancMode == AncMode.TRANSPARENCY),
+                                    Triple(AncMode.OFF, if (ancMode == AncMode.OFF) "● $offShort" else offShort, ancMode == AncMode.OFF)
+                                )
+                                pixelButtons.forEach { (_, label, active) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(Color(0x0AFFFFFF))
+                                            .border(1.dp, Color(0x409CA3AF), CircleShape)
+                                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (active) Color(0xFFCADBFF) else Color(0xFFE5E7EB),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LivePreviewPlatform.SAMSUNG_NOW_BAR -> {
+                    // Authentic Samsung One UI 8/9 Now Bar card (squircle app icon, no right ring, flat divider actions)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF283446), Color(0xFF2F3640))
+                                )
+                            )
+                            .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(24.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (model.isTws) {
+                                            if (!isNewStyle) twsBatterySummary else model.displayName
+                                        } else {
+                                            if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}"
+                                        },
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = if (model.isTws) {
+                                            if (!isNewStyle) {
+                                                "${model.displayName} · $codecName"
+                                            } else {
+                                                "$twsBatterySummary\n$codecName · $hoursText"
+                                            }
+                                        } else if (!isNewStyle) {
+                                            "${model.displayName} · $codecName"
+                                        } else {
+                                            "$codecName · $hoursText"
+                                        },
+                                        color = Color(0xFFD5DCE8),
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp,
+                                        maxLines = if (!isNewStyle) 1 else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val samsungActions = listOf(
+                                    if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                                    if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort,
+                                    if (ancMode == AncMode.OFF) "● $offShort" else offShort,
+                                    "App ↗"
+                                )
+                                samsungActions.forEachIndexed { idx, label ->
+                                    if (idx > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(12.dp)
+                                                .background(Color(0x38FFFFFF))
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LivePreviewPlatform.OPLUS_LIVE_ALERTS -> {
+                    // Authentic ColorOS / OxygenOS / Realme UI Live Alerts card (left headphone ring, top-right glyph, filled glass ANC pills without bullet dot)
+                    val activeAccentInt = remember(previewUiTheme) {
+                        HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                    }
+                    val ancOnBmp = remember(ancMode, activeAccentInt) {
+                        HeadphoneIconRenderer.createAncButtonBitmap(
+                            mode = AncMode.ANC,
+                            isSelected = ancMode == AncMode.ANC,
+                            activeAccentColor = activeAccentInt
+                        ).asImageBitmap()
+                    }
+                    val ancTransBmp = remember(ancMode, activeAccentInt) {
+                        HeadphoneIconRenderer.createAncButtonBitmap(
+                            mode = AncMode.TRANSPARENCY,
+                            isSelected = ancMode == AncMode.TRANSPARENCY,
+                            activeAccentColor = activeAccentInt
+                        ).asImageBitmap()
+                    }
+                    val ancOffBmp = remember(ancMode, activeAccentInt) {
+                        HeadphoneIconRenderer.createAncButtonBitmap(
+                            mode = AncMode.OFF,
+                            isSelected = ancMode == AncMode.OFF,
+                            activeAccentColor = activeAccentInt
+                        ).asImageBitmap()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF06080D), Color(0xFF10172A))
+                                )
+                            )
+                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(24.dp))
+                            .padding(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Image(
+                                    bitmap = badgeBmp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (model.isTws) {
+                                            if (!isNewStyle) "L 88% · R 82%" else model.displayName
+                                        } else {
+                                            if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}%"
+                                        },
+                                        color = Color.White,
+                                        fontSize = if (!isNewStyle && !model.isTws) 16.sp else 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(1.dp))
+                                    Text(
+                                        text = if (model.isTws) {
+                                            if (!isNewStyle) {
+                                                "${model.displayName} · $codecName"
+                                            } else {
+                                                "$twsBatterySummary\n$codecName · $hoursText"
+                                            }
+                                        } else if (!isNewStyle) {
+                                            "${model.displayName} · $codecName"
+                                        } else {
+                                            "${model.displayName} · $codecName\n$hoursText"
+                                        },
+                                        color = Color(0xFFE2E8F0),
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp,
+                                        maxLines = if (!isNewStyle) 1 else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_accentum_plus),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(Color.White),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .align(Alignment.Top)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val oplusButtons = listOf(
+                                    Triple(ancOnBmp, "ANC", ancMode == AncMode.ANC),
+                                    Triple(ancTransBmp, transShort, ancMode == AncMode.TRANSPARENCY),
+                                    Triple(ancOffBmp, offShort, ancMode == AncMode.OFF)
+                                )
+                                oplusButtons.forEach { (bmp, label, _) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF252D40))
+                                            .border(0.75.dp, Color(0x28FFFFFF), CircleShape)
+                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Image(
+                                            bitmap = bmp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = label,
+                                            color = Color.White,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LivePreviewPlatform.HYPER_ISLAND -> Unit
+            }
+        } else Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
@@ -3322,93 +3714,7 @@ private fun ExpandedCardStyleVisual(
                 .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(16.dp))
                 .padding(10.dp)
         ) {
-            if (isLiveUpdatesMode) {
-                // Authentic Android 16 Live Updates / Now Bar preview (right-aligned headphone ring + text ANC actions)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.preview_live_now),
-                                color = Color(0xFF94A3B8),
-                                fontSize = 9.sp,
-                                maxLines = 1
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            val caseWord = stringResource(R.string.tws_case_short)
-                            val twsBatterySummary = "L 88% · $caseWord 64% · R 82%"
-                            Text(
-                                text = if (model.isTws) {
-                                    if (!isNewStyle) twsBatterySummary else model.displayName
-                                } else {
-                                    if (!isNewStyle) "${batteryLevel}%" else "${batteryLevel}% · ${model.displayName}"
-                                },
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (model.isTws) {
-                                    if (!isNewStyle) {
-                                        "${model.displayName} · $codecName"
-                                    } else {
-                                        val hrs = stringResource(R.string.hours_runtime_fmt, (82 / 100f * model.ratedHours).roundToInt())
-                                        "$twsBatterySummary\n$codecName · $hrs"
-                                    }
-                                } else if (!isNewStyle) {
-                                    "${model.displayName} · $codecName"
-                                } else {
-                                    stringResource(R.string.hours_runtime_fmt, (batteryLevel / 100f * model.ratedHours).roundToInt()).let { "$codecName\n$it" }
-                                },
-                                color = Color(0xFFCBD5E1),
-                                fontSize = 10.sp,
-                                lineHeight = 13.sp,
-                                maxLines = if (!isNewStyle) 1 else 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, batteryColor, CircleShape)
-                                .padding(4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = model.imageRes),
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(
-                            text = if (ancMode == AncMode.ANC) "● ANC" else "ANC",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (ancMode == AncMode.TRANSPARENCY) "● ${stringResource(R.string.trans_short)}" else stringResource(R.string.trans_short),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (ancMode == AncMode.OFF) "● ${stringResource(R.string.off_short)}" else stringResource(R.string.off_short),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            } else if (isNewStyle) {
+            if (isNewStyle) {
                 val previewContext = LocalContext.current
                 val previewUiTheme = LocalAppUiTheme.current
                 val activeAccentInt = remember(previewUiTheme) {
@@ -3612,6 +3918,99 @@ private fun ExpandedCardStyleVisual(
 }
 
 @Composable
+private fun LivePlatformStatusChipPreview(
+    previewPlatform: LivePreviewPlatform,
+    iconBmp: ImageBitmap,
+    chipText: String
+) {
+    when (previewPlatform) {
+        LivePreviewPlatform.OPLUS_LIVE_ALERTS -> {
+            // ColorOS / OxygenOS / Realme UI: centered island around camera cutout
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF000000))
+                    .border(1.dp, Color(0x2EFFFFFF), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    bitmap = iconBmp,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF14171F))
+                        .border(0.75.dp, Color(0x30FFFFFF), CircleShape)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = chipText,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+        LivePreviewPlatform.SAMSUNG_NOW_BAR -> {
+            // Samsung One UI 8/9 Now Bar status pill
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF1D293D))
+                    .border(1.dp, Color(0x4560A5FA), CircleShape)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    bitmap = iconBmp,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = chipText,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+        else -> {
+            // Google Pixel Android 16/17 Live Updates status chip (monochrome M3E pill)
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF0E1116))
+                    .border(1.dp, Color(0x1EFFFFFF), CircleShape)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    bitmap = iconBmp,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = chipText,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveUpdateStyleOptionPill(
     context: Context,
     model: HeadphoneModel,
@@ -3622,10 +4021,11 @@ private fun LiveUpdateStyleOptionPill(
     accentColor: Color,
     selected: Boolean,
     twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
-    monochromeForM3e: Boolean = false,
+    previewPlatform: LivePreviewPlatform = LivePreviewPlatform.PIXEL_LIVE_UPDATES,
     onClick: () -> Unit
 ) {
     val isTwsSplit = model.isTws && twsLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+    val monochromeForM3e = previewPlatform.isMonochromeM3e
     val iconBmp = remember(model, batteryLevel, mode, colorTheme, isTwsSplit, monochromeForM3e) {
         HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
             context = context,
@@ -3668,7 +4068,6 @@ private fun LiveUpdateStyleOptionPill(
 
     val borderColor = if (selected) accentColor else Color(0x22FFFFFF)
     val bgColor = MaterialTheme.colorScheme.surfaceVariant
-    val pillColor = if (LocalAppUiTheme.current == AppUiTheme.ONE_UI) Color(0xFF1E293B) else Color(0xFF141821)
 
     Row(
         modifier = Modifier
@@ -3681,28 +4080,11 @@ private fun LiveUpdateStyleOptionPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(pillColor)
-                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
-                .padding(horizontal = 11.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                bitmap = iconBmp,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = chipText,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        }
+        LivePlatformStatusChipPreview(
+            previewPlatform = previewPlatform,
+            iconBmp = iconBmp,
+            chipText = chipText
+        )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -4431,8 +4813,7 @@ private fun TwsLayoutOptionCard(
     ancMode: AncMode = AncMode.ANC,
     colorTheme: BatteryColorTheme,
     layoutMode: TwsIslandLayoutMode,
-    isLiveUpdatesMode: Boolean = false,
-    monochromeForM3e: Boolean = false,
+    previewPlatform: LivePreviewPlatform = LivePreviewPlatform.HYPER_ISLAND,
     accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit
@@ -4551,8 +4932,9 @@ private fun TwsLayoutOptionCard(
         }
 
         // Mini-pill preview
-        if (isLiveUpdatesMode) {
+        if (previewPlatform.isLiveMode) {
             val isSplit = layoutMode == TwsIslandLayoutMode.SPLIT_BUDS
+            val monochromeForM3e = previewPlatform.isMonochromeM3e
             val liveIconBmp = remember(model, displayMode, colorTheme, isSplit, monochromeForM3e) {
                 HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
                     context = context,
@@ -4585,29 +4967,11 @@ private fun TwsLayoutOptionCard(
                     else -> "82%"
                 }
             }
-            val pillColor = if (LocalAppUiTheme.current == AppUiTheme.ONE_UI) Color(0xFF1E293B) else Color(0xFF141821)
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(pillColor)
-                    .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    bitmap = liveIconBmp,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = liveChipText,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
+            LivePlatformStatusChipPreview(
+                previewPlatform = previewPlatform,
+                iconBmp = liveIconBmp,
+                chipText = liveChipText
+            )
         } else Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(22.dp))
