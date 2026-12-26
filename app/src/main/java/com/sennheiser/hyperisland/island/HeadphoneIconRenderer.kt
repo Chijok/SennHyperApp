@@ -258,7 +258,11 @@ object HeadphoneIconRenderer {
         model: HeadphoneModel,
         batteryPercentForRing: Int? = null,
         colorTheme: BatteryColorTheme = BatteryColorTheme.DYNAMIC,
-        sizePx: Int = 144
+        sizePx: Int = 144,
+        leftBattery: Int = -1,
+        rightBattery: Int = -1,
+        isTwsSplit: Boolean = false,
+        monochromeForM3e: Boolean = false
     ): Bitmap {
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -299,14 +303,32 @@ object HeadphoneIconRenderer {
             }
             canvas.drawArc(oval, 0f, 360f, false, trackPaint)
 
-            val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = batteryColor(batteryPercentForRing, colorTheme)
-                style = Paint.Style.STROKE
-                strokeWidth = ringStroke
-                strokeCap = Paint.Cap.ROUND
+            val useDualArc = isTwsSplit && leftBattery in 0..100 && rightBattery in 0..100
+            if (useDualArc) {
+                val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = batteryColor(leftBattery, colorTheme)
+                    style = Paint.Style.STROKE
+                    strokeWidth = ringStroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = batteryColor(rightBattery, colorTheme)
+                    style = Paint.Style.STROKE
+                    strokeWidth = ringStroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+                canvas.drawArc(oval, 106f, (leftBattery.coerceIn(0, 100) / 100f) * 148f, false, leftPaint)
+                canvas.drawArc(oval, 74f, -(rightBattery.coerceIn(0, 100) / 100f) * 148f, false, rightPaint)
+            } else {
+                val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = batteryColor(batteryPercentForRing, colorTheme)
+                    style = Paint.Style.STROKE
+                    strokeWidth = ringStroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val sweep = if (batteryPercentForRing < 0) 270f else (batteryPercentForRing.coerceIn(0, 100) / 100f) * 360f
+                canvas.drawArc(oval, -90f, sweep, false, progressPaint)
             }
-            val sweep = if (batteryPercentForRing < 0) 270f else (batteryPercentForRing.coerceIn(0, 100) / 100f) * 360f
-            canvas.drawArc(oval, -90f, sweep, false, progressPaint)
         }
 
         return out
@@ -745,8 +767,8 @@ object HeadphoneIconRenderer {
         }
 
         val clamped = batteryPercent.coerceIn(0, 100)
-        val accent = batteryColor(batteryPercent, colorTheme)
-        val trackColor = Color.argb(72, 255, 255, 255)
+        val accent = if (monochromeForM3e) Color.WHITE else batteryColor(batteryPercent, colorTheme)
+        val trackColor = if (monochromeForM3e) Color.argb(66, 255, 255, 255) else Color.argb(72, 255, 255, 255)
 
         when (mode) {
             BatteryDisplayMode.HYPER_OS_BATTERY -> {
@@ -827,26 +849,60 @@ object HeadphoneIconRenderer {
                 val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
                 val photoInset = stroke + sizePx * 0.07f
 
-                // Real headphone photo clipped circularly inside the live colored battery ring
-                val raw = decodeDrawableBitmap(context, model.imageRes, sizePx)
-                if (raw != null) {
-                    val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
-                    val clipPath = Path().apply {
-                        addOval(photoRect, Path.Direction.CW)
+                if (monochromeForM3e) {
+                    // Pure alpha silhouette inside ring for M3E monochrome status-bar tinting
+                    if (model.isTws) {
+                        val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.WHITE
+                            style = Paint.Style.FILL
+                        }
+                        val headR = sizePx * 0.115f
+                        val stemW = sizePx * 0.068f
+                        val stemH = sizePx * 0.20f
+                        val budY = cy - sizePx * 0.06f
+                        val leftX = cx - sizePx * 0.135f
+                        val rightX = cx + sizePx * 0.135f
+                        canvas.drawCircle(leftX, budY, headR, glyphPaint)
+                        canvas.drawRoundRect(
+                            RectF(leftX - stemW * 0.65f, budY, leftX + stemW * 0.35f, budY + stemH),
+                            stemW * 0.5f, stemW * 0.5f, glyphPaint
+                        )
+                        canvas.drawCircle(rightX, budY, headR, glyphPaint)
+                        canvas.drawRoundRect(
+                            RectF(rightX - stemW * 0.35f, budY, rightX + stemW * 0.65f, budY + stemH),
+                            stemW * 0.5f, stemW * 0.5f, glyphPaint
+                        )
+                    } else {
+                        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_accentum_plus)?.mutate()
+                        if (drawable != null) {
+                            DrawableCompat.setTint(drawable, Color.WHITE)
+                            val iconPad = (sizePx * 0.24f).toInt()
+                            drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+                            drawable.draw(canvas)
+                        }
                     }
-                    canvas.save()
-                    canvas.clipPath(clipPath)
-                    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                    canvas.drawBitmap(raw, null, photoRect, bmpPaint)
-                    canvas.restore()
-                    raw.recycle()
                 } else {
-                    val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
-                    if (drawable != null) {
-                        DrawableCompat.setTint(drawable, Color.WHITE)
-                        val iconPad = (sizePx * 0.27f).toInt()
-                        drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
-                        drawable.draw(canvas)
+                    // Real headphone photo clipped circularly inside the live colored battery ring
+                    val raw = decodeDrawableBitmap(context, model.imageRes, sizePx)
+                    if (raw != null) {
+                        val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
+                        val clipPath = Path().apply {
+                            addOval(photoRect, Path.Direction.CW)
+                        }
+                        canvas.save()
+                        canvas.clipPath(clipPath)
+                        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                        canvas.drawBitmap(raw, null, photoRect, bmpPaint)
+                        canvas.restore()
+                        raw.recycle()
+                    } else {
+                        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_hyperos_nav_stats)?.mutate()
+                        if (drawable != null) {
+                            DrawableCompat.setTint(drawable, Color.WHITE)
+                            val iconPad = (sizePx * 0.27f).toInt()
+                            drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+                            drawable.draw(canvas)
+                        }
                     }
                 }
 
@@ -860,13 +916,13 @@ object HeadphoneIconRenderer {
                 val useDualArc = isTwsSplit && leftBattery in 0..100 && rightBattery in 0..100
                 if (useDualArc) {
                     val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = batteryColor(leftBattery, colorTheme)
+                        color = if (monochromeForM3e) Color.WHITE else batteryColor(leftBattery, colorTheme)
                         style = Paint.Style.STROKE
                         strokeWidth = stroke
                         strokeCap = Paint.Cap.ROUND
                     }
                     val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = batteryColor(rightBattery, colorTheme)
+                        color = if (monochromeForM3e) Color.WHITE else batteryColor(rightBattery, colorTheme)
                         style = Paint.Style.STROKE
                         strokeWidth = stroke
                         strokeCap = Paint.Cap.ROUND
@@ -902,13 +958,13 @@ object HeadphoneIconRenderer {
                 val useDualArc = isTwsSplit && leftBattery in 0..100 && rightBattery in 0..100
                 if (useDualArc) {
                     val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = batteryColor(leftBattery, colorTheme)
+                        color = if (monochromeForM3e) Color.WHITE else batteryColor(leftBattery, colorTheme)
                         style = Paint.Style.STROKE
                         strokeWidth = stroke
                         strokeCap = Paint.Cap.ROUND
                     }
                     val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = batteryColor(rightBattery, colorTheme)
+                        color = if (monochromeForM3e) Color.WHITE else batteryColor(rightBattery, colorTheme)
                         style = Paint.Style.STROKE
                         strokeWidth = stroke
                         strokeCap = Paint.Cap.ROUND

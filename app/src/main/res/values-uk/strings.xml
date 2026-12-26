@@ -128,6 +128,7 @@
     <string name="mode_hyper_sub">Системні сповіщення HyperOS 2/3/4</string>
     <string name="mode_live_sub">Android 16 Live Updates (стиль Material)</string>
     <string name="mode_now_sub">One UI 7/8+ (працює поверх Live Updates API)</string>
+    <string name="mode_live_alerts_sub">Капсула Live Alerts для ColorOS, OxygenOS та Realme UI (кольорова)</string>
     <string name="mode_overlay_title">Overlay-острівець (резерв)</string>
     <string name="mode_overlay_sub">Додаткова капсула поверх камери</string>
     <string name="mode_test_sub_on">Заповнювати демо-даними без підключених навушників</string>

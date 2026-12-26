@@ -53,7 +53,8 @@ class AppPreferences(context: Context) {
     private fun normalizeExclusiveApiModes() {
         val hasAnySaved = prefs.contains(KEY_NATIVE_ISLAND) ||
             prefs.contains(KEY_LIVE_UPDATES) ||
-            prefs.contains(KEY_NOW_BAR)
+            prefs.contains(KEY_NOW_BAR) ||
+            prefs.contains(KEY_LIVE_ALERTS)
         if (!hasAnySaved) {
             applyRecommendedApiForSystem()
             return
@@ -61,7 +62,8 @@ class AppPreferences(context: Context) {
         val hyperOn = prefs.getBoolean(KEY_NATIVE_ISLAND, false)
         val liveOn = prefs.getBoolean(KEY_LIVE_UPDATES, false)
         val nowBarOn = prefs.getBoolean(KEY_NOW_BAR, false)
-        val activeCount = listOf(hyperOn, liveOn, nowBarOn).count { it }
+        val alertsOn = prefs.getBoolean(KEY_LIVE_ALERTS, false)
+        val activeCount = listOf(hyperOn, liveOn, nowBarOn, alertsOn).count { it }
         if (activeCount > 1) {
             applyRecommendedApiForSystem()
         }
@@ -70,11 +72,13 @@ class AppPreferences(context: Context) {
     private fun applyRecommendedApiForSystem() {
         val useHyper = defaultSystemInfo.isHyperOs
         val useNowBar = !useHyper && defaultSystemInfo.isOneUi
-        val useLive = !useHyper && !useNowBar
+        val useLiveAlerts = !useHyper && !useNowBar && defaultSystemInfo.isColorOsOrOxygenOs
+        val useLive = !useHyper && !useNowBar && !useLiveAlerts
         prefs.edit()
             .putBoolean(KEY_NATIVE_ISLAND, useHyper)
             .putBoolean(KEY_LIVE_UPDATES, useLive)
             .putBoolean(KEY_NOW_BAR, useNowBar)
+            .putBoolean(KEY_LIVE_ALERTS, useLiveAlerts)
             .apply()
     }
 
@@ -85,6 +89,7 @@ class AppPreferences(context: Context) {
             if (value) {
                 ed.putBoolean(KEY_LIVE_UPDATES, false)
                 ed.putBoolean(KEY_NOW_BAR, false)
+                ed.putBoolean(KEY_LIVE_ALERTS, false)
             }
             ed.apply()
         }
@@ -177,12 +182,16 @@ class AppPreferences(context: Context) {
     }
 
     var enableLiveUpdates: Boolean
-        get() = prefs.getBoolean(KEY_LIVE_UPDATES, !defaultSystemInfo.isHyperOs && !defaultSystemInfo.isOneUi)
+        get() = prefs.getBoolean(
+            KEY_LIVE_UPDATES,
+            !defaultSystemInfo.isHyperOs && !defaultSystemInfo.isOneUi && !defaultSystemInfo.isColorOsOrOxygenOs
+        )
         set(value) {
             val ed = prefs.edit().putBoolean(KEY_LIVE_UPDATES, value)
             if (value) {
                 ed.putBoolean(KEY_NATIVE_ISLAND, false)
                 ed.putBoolean(KEY_NOW_BAR, false)
+                ed.putBoolean(KEY_LIVE_ALERTS, false)
             }
             ed.apply()
         }
@@ -194,12 +203,25 @@ class AppPreferences(context: Context) {
             if (value) {
                 ed.putBoolean(KEY_NATIVE_ISLAND, false)
                 ed.putBoolean(KEY_LIVE_UPDATES, false)
+                ed.putBoolean(KEY_LIVE_ALERTS, false)
+            }
+            ed.apply()
+        }
+
+    var enableLiveAlerts: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_ALERTS, defaultSystemInfo.isColorOsOrOxygenOs)
+        set(value) {
+            val ed = prefs.edit().putBoolean(KEY_LIVE_ALERTS, value)
+            if (value) {
+                ed.putBoolean(KEY_NATIVE_ISLAND, false)
+                ed.putBoolean(KEY_LIVE_UPDATES, false)
+                ed.putBoolean(KEY_NOW_BAR, false)
             }
             ed.apply()
         }
 
     val hasAnyNativeIslandMode: Boolean
-        get() = enableNativeHyperIsland || enableLiveUpdates || enableNowBar
+        get() = enableNativeHyperIsland || enableLiveUpdates || enableNowBar || enableLiveAlerts
 
     var islandAutoHideSeconds: Int
         get() = prefs.getInt(KEY_ISLAND_DURATION, 6)
@@ -385,6 +407,7 @@ class AppPreferences(context: Context) {
         private const val KEY_EXPRESSIVE_FLOATING_BAR = "enable_expressive_floating_bar"
         private const val KEY_LIVE_UPDATES = "enable_live_updates"
         private const val KEY_NOW_BAR = "enable_now_bar"
+        private const val KEY_LIVE_ALERTS = "enable_live_alerts"
         private const val KEY_ISLAND_DURATION = "island_auto_hide_seconds"
         private const val KEY_APP_UI_THEME = "app_ui_theme"
         private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"

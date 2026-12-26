@@ -453,6 +453,7 @@ private fun SennHyperAppRoot(
     var floatingBarPosition by remember { mutableStateOf(prefs.floatingBarPosition) }
     var liveUpdatesEnabled by remember { mutableStateOf(prefs.enableLiveUpdates) }
     var nowBarEnabled by remember { mutableStateOf(prefs.enableNowBar) }
+    var liveAlertsEnabled by remember { mutableStateOf(prefs.enableLiveAlerts) }
     var customOutputMenuEnabled by remember { mutableStateOf(prefs.enableCustomOutputMenu) }
     var lowBatteryAlertsEnabled by remember { mutableStateOf(prefs.enableLowBatteryAlerts) }
     var lowBatteryStepMode by remember { mutableStateOf(prefs.lowBatteryStepMode) }
@@ -791,7 +792,8 @@ private fun SennHyperAppRoot(
                 AppTab.APPEARANCE -> AppearanceTabContent(
                     context = context,
                     previewModel = previewModel,
-                    isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled),
+                    isLiveUpdatesMode = !nativeIslandEnabled && (liveUpdatesEnabled || nowBarEnabled || liveAlertsEnabled),
+                    isPixelLiveUpdatesMode = !nativeIslandEnabled && liveUpdatesEnabled && !nowBarEnabled && !liveAlertsEnabled,
                     previewLevel = previewLevel,
                     ancMode = state.ancMode,
                     codecName = state.effectiveCodecLabel.ifBlank { previewModel.defaultPreviewCodec },
@@ -870,6 +872,7 @@ private fun SennHyperAppRoot(
                         if (enabled) {
                             liveUpdatesEnabled = false
                             nowBarEnabled = false
+                            liveAlertsEnabled = false
                         }
                         prefs.enableNativeHyperIsland = enabled
                         HeadphoneMonitorService.refreshIsland(context)
@@ -885,6 +888,7 @@ private fun SennHyperAppRoot(
                         if (enabled) {
                             nativeIslandEnabled = false
                             nowBarEnabled = false
+                            liveAlertsEnabled = false
                         }
                         prefs.enableLiveUpdates = enabled
                         HeadphoneMonitorService.refreshIsland(context)
@@ -895,8 +899,20 @@ private fun SennHyperAppRoot(
                         if (enabled) {
                             nativeIslandEnabled = false
                             liveUpdatesEnabled = false
+                            liveAlertsEnabled = false
                         }
                         prefs.enableNowBar = enabled
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    liveAlertsEnabled = liveAlertsEnabled,
+                    onLiveAlertsChange = { enabled ->
+                        liveAlertsEnabled = enabled
+                        if (enabled) {
+                            nativeIslandEnabled = false
+                            liveUpdatesEnabled = false
+                            nowBarEnabled = false
+                        }
+                        prefs.enableLiveAlerts = enabled
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     testModeEnabled = testModeEnabled && !realHeadphonesConnected,
@@ -1905,6 +1921,7 @@ private fun AppearanceTabContent(
     context: Context,
     previewModel: HeadphoneModel,
     isLiveUpdatesMode: Boolean,
+    isPixelLiveUpdatesMode: Boolean = false,
     previewLevel: Int,
     ancMode: AncMode,
     codecName: String,
@@ -1953,6 +1970,7 @@ private fun AppearanceTabContent(
                         accentColor = accentColor,
                         selected = effectiveSelectedMode == mode,
                         twsLayoutMode = twsIslandLayoutMode,
+                        monochromeForM3e = isPixelLiveUpdatesMode,
                         onClick = { onDisplayModeChange(mode) }
                     )
                 } else {
@@ -2066,6 +2084,7 @@ private fun AppearanceTabContent(
                         colorTheme = colorTheme,
                         layoutMode = mode,
                         isLiveUpdatesMode = isLiveUpdatesMode,
+                        monochromeForM3e = isPixelLiveUpdatesMode,
                         accentColor = accentColor,
                         selected = twsIslandLayoutMode == mode,
                         onClick = { onTwsIslandLayoutModeChange(mode) }
@@ -2138,6 +2157,8 @@ private fun SettingsTabContent(
     onLiveUpdatesChange: (Boolean) -> Unit,
     nowBarEnabled: Boolean,
     onNowBarChange: (Boolean) -> Unit,
+    liveAlertsEnabled: Boolean,
+    onLiveAlertsChange: (Boolean) -> Unit,
     testModeEnabled: Boolean,
     testModeToggleEnabled: Boolean,
     onTestModeChange: (Boolean) -> Unit,
@@ -2319,7 +2340,7 @@ private fun SettingsTabContent(
         },
         {
     // 2. Modes & Timer: mutually exclusive native platform modes grouped at top, Overlay fallback at bottom
-    val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled
+    val anyNativeOn = nativeIslandEnabled || liveUpdatesEnabled || nowBarEnabled || liveAlertsEnabled
     if (effectiveTheme == AppUiTheme.MATERIAL_YOU) {
         ExpressiveSegmentedGroup(
             title = stringResource(R.string.section_modes_timer),
@@ -2349,6 +2370,15 @@ private fun SettingsTabContent(
                         checked = nowBarEnabled,
                         enabled = !anyNativeOn || nowBarEnabled,
                         onCheckedChange = onNowBarChange
+                    )
+                },
+                {
+                    ToggleRow(
+                        title = "Live Alerts (ColorOS / OxygenOS / Realme)",
+                        subtitle = stringResource(R.string.mode_live_alerts_sub),
+                        checked = liveAlertsEnabled,
+                        enabled = !anyNativeOn || liveAlertsEnabled,
+                        onCheckedChange = onLiveAlertsChange
                     )
                 },
                 {
@@ -2453,6 +2483,16 @@ private fun SettingsTabContent(
                 checked = nowBarEnabled,
                 enabled = !anyNativeOn || nowBarEnabled,
                 onCheckedChange = onNowBarChange
+            )
+            if (isOneUiCard) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFF2C2C2E), thickness = 0.6.dp)
+            else Spacer(Modifier.height(12.dp))
+
+            ToggleRow(
+                title = "Live Alerts (ColorOS / OxygenOS / Realme)",
+                subtitle = stringResource(R.string.mode_live_alerts_sub),
+                checked = liveAlertsEnabled,
+                enabled = !anyNativeOn || liveAlertsEnabled,
+                onCheckedChange = onLiveAlertsChange
             )
 
             HorizontalDivider(
@@ -3582,10 +3622,11 @@ private fun LiveUpdateStyleOptionPill(
     accentColor: Color,
     selected: Boolean,
     twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
+    monochromeForM3e: Boolean = false,
     onClick: () -> Unit
 ) {
     val isTwsSplit = model.isTws && twsLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
-    val iconBmp = remember(model, batteryLevel, mode, colorTheme, isTwsSplit) {
+    val iconBmp = remember(model, batteryLevel, mode, colorTheme, isTwsSplit, monochromeForM3e) {
         HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
             context = context,
             model = model,
@@ -3596,7 +3637,8 @@ private fun LiveUpdateStyleOptionPill(
             sizePx = 128,
             leftBattery = if (isTwsSplit) 88 else -1,
             rightBattery = if (isTwsSplit) 82 else -1,
-            isTwsSplit = isTwsSplit
+            isTwsSplit = isTwsSplit,
+            monochromeForM3e = monochromeForM3e
         ).asImageBitmap()
     }
     val chipText = if (isTwsSplit) {
@@ -4390,6 +4432,7 @@ private fun TwsLayoutOptionCard(
     colorTheme: BatteryColorTheme,
     layoutMode: TwsIslandLayoutMode,
     isLiveUpdatesMode: Boolean = false,
+    monochromeForM3e: Boolean = false,
     accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit
@@ -4510,7 +4553,7 @@ private fun TwsLayoutOptionCard(
         // Mini-pill preview
         if (isLiveUpdatesMode) {
             val isSplit = layoutMode == TwsIslandLayoutMode.SPLIT_BUDS
-            val liveIconBmp = remember(model, displayMode, colorTheme, isSplit) {
+            val liveIconBmp = remember(model, displayMode, colorTheme, isSplit, monochromeForM3e) {
                 HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
                     context = context,
                     model = model,
@@ -4521,7 +4564,8 @@ private fun TwsLayoutOptionCard(
                     sizePx = 128,
                     leftBattery = if (isSplit) 88 else -1,
                     rightBattery = if (isSplit) 82 else -1,
-                    isTwsSplit = isSplit
+                    isTwsSplit = isSplit,
+                    monochromeForM3e = monochromeForM3e
                 ).asImageBitmap()
             }
             val liveChipText = if (isSplit) {

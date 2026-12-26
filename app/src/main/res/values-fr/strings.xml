@@ -128,6 +128,7 @@ bruit</string>
     <string name="mode_hyper_sub">Notifications système HyperOS 2/3/4</string>
     <string name="mode_live_sub">Android 16 Live Updates (style Material)</string>
     <string name="mode_now_sub">One UI 7/8+ (basé sur Live Updates API)</string>
+    <string name="mode_live_alerts_sub">Capsule Live Alerts pour ColorOS, OxygenOS et Realme UI (en couleur)</string>
     <string name="mode_overlay_title">Îlot superposé (secours)</string>
     <string name="mode_overlay_sub">Capsule flottante sur la caméra</string>
     <string name="mode_test_sub_on">Remplir avec des données démo sans écouteurs</string>

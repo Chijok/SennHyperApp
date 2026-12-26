@@ -110,6 +110,7 @@ object LiveUpdatesCompat {
         state: HeadphoneState,
         enableLiveUpdates: Boolean,
         enableNowBar: Boolean,
+        enableLiveAlerts: Boolean = false,
         useCompactStyle: Boolean = true,
         displayMode: BatteryDisplayMode = BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT,
         twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
@@ -117,7 +118,7 @@ object LiveUpdatesCompat {
         trackerIcon: Icon? = null,
         barColor: Int = 0xFF3E91FF.toInt()
     ): Notification.Builder {
-        val shouldPromote = enableLiveUpdates || enableNowBar
+        val shouldPromote = enableLiveUpdates || enableNowBar || enableLiveAlerts
         if (!shouldPromote) return builder
 
         // Mandatory for Android 16/17 Live Updates & One UI 8/9 Now Bar promotion (even in test mode)

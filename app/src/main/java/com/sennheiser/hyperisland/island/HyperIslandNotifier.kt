@@ -155,7 +155,10 @@ class HyperIslandNotifier(private val context: Context) {
                 model = state.model,
                 batteryPercentForRing = effectivePillBattery,
                 colorTheme = colorTheme,
-                sizePx = 144
+                sizePx = 144,
+                leftBattery = state.leftBattery,
+                rightBattery = state.rightBattery,
+                isTwsSplit = state.hasTwsSplitBattery
             )
         }
 
@@ -215,7 +218,7 @@ class HyperIslandNotifier(private val context: Context) {
         val ancOffPending = buildAncPendingIntent(103, AncActionReceiver.ACTION_ANC_OFF)
 
         val isLiveCompactStyle = !prefs.enableCustomExpandedCard
-        val showActiveDot = !systemInfo.isColorOsOrOxygenOs
+        val showActiveDot = !prefs.enableLiveAlerts && !systemInfo.isColorOsOrOxygenOs
         val ancOnLabel = if (showActiveDot && state.ancMode == AncMode.ANC) "● ${AncMode.ANC.shortLabel(context)}" else AncMode.ANC.shortLabel(context)
         val ancTransLabel = if (showActiveDot && state.ancMode == AncMode.TRANSPARENCY) "● ${AncMode.TRANSPARENCY.shortLabel(context)}" else AncMode.TRANSPARENCY.shortLabel(context)
         val ancOffLabel = if (showActiveDot && state.ancMode == AncMode.OFF) "● ${AncMode.OFF.shortLabel(context)}" else AncMode.OFF.shortLabel(context)
@@ -267,7 +270,9 @@ class HyperIslandNotifier(private val context: Context) {
         val useHyperIsland = prefs.enableNativeHyperIsland
         val useLiveUpdates = !useHyperIsland && prefs.enableLiveUpdates
         val useNowBar = !useHyperIsland && !useLiveUpdates && prefs.enableNowBar
-        val activeChannelId = if (useLiveUpdates || useNowBar) CHANNEL_ID_LIVE_UPDATES else CHANNEL_ID
+        val useLiveAlerts = !useHyperIsland && !useLiveUpdates && !useNowBar && prefs.enableLiveAlerts
+        val useAnyPromotedLive = useLiveUpdates || useNowBar || useLiveAlerts
+        val activeChannelId = if (useAnyPromotedLive) CHANNEL_ID_LIVE_UPDATES else CHANNEL_ID
 
         val builder = Notification.Builder(context, activeChannelId)
             .setSmallIcon(R.drawable.ic_accentum_plus)
@@ -275,7 +280,7 @@ class HyperIslandNotifier(private val context: Context) {
             .setContentText(richText)
             .setLargeIcon(Icon.createWithBitmap(expandedPhotoBitmap))
             .setOngoing(!state.isTestMode)
-            .setOnlyAlertOnce(if (useLiveUpdates || useNowBar) true else !expandIsland)
+            .setOnlyAlertOnce(if (useAnyPromotedLive) true else !expandIsland)
             .setCategory(Notification.CATEGORY_STATUS)
             .apply {
                 if (!useHyperIsland) {
@@ -293,11 +298,12 @@ class HyperIslandNotifier(private val context: Context) {
         val adaptiveBarColor = when {
             !state.isConnected -> 0xFF6E7582.toInt()
             useNowBar -> 0xFF3E91FF.toInt()
+            useLiveAlerts -> HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme)
             useLiveUpdates -> HeadphoneIconRenderer.getMaterialYouAccent(context)
             else -> HeadphoneIconRenderer.batteryColor(state.batteryLevel, colorTheme)
         }
 
-        if (useLiveUpdates || useNowBar) {
+        if (useAnyPromotedLive) {
             val isLiveTwsSplit = state.hasTwsSplitBattery && prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
             val liveSmallBmp = HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
                 context = context,
@@ -309,7 +315,8 @@ class HyperIslandNotifier(private val context: Context) {
                 sizePx = 128,
                 leftBattery = state.leftBattery,
                 rightBattery = state.rightBattery,
-                isTwsSplit = isLiveTwsSplit
+                isTwsSplit = isLiveTwsSplit,
+                monochromeForM3e = useLiveUpdates
             )
             LiveUpdatesCompat.apply(
                 context = context,
@@ -317,6 +324,7 @@ class HyperIslandNotifier(private val context: Context) {
                 state = state,
                 enableLiveUpdates = useLiveUpdates,
                 enableNowBar = useNowBar,
+                enableLiveAlerts = useLiveAlerts,
                 useCompactStyle = isLiveCompactStyle,
                 displayMode = displayMode,
                 twsLayoutMode = prefs.twsIslandLayoutMode,
