@@ -261,8 +261,7 @@ object HeadphoneIconRenderer {
         sizePx: Int = 144,
         leftBattery: Int = -1,
         rightBattery: Int = -1,
-        isTwsSplit: Boolean = false,
-        monochromeForM3e: Boolean = false
+        isTwsSplit: Boolean = false
     ): Bitmap {
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -740,7 +739,8 @@ object HeadphoneIconRenderer {
         sizePx: Int = 128,
         leftBattery: Int = -1,
         rightBattery: Int = -1,
-        isTwsSplit: Boolean = false
+        isTwsSplit: Boolean = false,
+        monochromeForM3e: Boolean = false
     ): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
