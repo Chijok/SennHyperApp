@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,6 +91,7 @@ import androidx.core.view.WindowCompat
 import com.sennheiser.hyperisland.MainActivity
 import com.sennheiser.hyperisland.bluetooth.HeadphoneMonitorService
 import com.sennheiser.hyperisland.design.SystemUiDetector
+import com.sennheiser.hyperisland.island.HeadphoneIconRenderer
 import com.sennheiser.hyperisland.island.HyperIslandNotifier
 import com.sennheiser.hyperisland.media.MediaPlaybackController
 import com.sennheiser.hyperisland.model.AncMode
@@ -323,7 +325,10 @@ private fun QuickControlPanelScreen(
                 deviceName = testModel.displayName,
                 deviceAddress = "00:1B:66:XX:XX:XX",
                 model = testModel,
-                batteryLevel = 80,
+                batteryLevel = if (testModel.isTws) 82 else 80,
+                leftBattery = if (testModel.isTws) 88 else -1,
+                rightBattery = if (testModel.isTws) 82 else -1,
+                caseBattery = if (testModel.isTws) 64 else -1,
                 codecName = testModel.defaultPreviewCodec,
                 ancMode = rawState.ancMode,
                 sennheiserNoiseMode = rawState.sennheiserNoiseMode,
@@ -412,6 +417,246 @@ private fun QuickControlPanelScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(if (style.floatingCardsLayout) 13.dp else 14.dp)
         ) {
+            val colorTheme = remember { prefs.batteryColorTheme }
+            if (state.isTws) {
+                val leftPct = if (!state.isConnected) -1 else if (state.leftBattery in 0..100) state.leftBattery else state.batteryLevel
+                val rightPct = if (!state.isConnected) -1 else if (state.rightBattery in 0..100) state.rightBattery else state.batteryLevel
+                val casePct = if (!state.isConnected) -1 else state.caseBattery
+                val caseTitle = stringResource(R.string.tws_case_short)
+
+                // 1. Compact TWS Header: Model Title + Connection Badge + Codec Pill
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (style.floatingCardsLayout) 6.dp else 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = state.deviceName.ifBlank { state.model.displayName },
+                            color = Color.White,
+                            fontSize = if (isOneUi) 19.sp else 18.sp,
+                            lineHeight = 23.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val dotColor = when {
+                                state.isConnected && !state.isTestMode -> Color(0xFF34D399)
+                                state.isTestMode -> if (isOneUi) Color(0xFF60A5FA) else style.accent
+                                else -> Color(0xFF71717A)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Text(
+                                text = when {
+                                    state.isConnected && !state.isTestMode -> stringResource(R.string.status_connected)
+                                    state.isTestMode -> stringResource(R.string.status_test_mode)
+                                    else -> stringResource(R.string.status_disconnected)
+                                },
+                                color = Color.White.copy(alpha = 0.74f),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                    val codecLabel = state.effectiveCodecLabel.ifBlank { "" }
+                    if (codecLabel.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = codecLabel,
+                                color = Color.White.copy(alpha = 0.90f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // 2. TWS 3-Column Visual Battery Card (L | Case | R + individual progress bars + runtime/codec)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(subCardShape)
+                        .background(style.subCardBg)
+                        .then(
+                            if (style.subCardBorder != Color.Transparent) {
+                                Modifier.border(0.8.dp, style.subCardBorder, subCardShape)
+                            } else Modifier
+                        )
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            Triple(state.model.effectiveLeftBudRes, "L", Pair(leftPct, state.leftCharging)),
+                            Triple(state.model.effectiveCaseRes, caseTitle, Pair(casePct, state.caseCharging)),
+                            Triple(state.model.effectiveRightBudRes, "R", Pair(rightPct, state.rightCharging))
+                        ).forEach { (imgRes, label, battPair) ->
+                            val (pct, charging) = battPair
+                            val hasPct = pct in 0..100
+                            val barColor = if (hasPct) {
+                                Color(HeadphoneIconRenderer.batteryColor(pct, colorTheme))
+                            } else {
+                                Color.White.copy(alpha = 0.25f)
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(68.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (hasPct) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(58.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.radialGradient(
+                                                        colors = listOf(
+                                                            barColor.copy(alpha = 0.20f),
+                                                            Color.Transparent
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                    }
+                                    Image(
+                                        painter = painterResource(imgRes),
+                                        contentDescription = label,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .size(64.dp)
+                                            .alpha(if (hasPct) 1f else 0.42f)
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = Color.White.copy(alpha = 0.62f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (hasPct) "$pct%${if (charging) "⚡" else ""}" else "—",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                ) {
+                                    if (hasPct) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth((pct / 100f).coerceIn(0.06f, 1f))
+                                                .fillMaxHeight()
+                                                .clip(CircleShape)
+                                                .background(barColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.7.dp)
+                            .background(Color(0x1EFFFFFF))
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.qs_panel_remaining),
+                                color = Color.White.copy(alpha = 0.58f),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp
+                            )
+                            Text(
+                                text = if (state.batteryLevel in 0..100) stringResource(R.string.hours_approx_fmt, state.estimatedHoursLeft) else "—",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .width(1.dp)
+                                .height(26.dp)
+                                .background(Color(0x22FFFFFF))
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.stat_codec),
+                                color = Color.White.copy(alpha = 0.58f),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp
+                            )
+                            Text(
+                                text = state.effectiveCodecLabel.ifBlank { "—" },
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            } else {
             // 1. Hero Header: Large Headphone Photo + Model Title + Connection Badge
             Row(
                 modifier = Modifier
@@ -588,6 +833,7 @@ private fun QuickControlPanelScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
             }
 
             // 3. Noise Control Section (Theme-adaptive buttons + Sennheiser bipolar slider)
