@@ -27,6 +27,7 @@ import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.LiveCardStyle
 import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import org.json.JSONArray
@@ -318,6 +319,7 @@ class HyperIslandNotifier(private val context: Context) {
                 isTwsSplit = isLiveTwsSplit,
                 monochromeForM3e = useLiveUpdates
             )
+            val liveCardStyle = prefs.liveCardStyle
             LiveUpdatesCompat.apply(
                 context = context,
                 builder = builder,
@@ -325,7 +327,8 @@ class HyperIslandNotifier(private val context: Context) {
                 enableLiveUpdates = useLiveUpdates,
                 enableNowBar = useNowBar,
                 enableLiveAlerts = useLiveAlerts,
-                useCompactStyle = isLiveCompactStyle,
+                useCompactStyle = liveCardStyle == LiveCardStyle.COMPACT,
+                liveCardStyle = liveCardStyle,
                 displayMode = displayMode,
                 twsLayoutMode = prefs.twsIslandLayoutMode,
                 smallIcon = Icon.createWithBitmap(liveSmallBmp),
@@ -339,19 +342,23 @@ class HyperIslandNotifier(private val context: Context) {
                 buildCompanionAppLaunchIntent(state.model),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            if (state.isConnected && state.model.supportsAnc) {
+            val addedAncActions = state.isConnected && state.model.supportsAnc
+            if (addedAncActions) {
                 builder
                     .addAction(ancOnAction)
                     .addAction(ancTransAction)
                     .addAction(ancOffAction)
             }
-            builder.addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(context, assets.notificationIcon),
-                    "App ↗",
-                    companionPending
-                ).build()
-            )
+            // MetricStyle officially supports up to 3 action buttons
+            if (!(liveCardStyle == LiveCardStyle.METRICS && addedAncActions)) {
+                builder.addAction(
+                    Notification.Action.Builder(
+                        Icon.createWithResource(context, assets.notificationIcon),
+                        "App ↗",
+                        companionPending
+                    ).build()
+                )
+            }
         }
 
         val customRv = buildExpandedRemoteViews(

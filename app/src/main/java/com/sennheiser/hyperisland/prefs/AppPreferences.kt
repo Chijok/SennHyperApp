@@ -9,6 +9,7 @@ import com.sennheiser.hyperisland.design.SystemUiDetector
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.AodDisplayStyle
+import com.sennheiser.hyperisland.model.LiveCardStyle
 import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
@@ -97,6 +98,19 @@ class AppPreferences(context: Context) {
     var enableCustomExpandedCard: Boolean
         get() = prefs.getBoolean(KEY_CUSTOM_EXPANDED_CARD, true)
         set(value) = prefs.edit().putBoolean(KEY_CUSTOM_EXPANDED_CARD, value).apply()
+
+    var liveCardStyle: LiveCardStyle
+        get() = LiveCardStyle.fromPref(
+            prefs.getString(KEY_LIVE_CARD_STYLE, null),
+            fallbackExpanded = enableCustomExpandedCard
+        )
+        set(value) {
+            val ed = prefs.edit().putString(KEY_LIVE_CARD_STYLE, value.prefValue)
+            if (value == LiveCardStyle.EXPANDED || value == LiveCardStyle.COMPACT) {
+                ed.putBoolean(KEY_CUSTOM_EXPANDED_CARD, value == LiveCardStyle.EXPANDED)
+            }
+            ed.apply()
+        }
 
     var enableExpressiveFloatingBar: Boolean
         get() = prefs.getBoolean(KEY_EXPRESSIVE_FLOATING_BAR, true)

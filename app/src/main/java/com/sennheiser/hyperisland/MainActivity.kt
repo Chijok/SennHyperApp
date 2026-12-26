@@ -158,6 +158,7 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.AppUiTheme
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.AodDisplayStyle
+import com.sennheiser.hyperisland.model.LiveCardStyle
 import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.BatterySource
@@ -438,6 +439,7 @@ private fun SennHyperAppRoot(
     val state by HeadphoneStateStore.state.collectAsState()
     var nativeIslandEnabled by remember { mutableStateOf(prefs.enableNativeHyperIsland) }
     var customExpandedEnabled by remember { mutableStateOf(prefs.enableCustomExpandedCard) }
+    var liveCardStyle by remember { mutableStateOf(prefs.liveCardStyle) }
     var overlayEnabled by remember { mutableStateOf(prefs.enableOverlayFallback) }
     var testModeEnabled by remember { mutableStateOf(prefs.enableTestMode) }
     var testModeModelPref by remember { mutableStateOf(prefs.testModeModelPref) }
@@ -815,6 +817,15 @@ private fun SennHyperAppRoot(
                     onCustomExpandedChange = {
                         customExpandedEnabled = it
                         prefs.enableCustomExpandedCard = it
+                        HeadphoneMonitorService.refreshIsland(context)
+                    },
+                    liveCardStyle = liveCardStyle,
+                    onLiveCardStyleChange = {
+                        liveCardStyle = it
+                        prefs.liveCardStyle = it
+                        if (it == LiveCardStyle.EXPANDED || it == LiveCardStyle.COMPACT) {
+                            customExpandedEnabled = it == LiveCardStyle.EXPANDED
+                        }
                         HeadphoneMonitorService.refreshIsland(context)
                     },
                     colorTheme = batteryColorTheme,
@@ -1947,6 +1958,8 @@ private fun AppearanceTabContent(
     onDisplayModeChange: (BatteryDisplayMode) -> Unit,
     customExpandedEnabled: Boolean,
     onCustomExpandedChange: (Boolean) -> Unit,
+    liveCardStyle: LiveCardStyle = LiveCardStyle.EXPANDED,
+    onLiveCardStyleChange: (LiveCardStyle) -> Unit = {},
     colorTheme: BatteryColorTheme,
     onColorThemeChange: (BatteryColorTheme) -> Unit,
     aodDisplayStyle: AodDisplayStyle,
@@ -2019,36 +2032,103 @@ private fun AppearanceTabContent(
         {
     SectionCard(title = if (isLiveUpdatesMode) stringResource(R.string.section_card_live) else stringResource(R.string.section_card_island)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExpandedCardStyleVisual(
-                title = stringResource(R.string.style_expanded_title),
-                subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_expanded_sub_live) else stringResource(R.string.style_expanded_sub_island),
-                isNewStyle = true,
-                previewPlatform = previewPlatform,
-                model = previewModel,
-                batteryLevel = previewLevel,
-                codecName = codecName,
-                ancMode = ancMode,
-                colorTheme = colorTheme,
-                accentColor = accentColor,
-                selected = customExpandedEnabled,
-                twsLayoutMode = twsIslandLayoutMode,
-                onClick = { onCustomExpandedChange(true) }
-            )
-            ExpandedCardStyleVisual(
-                title = stringResource(R.string.style_compact_title),
-                subtitle = if (isLiveUpdatesMode) stringResource(R.string.style_compact_sub_live) else stringResource(R.string.style_compact_sub_island),
-                isNewStyle = false,
-                previewPlatform = previewPlatform,
-                model = previewModel,
-                batteryLevel = previewLevel,
-                codecName = codecName,
-                ancMode = ancMode,
-                colorTheme = colorTheme,
-                accentColor = accentColor,
-                selected = !customExpandedEnabled,
-                twsLayoutMode = twsIslandLayoutMode,
-                onClick = { onCustomExpandedChange(false) }
-            )
+            if (isLiveUpdatesMode) {
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_expanded_title),
+                    subtitle = stringResource(R.string.style_expanded_sub_live),
+                    isNewStyle = true,
+                    previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.EXPANDED,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = liveCardStyle == LiveCardStyle.EXPANDED,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = { onLiveCardStyleChange(LiveCardStyle.EXPANDED) }
+                )
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_compact_title),
+                    subtitle = stringResource(R.string.style_compact_sub_live),
+                    isNewStyle = false,
+                    previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.COMPACT,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = liveCardStyle == LiveCardStyle.COMPACT,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = { onLiveCardStyleChange(LiveCardStyle.COMPACT) }
+                )
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_progress_title),
+                    subtitle = stringResource(R.string.style_progress_sub),
+                    isNewStyle = true,
+                    previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.PROGRESS,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = liveCardStyle == LiveCardStyle.PROGRESS,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = { onLiveCardStyleChange(LiveCardStyle.PROGRESS) }
+                )
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_metrics_title),
+                    subtitle = stringResource(R.string.style_metrics_sub),
+                    isNewStyle = true,
+                    previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.METRICS,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = liveCardStyle == LiveCardStyle.METRICS,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = { onLiveCardStyleChange(LiveCardStyle.METRICS) }
+                )
+            } else {
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_expanded_title),
+                    subtitle = stringResource(R.string.style_expanded_sub_island),
+                    isNewStyle = true,
+                    previewPlatform = previewPlatform,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = customExpandedEnabled,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = { onCustomExpandedChange(true) }
+                )
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_compact_title),
+                    subtitle = stringResource(R.string.style_compact_sub_island),
+                    isNewStyle = false,
+                    previewPlatform = previewPlatform,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = !customExpandedEnabled,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = { onCustomExpandedChange(false) }
+                )
+            }
         }
     }
 
@@ -2151,7 +2231,8 @@ private fun AppearanceTabContent(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = allAppearanceCards,
-        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 210f, 340f) else listOf(380f, 220f, 130f, 210f)
+        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 210f, 340f) else listOf(380f, 520f, 130f, 210f),
+        explicitBuckets = if (isLiveUpdatesMode && layoutColumns == 2) listOf(listOf(0, 3), listOf(1, 2)) else null
     )
 }
 
@@ -3283,6 +3364,7 @@ private fun ExpandedCardStyleVisual(
     subtitle: String,
     isNewStyle: Boolean,
     previewPlatform: LivePreviewPlatform = LivePreviewPlatform.HYPER_ISLAND,
+    liveCardStyle: LiveCardStyle = if (isNewStyle) LiveCardStyle.EXPANDED else LiveCardStyle.COMPACT,
     model: HeadphoneModel,
     batteryLevel: Int,
     codecName: String,
@@ -3362,7 +3444,321 @@ private fun ExpandedCardStyleVisual(
                 ).asImageBitmap()
             }
 
-            when (previewPlatform) {
+            if (liveCardStyle == LiveCardStyle.PROGRESS || liveCardStyle == LiveCardStyle.METRICS) {
+                val cardShape = RoundedCornerShape(if (previewPlatform == LivePreviewPlatform.PIXEL_LIVE_UPDATES) 22.dp else 24.dp)
+                val cardBorder = Color(0x24FFFFFF)
+                val cardBgModifier = when (previewPlatform) {
+                    LivePreviewPlatform.SAMSUNG_NOW_BAR -> Modifier.background(
+                        Brush.horizontalGradient(listOf(Color(0xFF283446), Color(0xFF2F3640)))
+                    )
+                    LivePreviewPlatform.OPLUS_LIVE_ALERTS -> Modifier.background(
+                        Brush.verticalGradient(listOf(Color(0xFF06080D), Color(0xFF10172A)))
+                    )
+                    else -> Modifier.background(Color(0xFF1A1D21))
+                }
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val ancOnBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(AncMode.ANC, ancMode == AncMode.ANC, activeAccentInt).asImageBitmap()
+                }
+                val ancTransBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(AncMode.TRANSPARENCY, ancMode == AncMode.TRANSPARENCY, activeAccentInt).asImageBitmap()
+                }
+                val ancOffBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(AncMode.OFF, ancMode == AncMode.OFF, activeAccentInt).asImageBitmap()
+                }
+                val effPercent = if (model.isTws) 82 else batteryLevel
+                val fillFraction = (effPercent / 100f).coerceIn(0.08f, 1f)
+                val shortHours = stringResource(R.string.hours_approx_short_fmt, estHours)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .then(cardBgModifier)
+                        .border(1.dp, cardBorder, cardShape)
+                        .padding(12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (liveCardStyle == LiveCardStyle.PROGRESS) {
+                            // Native Android 16+ ProgressStyle visual preview
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (previewPlatform == LivePreviewPlatform.OPLUS_LIVE_ALERTS) {
+                                    Image(
+                                        bitmap = badgeBmp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(if (previewPlatform == LivePreviewPlatform.SAMSUNG_NOW_BAR) RoundedCornerShape(9.dp) else CircleShape)
+                                            .background(Color.Black),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (model.isTws) model.displayName else "${batteryLevel}% · ${model.displayName}",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (model.isTws) "$twsBatterySummary · $codecName" else "$codecName · $hoursText",
+                                        color = Color(0xFFD1D5DB),
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (previewPlatform == LivePreviewPlatform.PIXEL_LIVE_UPDATES) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Image(
+                                        bitmap = badgeBmp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                } else if (previewPlatform == LivePreviewPlatform.OPLUS_LIVE_ALERTS) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_accentum_plus),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(Color.White),
+                                        modifier = Modifier.size(16.dp).align(Alignment.Top)
+                                    )
+                                }
+                            }
+                            // ProgressStyle bar with tracker icon
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(20.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x2EFFFFFF))
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(fillFraction)
+                                            .height(6.dp)
+                                            .clip(CircleShape)
+                                            .background(batteryColor)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF0E1116))
+                                            .border(1.5.dp, batteryColor, CircleShape)
+                                            .padding(2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = model.imageRes),
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    if (fillFraction < 0.98f) {
+                                        Spacer(Modifier.weight((1f - fillFraction).coerceAtLeast(0.02f)))
+                                    }
+                                }
+                            }
+                        } else {
+                            // Native Android 17+ MetricStyle visual preview (3 metrics + AOD badge, no largeIcon)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(if (previewPlatform == LivePreviewPlatform.SAMSUNG_NOW_BAR) RoundedCornerShape(7.dp) else CircleShape)
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = model.displayName,
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0x22FFFFFF))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "AOD",
+                                        color = Color(0xFFCBD5E1),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            val metricItems = if (model.isTws) {
+                                listOf(
+                                    "L" to "88%",
+                                    caseWord to "64%",
+                                    "R" to "82%"
+                                )
+                            } else {
+                                listOf(
+                                    stringResource(R.string.metric_battery_short) to "${batteryLevel}%",
+                                    stringResource(R.string.metric_codec_short) to codecName,
+                                    stringResource(R.string.metric_time_short) to shortHours
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                metricItems.forEach { (mLabel, mVal) ->
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x14FFFFFF))
+                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = mVal,
+                                            color = Color.White,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = mLabel,
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 9.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Platform-authentic bottom ANC buttons
+                        when (previewPlatform) {
+                            LivePreviewPlatform.SAMSUNG_NOW_BAR -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val actions = if (liveCardStyle == LiveCardStyle.METRICS) {
+                                        listOf(
+                                            if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                                            if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort,
+                                            if (ancMode == AncMode.OFF) "● $offShort" else offShort
+                                        )
+                                    } else {
+                                        listOf(
+                                            if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                                            if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort,
+                                            if (ancMode == AncMode.OFF) "● $offShort" else offShort,
+                                            "App ↗"
+                                        )
+                                    }
+                                    actions.forEachIndexed { idx, label ->
+                                        if (idx > 0) {
+                                            Box(Modifier.width(1.dp).height(12.dp).background(Color(0x38FFFFFF)))
+                                        }
+                                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                            Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                            LivePreviewPlatform.OPLUS_LIVE_ALERTS -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(ancOnBmp to "ANC", ancTransBmp to transShort, ancOffBmp to offShort).forEach { (bmp, label) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF252D40))
+                                                .border(0.75.dp, Color(0x28FFFFFF), CircleShape)
+                                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(label, color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(
+                                        (if (ancMode == AncMode.ANC) "● ANC" else "ANC") to (ancMode == AncMode.ANC),
+                                        (if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort) to (ancMode == AncMode.TRANSPARENCY),
+                                        (if (ancMode == AncMode.OFF) "● $offShort" else offShort) to (ancMode == AncMode.OFF)
+                                    ).forEach { (label, active) ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(CircleShape)
+                                                .background(Color(0x0AFFFFFF))
+                                                .border(1.dp, Color(0x409CA3AF), CircleShape)
+                                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (active) Color(0xFFCADBFF) else Color(0xFFE5E7EB),
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else when (previewPlatform) {
                 LivePreviewPlatform.PIXEL_LIVE_UPDATES -> {
                     // Authentic Google Pixel Android 16/17 Live Updates card
                     Box(

@@ -6,25 +6,24 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
-import com.sennheiser.hyperisland.R
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import com.sennheiser.hyperisland.R
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneState
+import com.sennheiser.hyperisland.model.LiveCardStyle
 import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 
 /**
- * Wires ongoing headphone notifications into Android 16/17 Live Updates and Samsung One UI 7/8/9 Now Bar
- * without ProgressStyle (no duplicate progress bar).
+ * Wires ongoing headphone notifications into Android 16/17 Live Updates,
+ * Samsung One UI 7/8/9 Now Bar, and ColorOS/OxygenOS/Realme UI Live Alerts.
  *
- * Supports 2 styles:
- * - Compact (`useCompactStyle = true`): ultra-clean pill ("84%") and concise 1-line card.
- * - Expanded (`useCompactStyle = false`): battery-first title ("84% · ACCENTUM Plus") and 2-line BigTextStyle details.
- *
- * When `enableNowBar` is true, also attaches Samsung's native `android.ongoingActivityNoti.*` extras
- * alongside the standard Android 16/17 Live Updates API so One UI Now Bar & AOD pick up the chip,
- * colors, primary/secondary text, and action buttons.
+ * Supports 4 card styles via [LiveCardStyle]:
+ * - EXPANDED: battery-first title and 2-line BigTextStyle details.
+ * - COMPACT: concise 1-line card.
+ * - PROGRESS: Android 16+ Notification.ProgressStyle colored battery bar + tracker icon.
+ * - METRICS: Android 17+ Notification.MetricStyle (3 native metrics on card & AOD, BigText fallback on API 36).
  */
 object LiveUpdatesCompat {
 
@@ -112,6 +111,7 @@ object LiveUpdatesCompat {
         enableNowBar: Boolean,
         enableLiveAlerts: Boolean = false,
         useCompactStyle: Boolean = true,
+        liveCardStyle: LiveCardStyle = if (useCompactStyle) LiveCardStyle.COMPACT else LiveCardStyle.EXPANDED,
         displayMode: BatteryDisplayMode = BatteryDisplayMode.RING_AROUND_ICON_RIGHT_TEXT,
         twsLayoutMode: TwsIslandLayoutMode = TwsIslandLayoutMode.SPLIT_BUDS,
         smallIcon: Icon? = null,
@@ -121,7 +121,7 @@ object LiveUpdatesCompat {
         val shouldPromote = enableLiveUpdates || enableNowBar || enableLiveAlerts
         if (!shouldPromote) return builder
 
-        // Mandatory for Android 16/17 Live Updates & One UI 8/9 Now Bar promotion (even in test mode)
+        // Mandatory for Android 16/17 Live Updates, One UI 8/9 Now Bar & ColorOS/OxygenOS 16 Live Alerts
         builder.setOngoing(true)
         builder.setOnlyAlertOnce(true)
         builder.setCategory(Notification.CATEGORY_STATUS)
@@ -150,38 +150,112 @@ object LiveUpdatesCompat {
             val twsLine = if (state.hasTwsSplitBattery) formatTwsBatteryLine(context, state) else ""
             criticalText = formatCriticalText(context, displayMode, state, twsLayoutMode)
 
-            if (useCompactStyle) {
-                // Compact Live Update: TWS shows L/Case/R in title, over-ear shows single %
-                primaryTitle = twsLine.ifBlank { batteryPart }
-                secondarySubtitle = buildString {
-                    append(state.model.displayName)
-                    if (state.effectiveCodecLabel.isNotBlank()) append(" · ${state.effectiveCodecLabel}")
+            // ColorOS / OxygenOS / Realme UI 16 Live Alerts explicitly reads subText on the expanded card
+            if (enableLiveAlerts) {
+                val liveSub = listOfNotNull(
+                    state.effectiveCodecLabel.takeIf { it.isNotBlank() },
+                    state.ancDisplayShortLabel(context).takeIf { state.model.supportsAnc }
+                ).joinToString(" · ")
+                if (liveSub.isNotBlank()) {
+                    builder.setSubText(liveSub)
                 }
-                builder.setContentTitle(primaryTitle)
-                builder.setContentText(secondarySubtitle)
-            } else if (twsLine.isNotBlank()) {
-                // Expanded Live Update for TWS: Model title, Line 1 = L/Case/R, Line 2 = Codec · Runtime
-                primaryTitle = state.model.displayName
-                val runtimeLine = if (effMin in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
-                val metaLine = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
-                val twoLines = listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("\n")
-                secondarySubtitle = twsLine
-                builder.setContentTitle(primaryTitle)
-                builder.setContentText(twsLine)
-                if (twoLines.contains("\n")) {
-                    builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+            }
+
+            val runtimeLine = if (effMin in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
+            val metaLine = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
+
+            when (liveCardStyle) {
+                LiveCardStyle.COMPACT -> {
+                    primaryTitle = twsLine.ifBlank { batteryPart }
+                    secondarySubtitle = buildString {
+                        append(state.model.displayName)
+                        if (state.effectiveCodecLabel.isNotBlank()) append(" · ${state.effectiveCodecLabel}")
+                    }
+                    builder.setContentTitle(primaryTitle)
+                    builder.setContentText(secondarySubtitle)
                 }
-            } else {
-                // Expanded Live Update for Over-Ear: battery + model in title, codec + estimated runtime in body
-                primaryTitle = "$batteryPart · ${state.model.displayName}"
-                val runtimeLine = if (effMin in 0..100) context.getString(R.string.hours_runtime_fmt, state.estimatedHoursLeft) else ""
-                val singleLine = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString(" · ")
-                val twoLines = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
-                secondarySubtitle = singleLine
-                builder.setContentTitle(primaryTitle)
-                builder.setContentText(singleLine)
-                if (twoLines.contains("\n")) {
-                    builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+                LiveCardStyle.PROGRESS -> {
+                    primaryTitle = if (twsLine.isNotBlank()) {
+                        state.model.displayName
+                    } else {
+                        "$batteryPart · ${state.model.displayName}"
+                    }
+                    secondarySubtitle = if (twsLine.isNotBlank()) {
+                        listOf(twsLine, state.effectiveCodecLabel).filter { it.isNotBlank() }.joinToString(" · ")
+                    } else {
+                        metaLine.ifBlank { state.model.displayName }
+                    }
+                    builder.setContentTitle(primaryTitle)
+                    builder.setContentText(secondarySubtitle)
+                    val appliedProgress = if (effMin in 0..100) {
+                        applyProgressStyle(builder, effMin, barColor, trackerIcon)
+                    } else {
+                        false
+                    }
+                    if (!appliedProgress && twsLine.isNotBlank() && metaLine.isNotBlank()) {
+                        builder.setStyle(Notification.BigTextStyle().bigText("$twsLine
+$metaLine"))
+                    }
+                }
+                LiveCardStyle.METRICS -> {
+                    primaryTitle = state.model.displayName
+                    secondarySubtitle = if (twsLine.isNotBlank()) twsLine else metaLine.ifBlank { batteryPart }
+                    builder.setContentTitle(primaryTitle)
+                    builder.setContentText(secondarySubtitle)
+                    val metrics = buildList {
+                        if (state.hasTwsSplitBattery) {
+                            if (state.leftBattery in 0..100) add("L" to "${state.leftBattery}%")
+                            if (state.caseBattery in 0..100) add(context.getString(R.string.tws_case_short) to "${state.caseBattery}%")
+                            if (state.rightBattery in 0..100) add("R" to "${state.rightBattery}%")
+                        } else {
+                            if (effMin in 0..100) add(context.getString(R.string.metric_battery_short) to "${effMin}%")
+                            if (state.effectiveCodecLabel.isNotBlank()) add(context.getString(R.string.metric_codec_short) to state.effectiveCodecLabel)
+                            if (effMin in 0..100) add(context.getString(R.string.metric_time_short) to context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft))
+                        }
+                    }.take(3)
+                    val appliedMetrics = if (metrics.isNotEmpty()) {
+                        applyMetricStyle(builder, metrics)
+                    } else {
+                        false
+                    }
+                    if (!appliedMetrics) {
+                        val fallbackLines = if (twsLine.isNotBlank()) {
+                            listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("
+")
+                        } else {
+                            listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("
+")
+                        }
+                        if (fallbackLines.contains("
+")) {
+                            builder.setStyle(Notification.BigTextStyle().bigText(fallbackLines))
+                        }
+                    }
+                }
+                LiveCardStyle.EXPANDED -> {
+                    if (twsLine.isNotBlank()) {
+                        primaryTitle = state.model.displayName
+                        val twoLines = listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("
+")
+                        secondarySubtitle = twsLine
+                        builder.setContentTitle(primaryTitle)
+                        builder.setContentText(twsLine)
+                        if (twoLines.contains("
+")) {
+                            builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+                        }
+                    } else {
+                        primaryTitle = "$batteryPart · ${state.model.displayName}"
+                        val twoLines = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("
+")
+                        secondarySubtitle = metaLine
+                        builder.setContentTitle(primaryTitle)
+                        builder.setContentText(metaLine)
+                        if (twoLines.contains("
+")) {
+                            builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
+                        }
+                    }
                 }
             }
 
@@ -193,7 +267,9 @@ object LiveUpdatesCompat {
                 putBoolean("android.requestPromotedOngoing", true)
                 putBoolean("android.liveUpdate", true)
                 if (enableNowBar) {
-                    // Samsung One UI 7/8/9 native Ongoing Activity / Now Bar extras
+                    // Android 17 / One UI 9.0: keep high-contrast smallIcon instead of forcing app launcher icon in Now Bar
+                    putBoolean("android.app.preferSmallIcon", true)
+                    // Legacy Samsung One UI 7/8 Ongoing Activity extras (retained for allowlisted/fallback builds)
                     putInt("android.ongoingActivityNoti.style", 1)
                     putString("android.ongoingActivityNoti.primaryInfo", primaryTitle)
                     putString("android.ongoingActivityNoti.secondaryInfo", secondarySubtitle)
@@ -213,6 +289,64 @@ object LiveUpdatesCompat {
         return builder
     }
 
+    private fun applyProgressStyle(
+        builder: Notification.Builder,
+        batteryPercent: Int,
+        barColor: Int,
+        trackerIcon: Icon?
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return runCatching {
+            val styleCls = Class.forName("android.app.Notification\$ProgressStyle")
+            val segmentCls = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
+            val style = styleCls.getDeclaredConstructor().newInstance()
+            val segment = segmentCls.getDeclaredConstructor(Int::class.javaPrimitiveType).newInstance(100)
+            segmentCls.getMethod("setColor", Int::class.javaPrimitiveType).invoke(segment, barColor)
+            styleCls.getMethod("addProgressSegment", segmentCls).invoke(style, segment)
+            styleCls.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(style, batteryPercent.coerceIn(0, 100))
+            runCatching {
+                styleCls.getMethod("setStyledByProgress", Boolean::class.javaPrimitiveType).invoke(style, true)
+            }
+            if (trackerIcon != null) {
+                runCatching {
+                    styleCls.getMethod("setProgressTrackerIcon", Icon::class.java).invoke(style, trackerIcon)
+                }
+            }
+            builder.setStyle(style as Notification.Style)
+            true
+        }.getOrElse {
+            Log.d(TAG, "ProgressStyle unavailable: ${it.message}")
+            false
+        }
+    }
+
+    private fun applyMetricStyle(
+        builder: Notification.Builder,
+        metrics: List<Pair<String, String>>
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return runCatching {
+            val styleCls = Class.forName("android.app.Notification\$MetricStyle")
+            val metricCls = Class.forName("android.app.Notification\$Metric")
+            val valueCls = Class.forName("android.app.Notification\$Metric\$MetricValue")
+            val fixedTextCls = Class.forName("android.app.Notification\$Metric\$FixedText")
+            val style = styleCls.getDeclaredConstructor().newInstance()
+            val fixedTextCtor = fixedTextCls.getDeclaredConstructor(CharSequence::class.java)
+            val metricCtor = metricCls.getDeclaredConstructor(valueCls, CharSequence::class.java)
+            val addMetricMethod = styleCls.getMethod("addMetric", metricCls)
+            metrics.take(3).forEach { (label, valueText) ->
+                val valueObj = fixedTextCtor.newInstance(valueText)
+                val metricObj = metricCtor.newInstance(valueObj, label.take(10))
+                addMetricMethod.invoke(style, metricObj)
+            }
+            builder.setStyle(style as Notification.Style)
+            true
+        }.getOrElse {
+            Log.d(TAG, "MetricStyle unavailable on this API level: ${it.message}")
+            false
+        }
+    }
+
     private fun applyPlatformPromotion(
         builder: Notification.Builder,
         criticalText: String
@@ -224,7 +358,6 @@ object LiveUpdatesCompat {
                     .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
                     .invoke(builder, true)
             }
-            // Direct API 36+ call (with reflection fallback) so status-bar chip displays "84%" cleanly
             runCatching {
                 builder.setShortCriticalText(criticalText)
             }.onFailure {

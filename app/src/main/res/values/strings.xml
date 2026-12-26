@@ -237,4 +237,11 @@ Canceling</string>
     <string name="denylist_blocked">Blocked</string>
     <string name="denylist_allow">Active</string>
     <string name="msg_no_anc_model">ANC control is not supported for this model</string>
+    <string name="style_progress_title">ProgressStyle (Bar)</string>
+    <string name="style_progress_sub">Native Android 16+ battery progress bar with tracker icon</string>
+    <string name="style_metrics_title">MetricStyle (Android 17 + AOD)</string>
+    <string name="style_metrics_sub">3 native metrics on card &amp; AOD (falls back on Android 16)</string>
+    <string name="metric_battery_short">Battery</string>
+    <string name="metric_codec_short">Codec</string>
+    <string name="metric_time_short">Time</string>
 </resources>

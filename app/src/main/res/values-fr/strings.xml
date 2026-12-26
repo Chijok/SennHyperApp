@@ -237,4 +237,11 @@ bruit</string>
     <string name="denylist_blocked">Bloqué</string>
     <string name="denylist_allow">Actif</string>
     <string name="msg_no_anc_model">Le contrôle ANC n\'est pas pris en charge pour ce modèle</string>
+    <string name="style_progress_title">ProgressStyle (barre)</string>
+    <string name="style_progress_sub">Barre de batterie native Android 16+ avec icône</string>
+    <string name="style_metrics_title">MetricStyle (Android 17 + AOD)</string>
+    <string name="style_metrics_sub">3 métriques natives sur carte et AOD (repli sous Android 16)</string>
+    <string name="metric_battery_short">Batterie</string>
+    <string name="metric_codec_short">Codec</string>
+    <string name="metric_time_short">Temps</string>
 </resources>

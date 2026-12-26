@@ -237,4 +237,11 @@ szumów</string>
     <string name="denylist_blocked">Ignorowane</string>
     <string name="denylist_allow">Aktywne</string>
     <string name="msg_no_anc_model">Sterowanie ANC nie jest obsługiwane dla tego modelu</string>
+    <string name="style_progress_title">ProgressStyle (pasek)</string>
+    <string name="style_progress_sub">Natywny pasek baterii Android 16+ z ikoną na karcie</string>
+    <string name="style_metrics_title">MetricStyle (Android 17 + AOD)</string>
+    <string name="style_metrics_sub">3 natywne metryki na karcie i AOD (fallback na Android 16)</string>
+    <string name="metric_battery_short">Bateria</string>
+    <string name="metric_codec_short">Kodek</string>
+    <string name="metric_time_short">Czas</string>
 </resources>

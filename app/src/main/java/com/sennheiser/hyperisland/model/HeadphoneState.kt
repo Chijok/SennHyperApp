@@ -175,6 +175,20 @@ enum class HeadphoneFormFactor {
     TWS
 }
 
+enum class LiveCardStyle(val prefValue: String) {
+    EXPANDED("expanded"),
+    COMPACT("compact"),
+    PROGRESS("progress"),
+    METRICS("metrics");
+
+    companion object {
+        fun fromPref(value: String?, fallbackExpanded: Boolean = true): LiveCardStyle {
+            return entries.firstOrNull { it.prefValue == value }
+                ?: if (fallbackExpanded) EXPANDED else COMPACT
+        }
+    }
+}
+
 enum class TwsIslandLayoutMode(
     val prefValue: String,
     @StringRes val labelRes: Int
