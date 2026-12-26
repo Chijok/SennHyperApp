@@ -3853,11 +3853,16 @@ private fun TestModeModelOverlayDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+        Column(
+            modifier = Modifier
                 .widthIn(max = 420.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(28.dp))
@@ -3900,51 +3905,109 @@ private fun TestModeModelOverlayDialog(
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color(0xFF07090D))
                     .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Image(
-                    painter = painterResource(id = selectedModel.imageRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(96.dp)
-                )
-                Text(
-                    text = selectedModel.displayName,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFF151C28))
-                        .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                if (selectedModel.isTws) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            Triple(selectedModel.effectiveLeftBudRes, "L", 88),
+                            Triple(selectedModel.effectiveCaseRes, caseWord, 64),
+                            Triple(selectedModel.effectiveRightBudRes, "R", 82)
+                        ).forEach { (imgRes, label, pct) ->
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = imgRes),
+                                    contentDescription = label,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(76.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 5.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = label,
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        text = "$pct%",
+                                        color = Color.White,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Text(
-                        text = if (selectedModel.isTws) {
-                            "L 88% · $caseWord 64% · R 82%"
-                        } else {
-                            "84% · ANC · aptX Adaptive"
-                        },
-                        color = Color(0xFFE2E8F0),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        text = "${selectedModel.displayName} · ANC · LDAC",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                } else {
+                    Image(
+                        painter = painterResource(id = selectedModel.imageRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(96.dp)
+                    )
+                    Text(
+                        text = selectedModel.displayName,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF151C28))
+                            .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "84% · ANC · aptX Adaptive",
+                            color = Color(0xFFE2E8F0),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
-                Text(
-                    text = if (selectedModel.isTws) "TWS · ANC · LDAC" else "Over-ear",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 11.sp,
-                    maxLines = 1
-                )
             }
 
             // Selectable test models below
@@ -4021,6 +4084,7 @@ private fun TestModeModelOverlayDialog(
                 }
             }
         }
+        }
     }
 }
 
@@ -4060,11 +4124,16 @@ private fun NavigationBarOverlayDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+        Column(
+            modifier = Modifier
                 .widthIn(max = 420.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(28.dp))
@@ -4307,6 +4376,7 @@ private fun NavigationBarOverlayDialog(
                     }
                 }
             }
+        }
         }
     }
 }
