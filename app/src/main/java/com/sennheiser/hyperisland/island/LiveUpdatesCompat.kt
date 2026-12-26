@@ -193,8 +193,7 @@ object LiveUpdatesCompat {
                         false
                     }
                     if (!appliedProgress && twsLine.isNotBlank() && metaLine.isNotBlank()) {
-                        builder.setStyle(Notification.BigTextStyle().bigText("$twsLine
-$metaLine"))
+                        builder.setStyle(Notification.BigTextStyle().bigText("$twsLine\n$metaLine"))
                     }
                 }
                 LiveCardStyle.METRICS -> {
@@ -220,14 +219,11 @@ $metaLine"))
                     }
                     if (!appliedMetrics) {
                         val fallbackLines = if (twsLine.isNotBlank()) {
-                            listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("
-")
+                            listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("\n")
                         } else {
-                            listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("
-")
+                            listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
                         }
-                        if (fallbackLines.contains("
-")) {
+                        if (fallbackLines.contains("\n")) {
                             builder.setStyle(Notification.BigTextStyle().bigText(fallbackLines))
                         }
                     }
@@ -235,24 +231,20 @@ $metaLine"))
                 LiveCardStyle.EXPANDED -> {
                     if (twsLine.isNotBlank()) {
                         primaryTitle = state.model.displayName
-                        val twoLines = listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("
-")
+                        val twoLines = listOf(twsLine, metaLine).filter { it.isNotBlank() }.joinToString("\n")
                         secondarySubtitle = twsLine
                         builder.setContentTitle(primaryTitle)
                         builder.setContentText(twsLine)
-                        if (twoLines.contains("
-")) {
+                        if (twoLines.contains("\n")) {
                             builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
                         }
                     } else {
                         primaryTitle = "$batteryPart · ${state.model.displayName}"
-                        val twoLines = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("
-")
+                        val twoLines = listOf(state.effectiveCodecLabel, runtimeLine).filter { it.isNotBlank() }.joinToString("\n")
                         secondarySubtitle = metaLine
                         builder.setContentTitle(primaryTitle)
                         builder.setContentText(metaLine)
-                        if (twoLines.contains("
-")) {
+                        if (twoLines.contains("\n")) {
                             builder.setStyle(Notification.BigTextStyle().bigText(twoLines))
                         }
                     }
