@@ -156,8 +156,8 @@ object LiveUpdatesCompat {
             val twsLine = if (state.hasTwsSplitBattery) formatTwsBatteryLine(context, state) else ""
             criticalText = formatCriticalText(context, displayMode, state, twsLayoutMode)
 
-            // ColorOS / OxygenOS / Realme UI 16 Live Alerts & MetricStyle header subText
-            if (enableLiveAlerts || liveCardStyle == LiveCardStyle.METRICS) {
+            // ColorOS / OxygenOS / Realme UI 16 Live Alerts explicitly reads subText (omit on MetricStyle to avoid header overflow)
+            if (enableLiveAlerts && liveCardStyle != LiveCardStyle.METRICS) {
                 val liveSub = listOfNotNull(
                     state.effectiveCodecLabel.takeIf { it.isNotBlank() },
                     state.ancDisplayShortLabel(context).takeIf { state.model.supportsAnc }
@@ -209,11 +209,11 @@ object LiveUpdatesCompat {
                     builder.setContentTitle(primaryTitle)
                     val metrics = buildList<MetricSpec> {
                         if (state.hasTwsSplitBattery) {
-                            if (state.leftBattery in 0..100) add(MetricSpec.IntMetric("L", state.leftBattery, "%"))
-                            if (state.caseBattery in 0..100) add(MetricSpec.IntMetric(context.getString(R.string.tws_case_short), state.caseBattery, "%"))
-                            if (state.rightBattery in 0..100) add(MetricSpec.IntMetric("R", state.rightBattery, "%"))
+                            if (state.leftBattery in 0..100) add(MetricSpec.TextMetric("L", "${state.leftBattery}%"))
+                            if (state.caseBattery in 0..100) add(MetricSpec.TextMetric(context.getString(R.string.tws_case_short), "${state.caseBattery}%"))
+                            if (state.rightBattery in 0..100) add(MetricSpec.TextMetric("R", "${state.rightBattery}%"))
                         } else {
-                            if (effMin in 0..100) add(MetricSpec.IntMetric(context.getString(R.string.metric_battery_short), effMin, "%"))
+                            if (effMin in 0..100) add(MetricSpec.TextMetric(context.getString(R.string.metric_battery_short), "${effMin}%"))
                             if (state.effectiveCodecLabel.isNotBlank()) add(MetricSpec.TextMetric(context.getString(R.string.metric_codec_short), state.effectiveCodecLabel))
                             if (effMin in 0..100) add(MetricSpec.TextMetric(context.getString(R.string.metric_time_short), context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)))
                         }

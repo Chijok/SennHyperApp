@@ -3526,7 +3526,9 @@ private fun ExpandedCardStyleVisual(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (previewPlatform == LivePreviewPlatform.PIXEL_LIVE_UPDATES) {
+                                if (previewPlatform == LivePreviewPlatform.PIXEL_LIVE_UPDATES ||
+                                    previewPlatform == LivePreviewPlatform.SAMSUNG_NOW_BAR
+                                ) {
                                     Spacer(Modifier.width(8.dp))
                                     Image(
                                         bitmap = badgeBmp,
@@ -3645,30 +3647,28 @@ private fun ExpandedCardStyleVisual(
                                 )
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 32.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 metricItems.forEach { (mLabel, mVal) ->
                                     Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color(0x14FFFFFF))
-                                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.Start
                                     ) {
-                                        Text(
-                                            text = mVal,
-                                            color = Color.White,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                         Text(
                                             text = mLabel,
                                             color = Color(0xFF94A3B8),
                                             fontSize = 9.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = mVal,
+                                            color = Color.White,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -3684,20 +3684,11 @@ private fun ExpandedCardStyleVisual(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val actions = if (liveCardStyle == LiveCardStyle.METRICS) {
-                                        listOf(
-                                            if (ancMode == AncMode.ANC) "● ANC" else "ANC",
-                                            if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort,
-                                            if (ancMode == AncMode.OFF) "● $offShort" else offShort
-                                        )
-                                    } else {
-                                        listOf(
-                                            if (ancMode == AncMode.ANC) "● ANC" else "ANC",
-                                            if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort,
-                                            if (ancMode == AncMode.OFF) "● $offShort" else offShort,
-                                            "App ↗"
-                                        )
-                                    }
+                                    val actions = listOf(
+                                        if (ancMode == AncMode.ANC) "● ANC" else "ANC",
+                                        if (ancMode == AncMode.TRANSPARENCY) "● $transShort" else transShort,
+                                        if (ancMode == AncMode.OFF) "● $offShort" else offShort
+                                    )
                                     actions.forEachIndexed { idx, label ->
                                         if (idx > 0) {
                                             Box(Modifier.width(1.dp).height(12.dp).background(Color(0x38FFFFFF)))
