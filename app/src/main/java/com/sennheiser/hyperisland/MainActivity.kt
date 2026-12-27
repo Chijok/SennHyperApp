@@ -4200,73 +4200,118 @@ private fun ExpandedCardStyleVisual(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        if (model.isTws && codecName.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = codecName,
+                                color = Color(0xFFD5DCE8),
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1A202B))
+                                    .border(0.8.dp, Color(0xFF394252), CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF151B25))
-                                .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
-                            Text(stringResource(R.string.metric_battery_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
-                            Text(
-                                text = if (model.isTws) "L88·R82" else "$batteryLevel%",
-                                color = batteryColor,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = stringResource(R.string.hours_approx_fmt, estHours),
-                                color = Color(0xFF94A3B8),
-                                fontSize = 8.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF151B25))
-                                .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
-                            Text(stringResource(R.string.metric_codec_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
-                            Text(
-                                text = codecName.ifBlank { "BT" },
-                                color = Color(0xFFF1F5F9),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text("48 kHz", color = Color(0xFF60A5FA), fontSize = 8.5.sp, maxLines = 1)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF151B25))
-                                .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
-                            Text("ANC", color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
-                            Text(
-                                text = if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "—",
-                                color = Color(0xFFF1F5F9),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (model.supportsAnc) {
-                                Text("100%", color = Color(0xFF60A5FA), fontSize = 8.5.sp, maxLines = 1)
+                        if (model.isTws) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF151B25))
+                                    .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text("L", color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                                Text("88%", color = batteryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF151B25))
+                                    .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(stringResource(R.string.tws_case_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                                Text("64%", color = batteryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF151B25))
+                                    .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text("R", color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                                Text("82%", color = batteryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF151B25))
+                                    .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(stringResource(R.string.metric_battery_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                                Text("$batteryLevel%", color = batteryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(
+                                    text = stringResource(R.string.hours_approx_fmt, estHours),
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 8.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF151B25))
+                                    .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(stringResource(R.string.metric_codec_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                                Text(
+                                    text = codecName.ifBlank { "BT" },
+                                    color = Color(0xFFF1F5F9),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text("48 kHz", color = Color(0xFF60A5FA), fontSize = 8.5.sp, maxLines = 1)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF151B25))
+                                    .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text("ANC", color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                                Text(
+                                    text = if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "—",
+                                    color = Color(0xFFF1F5F9),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (model.supportsAnc) {
+                                    Text("100%", color = Color(0xFF60A5FA), fontSize = 8.5.sp, maxLines = 1)
+                                }
                             }
                         }
                     }

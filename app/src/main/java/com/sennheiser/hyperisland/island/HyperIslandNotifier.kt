@@ -565,9 +565,6 @@ class HyperIslandNotifier(private val context: Context) {
         ancOffPending: PendingIntent
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.hyper_island_metrics)
-        rv.setTextViewText(R.id.tv_metric_battery_label, context.getString(R.string.metric_battery_short))
-        rv.setTextViewText(R.id.tv_metric_codec_label, context.getString(R.string.metric_codec_short))
-        rv.setTextViewText(R.id.tv_metric_anc_label, "ANC")
 
         if (!state.isConnected) {
             rv.setTextViewText(R.id.tv_island_title, context.getString(R.string.status_disconnected))
@@ -576,6 +573,7 @@ class HyperIslandNotifier(private val context: Context) {
             } else {
                 rv.setImageViewResource(R.id.iv_island_hero, R.drawable.ic_hyperos_nav_stats)
             }
+            rv.setViewVisibility(R.id.tv_island_codec_top, View.GONE)
             rv.setViewVisibility(R.id.row_island_metrics, View.GONE)
             rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
             rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
@@ -586,75 +584,126 @@ class HyperIslandNotifier(private val context: Context) {
             rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
             rv.setViewVisibility(R.id.row_island_metrics, View.VISIBLE)
 
-            // Card 1: Battery + Runtime underneath
-            val batteryCardVal = if (state.hasTwsSplitBattery) {
-                buildList {
-                    if (state.leftBattery in 0..100) add("L${state.leftBattery}")
-                    if (state.rightBattery in 0..100) add("R${state.rightBattery}")
-                }.joinToString("·").ifBlank { batteryText }
-            } else {
-                batteryText
-            }
-            rv.setTextViewText(R.id.tv_island_battery, batteryCardVal)
-            rv.setTextViewTextSize(
-                R.id.tv_island_battery,
-                TypedValue.COMPLEX_UNIT_SP,
-                if (state.hasTwsSplitBattery) 13f else 16f
-            )
-            rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme))
-
-            if (state.batteryLevel in 0..100) {
-                rv.setViewVisibility(R.id.tv_metric_time_val, View.VISIBLE)
-                rv.setTextViewText(R.id.tv_metric_time_val, context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft))
-            } else {
-                rv.setViewVisibility(R.id.tv_metric_time_val, View.GONE)
-            }
-
-            // Card 2: Codec + Sample Rate
-            val codecVal = state.effectiveCodecLabel.ifBlank { "BT" }
-            rv.setTextViewText(R.id.tv_island_codec, codecVal)
-            val rateLabel = state.sampleRateLabel
-            if (rateLabel.isNotBlank()) {
-                rv.setViewVisibility(R.id.tv_metric_sample_rate, View.VISIBLE)
-                rv.setTextViewText(R.id.tv_metric_sample_rate, rateLabel)
-            } else {
-                rv.setViewVisibility(R.id.tv_metric_sample_rate, View.GONE)
-            }
-
-            // Card 3: ANC Mode + sub-detail
-            if (!state.model.supportsAnc) {
-                rv.setTextViewText(R.id.tv_island_anc_label, "—")
-                rv.setViewVisibility(R.id.tv_metric_anc_sub, View.GONE)
-            } else if (state.model.brand == HeadphoneBrand.SENNHEISER) {
-                val lvl = state.sennheiserTransparencyLevel.coerceIn(0, 100)
-                val ancPct = (50 - lvl).coerceAtLeast(0) * 2
-                val trPct = (lvl - 50).coerceAtLeast(0) * 2
-                val (ancMain, ancSub) = when (state.sennheiserNoiseMode) {
-                    SennheiserNoiseMode.OFF -> context.getString(R.string.off_short) to ""
-                    SennheiserNoiseMode.ADAPTIVE -> {
-                        val sub = when {
-                            trPct > 0 -> "${context.getString(R.string.trans_short)} $trPct%"
-                            ancPct > 0 -> "ANC $ancPct%"
-                            else -> ""
-                        }
-                        context.getString(R.string.senn_adaptive_short) to sub
-                    }
-                    SennheiserNoiseMode.CUSTOM -> when {
-                        trPct > 0 -> context.getString(R.string.trans_short) to "$trPct%"
-                        ancPct > 0 -> "ANC" to "$ancPct%"
-                        else -> "ANC" to "0%"
-                    }
-                }
-                rv.setTextViewText(R.id.tv_island_anc_label, ancMain)
-                if (ancSub.isNotBlank()) {
-                    rv.setViewVisibility(R.id.tv_metric_anc_sub, View.VISIBLE)
-                    rv.setTextViewText(R.id.tv_metric_anc_sub, ancSub)
+            if (state.isTws) {
+                // TWS: top codec capsule + 3 cards [L | Case | R]
+                val topCodec = state.effectiveCodecLabel
+                if (topCodec.isNotBlank()) {
+                    rv.setViewVisibility(R.id.tv_island_codec_top, View.VISIBLE)
+                    rv.setTextViewText(R.id.tv_island_codec_top, topCodec)
                 } else {
+                    rv.setViewVisibility(R.id.tv_island_codec_top, View.GONE)
+                }
+
+                val leftPct = if (state.leftBattery in 0..100) state.leftBattery else state.batteryLevel
+                val rightPct = if (state.rightBattery in 0..100) state.rightBattery else state.batteryLevel
+                val casePct = state.caseBattery
+
+                // Card 1: L
+                rv.setTextViewText(R.id.tv_metric_battery_label, "L")
+                rv.setTextViewText(
+                    R.id.tv_island_battery,
+                    if (leftPct in 0..100) "${leftPct}%${if (state.leftCharging) "⚡" else ""}" else "—"
+                )
+                rv.setTextViewTextSize(R.id.tv_island_battery, TypedValue.COMPLEX_UNIT_SP, 15f)
+                rv.setTextColor(
+                    R.id.tv_island_battery,
+                    if (leftPct in 0..100) HeadphoneIconRenderer.batteryColor(leftPct, colorTheme) else 0xFF94A3B8.toInt()
+                )
+                rv.setViewVisibility(R.id.tv_metric_time_val, View.GONE)
+
+                // Card 2: Case
+                rv.setTextViewText(R.id.tv_metric_codec_label, context.getString(R.string.tws_case_short))
+                rv.setTextViewText(
+                    R.id.tv_island_codec,
+                    if (casePct in 0..100) "${casePct}%${if (state.caseCharging) "⚡" else ""}" else "—"
+                )
+                rv.setTextViewTextSize(R.id.tv_island_codec, TypedValue.COMPLEX_UNIT_SP, 15f)
+                rv.setTextColor(
+                    R.id.tv_island_codec,
+                    if (casePct in 0..100) HeadphoneIconRenderer.batteryColor(casePct, colorTheme) else 0xFF94A3B8.toInt()
+                )
+                rv.setViewVisibility(R.id.tv_metric_sample_rate, View.GONE)
+
+                // Card 3: R
+                rv.setTextViewText(R.id.tv_metric_anc_label, "R")
+                rv.setTextViewText(
+                    R.id.tv_island_anc_label,
+                    if (rightPct in 0..100) "${rightPct}%${if (state.rightCharging) "⚡" else ""}" else "—"
+                )
+                rv.setTextViewTextSize(R.id.tv_island_anc_label, TypedValue.COMPLEX_UNIT_SP, 15f)
+                rv.setTextColor(
+                    R.id.tv_island_anc_label,
+                    if (rightPct in 0..100) HeadphoneIconRenderer.batteryColor(rightPct, colorTheme) else 0xFF94A3B8.toInt()
+                )
+                rv.setViewVisibility(R.id.tv_metric_anc_sub, View.GONE)
+            } else {
+                // Non-TWS: clean full title on top + 3 cards [Battery+Time | Codec+kHz | ANC]
+                rv.setViewVisibility(R.id.tv_island_codec_top, View.GONE)
+                rv.setTextViewText(R.id.tv_metric_battery_label, context.getString(R.string.metric_battery_short))
+                rv.setTextViewText(R.id.tv_metric_codec_label, context.getString(R.string.metric_codec_short))
+                rv.setTextViewText(R.id.tv_metric_anc_label, "ANC")
+
+                // Card 1: Battery + Runtime
+                rv.setTextViewText(R.id.tv_island_battery, batteryText)
+                rv.setTextViewTextSize(R.id.tv_island_battery, TypedValue.COMPLEX_UNIT_SP, 15f)
+                rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme))
+                if (state.batteryLevel in 0..100) {
+                    rv.setViewVisibility(R.id.tv_metric_time_val, View.VISIBLE)
+                    rv.setTextViewText(R.id.tv_metric_time_val, context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft))
+                } else {
+                    rv.setViewVisibility(R.id.tv_metric_time_val, View.GONE)
+                }
+
+                // Card 2: Codec + Sample Rate
+                val codecVal = state.effectiveCodecLabel.ifBlank { "BT" }
+                rv.setTextViewText(R.id.tv_island_codec, codecVal)
+                rv.setTextViewTextSize(R.id.tv_island_codec, TypedValue.COMPLEX_UNIT_SP, 12f)
+                rv.setTextColor(R.id.tv_island_codec, 0xFFF1F5F9.toInt())
+                val rateLabel = state.sampleRateLabel
+                if (rateLabel.isNotBlank()) {
+                    rv.setViewVisibility(R.id.tv_metric_sample_rate, View.VISIBLE)
+                    rv.setTextViewText(R.id.tv_metric_sample_rate, rateLabel)
+                } else {
+                    rv.setViewVisibility(R.id.tv_metric_sample_rate, View.GONE)
+                }
+
+                // Card 3: ANC Mode + sub-detail
+                rv.setTextViewTextSize(R.id.tv_island_anc_label, TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                rv.setTextColor(R.id.tv_island_anc_label, 0xFFF1F5F9.toInt())
+                if (!state.model.supportsAnc) {
+                    rv.setTextViewText(R.id.tv_island_anc_label, "—")
+                    rv.setViewVisibility(R.id.tv_metric_anc_sub, View.GONE)
+                } else if (state.model.brand == HeadphoneBrand.SENNHEISER) {
+                    val lvl = state.sennheiserTransparencyLevel.coerceIn(0, 100)
+                    val ancPct = (50 - lvl).coerceAtLeast(0) * 2
+                    val trPct = (lvl - 50).coerceAtLeast(0) * 2
+                    val (ancMain, ancSub) = when (state.sennheiserNoiseMode) {
+                        SennheiserNoiseMode.OFF -> context.getString(R.string.off_short) to ""
+                        SennheiserNoiseMode.ADAPTIVE -> {
+                            val sub = when {
+                                trPct > 0 -> "${context.getString(R.string.trans_short)} $trPct%"
+                                ancPct > 0 -> "ANC $ancPct%"
+                                else -> ""
+                            }
+                            context.getString(R.string.senn_adaptive_short) to sub
+                        }
+                        SennheiserNoiseMode.CUSTOM -> when {
+                            trPct > 0 -> context.getString(R.string.trans_short) to "$trPct%"
+                            ancPct > 0 -> "ANC" to "$ancPct%"
+                            else -> "ANC" to "0%"
+                        }
+                    }
+                    rv.setTextViewText(R.id.tv_island_anc_label, ancMain)
+                    if (ancSub.isNotBlank()) {
+                        rv.setViewVisibility(R.id.tv_metric_anc_sub, View.VISIBLE)
+                        rv.setTextViewText(R.id.tv_metric_anc_sub, ancSub)
+                    } else {
+                        rv.setViewVisibility(R.id.tv_metric_anc_sub, View.GONE)
+                    }
+                } else {
+                    rv.setTextViewText(R.id.tv_island_anc_label, state.ancMode.shortLabel(context))
                     rv.setViewVisibility(R.id.tv_metric_anc_sub, View.GONE)
                 }
-            } else {
-                rv.setTextViewText(R.id.tv_island_anc_label, state.ancMode.shortLabel(context))
-                rv.setViewVisibility(R.id.tv_metric_anc_sub, View.GONE)
             }
 
             if (state.model.supportsAnc) {
