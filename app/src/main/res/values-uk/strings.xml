@@ -244,4 +244,20 @@
     <string name="metric_battery_short">Заряд</string>
     <string name="metric_codec_short">Кодек</string>
     <string name="metric_time_short">Час</string>
+    <string name="style_metrics_island_title">3 картки метрик</string>
+    <string name="style_metrics_island_sub">3 окремі плитки (Заряд · Кодек · Час) + кнопки ANC</string>
+    <string name="section_sound_eq">Звук та еквалайзер</string>
+    <string name="sound_mode_neutral">Нейтральний</string>
+    <string name="sound_mode_eq">Еквалайзер</string>
+    <string name="sound_mode_podcast">Подкаст</string>
+    <string name="bass_boost_title">Bass Boost</string>
+    <string name="bass_boost_sub">Апаратне підсилення низьких частот</string>
+    <string name="eq_reset">Скинути</string>
+    <string name="eq_preset_flat">Рівний</string>
+    <string name="eq_preset_rock">Рок</string>
+    <string name="eq_preset_pop">Поп</string>
+    <string name="eq_preset_dance">Денс</string>
+    <string name="eq_preset_hiphop">Хіп-хоп</string>
+    <string name="eq_preset_classical">Класика</string>
+    <string name="eq_preset_movie">Кіно</string>
 </resources>

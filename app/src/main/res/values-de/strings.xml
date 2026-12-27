@@ -244,4 +244,20 @@ unterdr.</string>
     <string name="metric_battery_short">Akku</string>
     <string name="metric_codec_short">Codec</string>
     <string name="metric_time_short">Zeit</string>
+    <string name="style_metrics_island_title">3-Karten-Metriken</string>
+    <string name="style_metrics_island_sub">3 Kacheln (Akku · Codec · Laufzeit) + ANC-Tasten</string>
+    <string name="section_sound_eq">Klang &amp; Equalizer</string>
+    <string name="sound_mode_neutral">Neutral</string>
+    <string name="sound_mode_eq">Equalizer</string>
+    <string name="sound_mode_podcast">Podcast</string>
+    <string name="bass_boost_title">Bass Boost</string>
+    <string name="bass_boost_sub">Hardware-Bassverstärkung im Kopfhörer</string>
+    <string name="eq_reset">Zurücksetzen</string>
+    <string name="eq_preset_flat">Flat</string>
+    <string name="eq_preset_rock">Rock</string>
+    <string name="eq_preset_pop">Pop</string>
+    <string name="eq_preset_dance">Dance</string>
+    <string name="eq_preset_hiphop">Hip-Hop</string>
+    <string name="eq_preset_classical">Klassik</string>
+    <string name="eq_preset_movie">Film</string>
 </resources>

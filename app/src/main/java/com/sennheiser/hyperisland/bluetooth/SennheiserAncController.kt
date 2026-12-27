@@ -11,6 +11,7 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import com.sennheiser.hyperisland.model.SennheiserSoundMode
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -34,8 +35,17 @@ object SennheiserAncController {
     private const val VENDOR_SENNHEISER = 0x0495
     private const val CMD_REGISTER_NOTIFICATION = 0x0007
     private const val FEATURE_AUDIO = 0x04
+    private const val FEATURE_EQ = 0x08
     private const val FEATURE_NOISE_CONTROL = 0x0D
     private const val CMD_GET_CODEC = 0x0800
+    private const val CMD_SET_SOUND_MODE = 0x0803
+    private const val CMD_GET_SOUND_MODE = 0x0804
+    private const val CMD_SAMPLE_RATE_BASE = 0x081A // 0x089A notification (u32 BE Hz)
+    private const val CMD_GET_EQ_CONFIG = 0x1000
+    private const val CMD_SET_EQ_BAND = 0x1001
+    private const val CMD_GET_EQ_BAND = 0x1002
+    private const val CMD_SET_BASS_BOOST = 0x1008
+    private const val CMD_GET_BASS_BOOST = 0x1009
     private const val CMD_SET_NOISE_MODE = 0x1A00
     private const val CMD_GET_NOISE_MODE = 0x1A01
     private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A02
@@ -77,6 +87,13 @@ object SennheiserAncController {
         initialLevel: Int,
         onNoiseState: (snapshot: SennheiserNoiseControlSnapshot, statusMessage: String) -> Unit,
         onCodecUpdate: (codecName: String, note: String) -> Unit,
+        onSampleRateUpdate: (sampleRateHz: Int) -> Unit = {},
+        onAudioStateUpdate: (
+            soundMode: SennheiserSoundMode?,
+            bassBoost: Boolean?,
+            bandIndex: Int?,
+            bandGainTenthsDb: Int?
+        ) -> Unit = { _, _, _, _ -> },
         onDebugStatus: (statusMessage: String) -> Unit = {}
     ) {
         if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) return
@@ -130,6 +147,21 @@ object SennheiserAncController {
                     Thread.sleep(50L)
                     out.write(buildSennheiserGaiaV3(CMD_GET_CODEC, ByteArray(0)))
                     out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_EQ.toByte())))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_SOUND_MODE, ByteArray(0)))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_BASS_BOOST, ByteArray(0)))
+                    out.flush()
+                    Thread.sleep(50L)
+                    for (band in 0..4) {
+                        out.write(buildSennheiserGaiaV3(CMD_GET_EQ_BAND, byteArrayOf(band.toByte())))
+                        out.flush()
+                        Thread.sleep(35L)
+                    }
                 }
 
                 val input = socket.inputStream
@@ -162,6 +194,18 @@ object SennheiserAncController {
                             if (label.isNotBlank() || note.isNotBlank()) {
                                 mainHandler.post { onCodecUpdate(label, note) }
                             }
+                        },
+                        onSampleRate = { hz ->
+                            mainHandler.post { onSampleRateUpdate(hz) }
+                        },
+                        onSoundMode = { sm ->
+                            mainHandler.post { onAudioStateUpdate(sm, null, null, null) }
+                        },
+                        onBassBoost = { bb ->
+                            mainHandler.post { onAudioStateUpdate(null, bb, null, null) }
+                        },
+                        onEqBand = { idx, gainTenths ->
+                            mainHandler.post { onAudioStateUpdate(null, null, idx, gainTenths) }
                         },
                         onOtherNoiseFeaturePush = {
                             val now = System.currentTimeMillis()
@@ -245,6 +289,10 @@ object SennheiserAncController {
         onAdaptive: (Boolean) -> Unit,
         onLevel: (Int) -> Unit,
         onCodec: (Int) -> Unit,
+        onSampleRate: (Int) -> Unit = {},
+        onSoundMode: (SennheiserSoundMode) -> Unit = {},
+        onBassBoost: (Boolean) -> Unit = {},
+        onEqBand: (Int, Int) -> Unit = { _, _ -> },
         onOtherNoiseFeaturePush: () -> Unit,
         onNoiseChanged: () -> Unit
     ): Int {
@@ -279,6 +327,33 @@ object SennheiserAncController {
                     when (baseCmd) {
                         CMD_GET_CODEC -> {
                             onCodec(lastByte)
+                        }
+                        CMD_SAMPLE_RATE_BASE -> {
+                            if (payloadLen >= 4) {
+                                val off = payloadStart + payloadLen - 4
+                                val hz = ((data[off].toInt() and 0xFF) shl 24) or
+                                    ((data[off + 1].toInt() and 0xFF) shl 16) or
+                                    ((data[off + 2].toInt() and 0xFF) shl 8) or
+                                    (data[off + 3].toInt() and 0xFF)
+                                if (hz in 8000..384000) {
+                                    onSampleRate(hz)
+                                }
+                            }
+                        }
+                        CMD_GET_SOUND_MODE, CMD_SET_SOUND_MODE -> {
+                            SennheiserSoundMode.fromGaiaByte(lastByte)?.let(onSoundMode)
+                        }
+                        CMD_GET_BASS_BOOST, CMD_SET_BASS_BOOST -> {
+                            onBassBoost(lastByte != 0)
+                        }
+                        CMD_GET_EQ_BAND, CMD_SET_EQ_BAND -> {
+                            if (payloadLen >= 2) {
+                                val bandIdx = data[payloadStart + payloadLen - 2].toInt() and 0xFF
+                                val gainSigned = data[payloadStart + payloadLen - 1].toInt() // signed 8-bit tenths dB
+                                if (bandIdx in 0..4 && gainSigned in -60..60) {
+                                    onEqBand(bandIdx, gainSigned)
+                                }
+                            }
                         }
                         CMD_GET_NOISE_CONTROL_ENABLED, CMD_SET_NOISE_CONTROL_ENABLED -> {
                             onEnabled(lastByte != 0)
@@ -1239,5 +1314,116 @@ object SennheiserAncController {
             0x30 -> "LC3" to ""
             else -> "Sony #0x${code.toString(16).uppercase()}" to ""
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun sendSennheiserGaiaCommands(
+        context: Context,
+        deviceAddress: String,
+        model: HeadphoneModel,
+        frames: List<ByteArray>,
+        onResult: (success: Boolean, statusMessage: String) -> Unit
+    ) {
+        if (model.brand != HeadphoneBrand.SENNHEISER || deviceAddress.isBlank() || deviceAddress.contains("XX")) {
+            onResult(false, context.getString(R.string.msg_no_real_bt))
+            return
+        }
+        executor.execute {
+            val existingLive = liveSocket
+            if (isLiveSessionActiveFor(deviceAddress) && existingLive != null) {
+                try {
+                    synchronized(liveWriteLock) {
+                        val out = existingLive.outputStream
+                        frames.forEachIndexed { idx, frame ->
+                            out.write(frame)
+                            out.flush()
+                            if (idx < frames.lastIndex) Thread.sleep(45L)
+                        }
+                    }
+                    mainHandler.post { onResult(true, context.getString(R.string.status_live_synced)) }
+                    return@execute
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Live GAIA write failed for audio command: ${t.message}")
+                    stopLiveSession()
+                }
+            }
+            var socket: BluetoothSocket? = null
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress)
+                if (device == null) {
+                    mainHandler.post { onResult(false, context.getString(R.string.msg_device_not_found)) }
+                    return@execute
+                }
+                socket = device.createInsecureRfcommSocketToServiceRecord(SENNHEISER_GAIA_UUID)
+                socket.connect()
+                val out = socket.outputStream
+                frames.forEachIndexed { idx, frame ->
+                    out.write(frame)
+                    out.flush()
+                    if (idx < frames.lastIndex) Thread.sleep(50L)
+                }
+                Thread.sleep(100L)
+                mainHandler.post { onResult(true, context.getString(R.string.status_live_synced)) }
+            } catch (t: Throwable) {
+                Log.w(TAG, "One-shot GAIA audio write failed: ${t.message}")
+                mainHandler.post { onResult(false, context.getString(R.string.status_busy_scp)) }
+            } finally {
+                try { socket?.close() } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    fun applySennheiserSoundMode(
+        context: Context,
+        deviceAddress: String,
+        soundMode: SennheiserSoundMode,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_SOUND_MODE, byteArrayOf(soundMode.gaiaByte.toByte()))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserBassBoost(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_BASS_BOOST, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserEqBand(
+        context: Context,
+        deviceAddress: String,
+        bandIndex: Int,
+        gainTenthsDb: Int,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val idx = bandIndex.coerceIn(0, 4)
+        val clamped = gainTenthsDb.coerceIn(-60, 60)
+        val frame = buildSennheiserGaiaV3(CMD_SET_EQ_BAND, byteArrayOf(idx.toByte(), clamped.toByte()))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserEqPreset(
+        context: Context,
+        deviceAddress: String,
+        gainsTenthsDb: List<Int>,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frames = buildList {
+            add(buildSennheiserGaiaV3(CMD_SET_SOUND_MODE, byteArrayOf(SennheiserSoundMode.EQUALIZER.gaiaByte.toByte())))
+            for (i in 0 until minOf(5, gainsTenthsDb.size)) {
+                val clamped = gainsTenthsDb[i].coerceIn(-60, 60)
+                add(buildSennheiserGaiaV3(CMD_SET_EQ_BAND, byteArrayOf(i.toByte(), clamped.toByte())))
+            }
+        }
+        sendSennheiserGaiaCommands(context, deviceAddress, model, frames, onResult)
     }
 }

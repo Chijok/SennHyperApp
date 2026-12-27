@@ -167,6 +167,7 @@ import com.sennheiser.hyperisland.model.HeadphoneModel
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import com.sennheiser.hyperisland.model.SennheiserSoundMode
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
@@ -1346,19 +1347,36 @@ private fun StatsTabContent(
 
                 "ANC" -> {
                     if (state.isConnected && state.model.brand == HeadphoneBrand.SENNHEISER && state.model.supportsAnc) {
-                        SennheiserNoiseControlCard(
-                            state = state,
-                            onApply = { noiseMode, transparencyLevel ->
-                                HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
-                                    context,
-                                    noiseMode,
-                                    transparencyLevel
-                                )
-                            },
-                            onRefresh = {
-                                HeadphoneMonitorService.querySennheiserNoiseControl(context)
-                            }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SennheiserNoiseControlCard(
+                                state = state,
+                                onApply = { noiseMode, transparencyLevel ->
+                                    HeadphoneMonitorService.notifySennheiserNoiseControlChanged(
+                                        context,
+                                        noiseMode,
+                                        transparencyLevel
+                                    )
+                                },
+                                onRefresh = {
+                                    HeadphoneMonitorService.querySennheiserNoiseControl(context)
+                                }
+                            )
+                            SennheiserSoundEqualizerCard(
+                                state = state,
+                                onSoundModeChange = { mode ->
+                                    HeadphoneMonitorService.applySennheiserSoundMode(context, mode)
+                                },
+                                onBassBoostChange = { enabled ->
+                                    HeadphoneMonitorService.applySennheiserBassBoost(context, enabled)
+                                },
+                                onEqBandChange = { idx, gainTenths ->
+                                    HeadphoneMonitorService.applySennheiserEqBand(context, idx, gainTenths)
+                                },
+                                onEqPresetApply = { gains ->
+                                    HeadphoneMonitorService.applySennheiserEqPreset(context, gains)
+                                }
+                            )
+                        }
                     } else {
                         SectionCard(title = stringResource(R.string.section_anc_control)) {
                             if (!state.model.supportsAnc) {
@@ -2098,35 +2116,67 @@ private fun AppearanceTabContent(
                     onClick = { onLiveCardStyleChange(LiveCardStyle.METRICS) }
                 )
             } else {
+                val effectiveHyperStyle = when (liveCardStyle) {
+                    LiveCardStyle.COMPACT -> LiveCardStyle.COMPACT
+                    LiveCardStyle.METRICS -> LiveCardStyle.METRICS
+                    else -> if (customExpandedEnabled) LiveCardStyle.EXPANDED else LiveCardStyle.COMPACT
+                }
                 ExpandedCardStyleVisual(
                     title = stringResource(R.string.style_expanded_title),
                     subtitle = stringResource(R.string.style_expanded_sub_island),
                     isNewStyle = true,
                     previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.EXPANDED,
                     model = previewModel,
                     batteryLevel = previewLevel,
                     codecName = codecName,
                     ancMode = ancMode,
                     colorTheme = colorTheme,
                     accentColor = accentColor,
-                    selected = customExpandedEnabled,
+                    selected = effectiveHyperStyle == LiveCardStyle.EXPANDED,
                     twsLayoutMode = twsIslandLayoutMode,
-                    onClick = { onCustomExpandedChange(true) }
+                    onClick = {
+                        onCustomExpandedChange(true)
+                        onLiveCardStyleChange(LiveCardStyle.EXPANDED)
+                    }
                 )
                 ExpandedCardStyleVisual(
                     title = stringResource(R.string.style_compact_title),
                     subtitle = stringResource(R.string.style_compact_sub_island),
                     isNewStyle = false,
                     previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.COMPACT,
                     model = previewModel,
                     batteryLevel = previewLevel,
                     codecName = codecName,
                     ancMode = ancMode,
                     colorTheme = colorTheme,
                     accentColor = accentColor,
-                    selected = !customExpandedEnabled,
+                    selected = effectiveHyperStyle == LiveCardStyle.COMPACT,
                     twsLayoutMode = twsIslandLayoutMode,
-                    onClick = { onCustomExpandedChange(false) }
+                    onClick = {
+                        onCustomExpandedChange(false)
+                        onLiveCardStyleChange(LiveCardStyle.COMPACT)
+                    }
+                )
+                ExpandedCardStyleVisual(
+                    title = stringResource(R.string.style_metrics_island_title),
+                    subtitle = stringResource(R.string.style_metrics_island_sub),
+                    isNewStyle = true,
+                    previewPlatform = previewPlatform,
+                    liveCardStyle = LiveCardStyle.METRICS,
+                    model = previewModel,
+                    batteryLevel = previewLevel,
+                    codecName = codecName,
+                    ancMode = ancMode,
+                    colorTheme = colorTheme,
+                    accentColor = accentColor,
+                    selected = effectiveHyperStyle == LiveCardStyle.METRICS,
+                    twsLayoutMode = twsIslandLayoutMode,
+                    onClick = {
+                        onCustomExpandedChange(true)
+                        onLiveCardStyleChange(LiveCardStyle.METRICS)
+                    }
                 )
             }
         }
@@ -4101,7 +4151,162 @@ private fun ExpandedCardStyleVisual(
                 .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(16.dp))
                 .padding(10.dp)
         ) {
-            if (isNewStyle) {
+            if (liveCardStyle == LiveCardStyle.METRICS) {
+                val previewContext = LocalContext.current
+                val previewUiTheme = LocalAppUiTheme.current
+                val activeAccentInt = remember(previewUiTheme) {
+                    HeadphoneIconRenderer.resolveAppAccentColor(previewContext, previewUiTheme)
+                }
+                val ancOnBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.ANC,
+                        isSelected = ancMode == AncMode.ANC,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancTransBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.TRANSPARENCY,
+                        isSelected = ancMode == AncMode.TRANSPARENCY,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val ancOffBmp = remember(ancMode, activeAccentInt) {
+                    HeadphoneIconRenderer.createAncButtonBitmap(
+                        mode = AncMode.OFF,
+                        isSelected = ancMode == AncMode.OFF,
+                        activeAccentColor = activeAccentInt
+                    ).asImageBitmap()
+                }
+                val estHours = (batteryLevel / 100f * model.ratedHours).roundToInt()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(id = model.imageRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = model.fullTitle(model.displayName),
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (model.supportsAnc) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(ancMode.shortLabelRes),
+                                color = Color(0xFFD5DCE8),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1A202B))
+                                    .border(0.8.dp, Color(0xFF394252), CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF151B25))
+                                .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(stringResource(R.string.metric_battery_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                            Text(
+                                text = if (model.isTws) "L88·R82" else "$batteryLevel%",
+                                color = batteryColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF151B25))
+                                .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(stringResource(R.string.metric_codec_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                            Text(
+                                text = codecName.ifBlank { "BT" },
+                                color = Color(0xFFF1F5F9),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text("48 kHz", color = Color(0xFF60A5FA), fontSize = 8.5.sp, maxLines = 1)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF151B25))
+                                .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(stringResource(R.string.metric_time_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                            Text(
+                                text = stringResource(R.string.hours_approx_fmt, estHours),
+                                color = Color(0xFFE2E8F0),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (model.supportsAnc) {
+                            Image(bitmap = ancOnBmp, contentDescription = null, modifier = Modifier.size(28.dp))
+                            Image(bitmap = ancTransBmp, contentDescription = null, modifier = Modifier.size(28.dp))
+                            Image(bitmap = ancOffBmp, contentDescription = null, modifier = Modifier.size(28.dp))
+                        }
+                        if (model.brand.companionAppName.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF171C25))
+                                    .border(0.8.dp, Color(0xFF343C4A), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${model.brand.companionAppName} ↗",
+                                    color = Color(0xFFEDF2F7),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isNewStyle) {
                 val previewContext = LocalContext.current
                 val previewUiTheme = LocalAppUiTheme.current
                 val activeAccentInt = remember(previewUiTheme) {
@@ -10898,4 +11103,163 @@ private fun requestAddQuickSettingsTile(context: Context) {
         context.getString(R.string.qs_tile_manual_hint),
         Toast.LENGTH_LONG
     ).show()
+}
+
+
+@Composable
+private fun SennheiserSoundEqualizerCard(
+    state: HeadphoneState,
+    onSoundModeChange: (SennheiserSoundMode) -> Unit,
+    onBassBoostChange: (Boolean) -> Unit,
+    onEqBandChange: (bandIndex: Int, gainTenthsDb: Int) -> Unit,
+    onEqPresetApply: (gainsTenthsDb: List<Int>) -> Unit
+) {
+    val bandLabels = remember { listOf("63 Hz", "250 Hz", "1 kHz", "4 kHz", "8 kHz") }
+    val presets = listOf(
+        Triple(stringResource(R.string.eq_preset_flat), listOf(0, 0, 0, 0, 0), "flat"),
+        Triple(stringResource(R.string.eq_preset_rock), listOf(30, 10, -10, 20, 35), "rock"),
+        Triple(stringResource(R.string.eq_preset_pop), listOf(15, 20, 10, 15, 10), "pop"),
+        Triple(stringResource(R.string.eq_preset_dance), listOf(40, 20, -10, 15, 30), "dance"),
+        Triple(stringResource(R.string.eq_preset_hiphop), listOf(45, 25, -5, 10, 20), "hiphop"),
+        Triple(stringResource(R.string.eq_preset_classical), listOf(15, 5, 0, 15, 25), "classical"),
+        Triple(stringResource(R.string.eq_preset_movie), listOf(25, 10, 15, 20, 25), "movie")
+    )
+
+    var localBands by remember(state.sennheiserEqBands) {
+        mutableStateOf(
+            if (state.sennheiserEqBands.size == 5) state.sennheiserEqBands else listOf(0, 0, 0, 0, 0)
+        )
+    }
+
+    SectionCard(title = stringResource(R.string.section_sound_eq)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (state.effectiveCodecWithRateLabel.isNotBlank()) {
+                Text(
+                    text = state.effectiveCodecWithRateLabel,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Sound Mode selector: Neutral / Equalizer / Podcast
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThemedChip(
+                    selected = state.sennheiserSoundMode == SennheiserSoundMode.NEUTRAL,
+                    onClick = { onSoundModeChange(SennheiserSoundMode.NEUTRAL) },
+                    label = stringResource(R.string.sound_mode_neutral),
+                    modifier = Modifier.weight(1f)
+                )
+                ThemedChip(
+                    selected = state.sennheiserSoundMode == SennheiserSoundMode.EQUALIZER,
+                    onClick = { onSoundModeChange(SennheiserSoundMode.EQUALIZER) },
+                    label = stringResource(R.string.sound_mode_eq),
+                    modifier = Modifier.weight(1f)
+                )
+                ThemedChip(
+                    selected = state.sennheiserSoundMode == SennheiserSoundMode.PODCAST,
+                    onClick = { onSoundModeChange(SennheiserSoundMode.PODCAST) },
+                    label = stringResource(R.string.sound_mode_podcast),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Bass Boost toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.bass_boost_title),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.bass_boost_sub),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                ThemedSwitch(
+                    checked = state.sennheiserBassBoost,
+                    enabled = state.sennheiserSoundMode != SennheiserSoundMode.PODCAST,
+                    onCheckedChange = onBassBoostChange
+                )
+            }
+
+            // Presets row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                presets.forEach { (label, gains, _) ->
+                    val isSelected = state.sennheiserSoundMode == SennheiserSoundMode.EQUALIZER &&
+                        localBands == gains
+                    ThemedChip(
+                        selected = isSelected,
+                        onClick = {
+                            localBands = gains
+                            onEqPresetApply(gains)
+                        },
+                        label = label
+                    )
+                }
+            }
+
+            // 5-Band EQ sliders (-6.0 dB .. +6.0 dB in 0.5 dB steps)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                bandLabels.forEachIndexed { idx, freqLabel ->
+                    val gainTenths = localBands.getOrElse(idx) { 0 }.coerceIn(-60, 60)
+                    val dbFormatted = String.format(
+                        java.util.Locale.US,
+                        "%+.1f dB",
+                        gainTenths / 10f
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = freqLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.width(48.dp)
+                        )
+                        Slider(
+                            value = gainTenths.toFloat(),
+                            onValueChange = { raw ->
+                                val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(-60, 60)
+                                localBands = localBands.toMutableList().apply { this[idx] = snapped }
+                            },
+                            onValueChangeFinished = {
+                                onEqBandChange(idx, localBands[idx])
+                            },
+                            valueRange = -60f..60f,
+                            steps = 23,
+                            enabled = state.sennheiserSoundMode != SennheiserSoundMode.PODCAST,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = dbFormatted,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.width(52.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

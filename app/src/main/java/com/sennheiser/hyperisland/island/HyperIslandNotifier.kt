@@ -366,18 +366,36 @@ class HyperIslandNotifier(private val context: Context) {
             }
         }
 
-        val customRv = buildExpandedRemoteViews(
-            state = state,
-            batteryText = batteryText,
-            colorTheme = colorTheme,
-            disconnectedHeroBmp = if (!state.isConnected) pillLeftBitmap else null,
-            ancOnBmp = ancOnBmp,
-            ancTransBmp = ancTransBmp,
-            ancOffBmp = ancOffBmp,
-            ancOnPending = ancOnPending,
-            ancTransPending = ancTransPending,
-            ancOffPending = ancOffPending
-        )
+        val islandCardStyle = prefs.liveCardStyle
+        val useHyperMetricsCard = useHyperIsland && islandCardStyle == LiveCardStyle.METRICS
+        val useHyperCustomRv = useHyperIsland && (islandCardStyle != LiveCardStyle.COMPACT)
+        val customRv = if (useHyperMetricsCard) {
+            buildMetricsRemoteViews(
+                state = state,
+                batteryText = batteryText,
+                colorTheme = colorTheme,
+                disconnectedHeroBmp = if (!state.isConnected) pillLeftBitmap else null,
+                ancOnBmp = ancOnBmp,
+                ancTransBmp = ancTransBmp,
+                ancOffBmp = ancOffBmp,
+                ancOnPending = ancOnPending,
+                ancTransPending = ancTransPending,
+                ancOffPending = ancOffPending
+            )
+        } else {
+            buildExpandedRemoteViews(
+                state = state,
+                batteryText = batteryText,
+                colorTheme = colorTheme,
+                disconnectedHeroBmp = if (!state.isConnected) pillLeftBitmap else null,
+                ancOnBmp = ancOnBmp,
+                ancTransBmp = ancTransBmp,
+                ancOffBmp = ancOffBmp,
+                ancOnPending = ancOnPending,
+                ancTransPending = ancTransPending,
+                ancOffPending = ancOffPending
+            )
+        }
 
         // Adapt card styling to active system mode while keeping identical element layout
         when {
@@ -395,7 +413,7 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         val notification = when {
-            useHyperIsland && prefs.enableCustomExpandedCard -> {
+            useHyperCustomRv -> {
                 val customExtras = Bundle().apply {
                     putString("miui.focus.param.custom", buildCustomIslandJson(state, batteryText, tickerText, displayMode))
                     putBundle("miui.focus.pics", picsBundle)
@@ -482,7 +500,7 @@ class HyperIslandNotifier(private val context: Context) {
                 } else {
                     rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
                     rv.setViewVisibility(R.id.tv_island_codec_inline, View.VISIBLE)
-                    rv.setTextViewText(R.id.tv_island_codec_inline, state.effectiveCodecLabel)
+                    rv.setTextViewText(R.id.tv_island_codec_inline, state.effectiveCodecWithRateLabel)
                 }
             } else {
                 rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
@@ -526,6 +544,118 @@ class HyperIslandNotifier(private val context: Context) {
             rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
         } else {
             rv.setViewVisibility(R.id.btn_open_smart_control, android.view.View.GONE)
+        }
+
+        return rv
+    }
+
+
+    private fun buildMetricsRemoteViews(
+        state: HeadphoneState,
+        batteryText: String,
+        colorTheme: BatteryColorTheme,
+        disconnectedHeroBmp: Bitmap?,
+        ancOnBmp: Bitmap,
+        ancTransBmp: Bitmap,
+        ancOffBmp: Bitmap,
+        ancOnPending: PendingIntent,
+        ancTransPending: PendingIntent,
+        ancOffPending: PendingIntent
+    ): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.hyper_island_metrics)
+        rv.setTextViewText(R.id.tv_metric_battery_label, context.getString(R.string.metric_battery_short))
+        rv.setTextViewText(R.id.tv_metric_codec_label, context.getString(R.string.metric_codec_short))
+        rv.setTextViewText(R.id.tv_metric_time_label, context.getString(R.string.metric_time_short))
+
+        if (!state.isConnected) {
+            rv.setTextViewText(R.id.tv_island_title, context.getString(R.string.status_disconnected))
+            if (disconnectedHeroBmp != null) {
+                rv.setImageViewBitmap(R.id.iv_island_hero, disconnectedHeroBmp)
+            } else {
+                rv.setImageViewResource(R.id.iv_island_hero, R.drawable.ic_hyperos_nav_stats)
+            }
+            rv.setViewVisibility(R.id.tv_island_anc_label, View.GONE)
+            rv.setViewVisibility(R.id.row_island_metrics, View.GONE)
+            rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
+            rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
+            rv.setViewVisibility(R.id.btn_island_anc_off, View.GONE)
+        } else {
+            val rvTitle = state.model.fullTitle(state.deviceName)
+            rv.setTextViewText(R.id.tv_island_title, rvTitle)
+            rv.setImageViewResource(R.id.iv_island_hero, state.model.imageRes)
+            rv.setViewVisibility(R.id.row_island_metrics, View.VISIBLE)
+
+            val ancPill = state.ancDisplayShortLabel(context).takeIf { state.model.supportsAnc && it.isNotBlank() }
+            if (ancPill != null) {
+                rv.setViewVisibility(R.id.tv_island_anc_label, View.VISIBLE)
+                rv.setTextViewText(R.id.tv_island_anc_label, ancPill)
+            } else {
+                rv.setViewVisibility(R.id.tv_island_anc_label, View.GONE)
+            }
+
+            val batteryCardVal = if (state.hasTwsSplitBattery) {
+                buildList {
+                    if (state.leftBattery in 0..100) add("L${state.leftBattery}")
+                    if (state.rightBattery in 0..100) add("R${state.rightBattery}")
+                }.joinToString("·").ifBlank { batteryText }
+            } else {
+                batteryText
+            }
+            rv.setTextViewText(R.id.tv_island_battery, batteryCardVal)
+            rv.setTextViewTextSize(
+                R.id.tv_island_battery,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (state.hasTwsSplitBattery) 13f else 16f
+            )
+            rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme))
+
+            val codecVal = state.effectiveCodecLabel.ifBlank { "BT" }
+            rv.setTextViewText(R.id.tv_island_codec, codecVal)
+            val rateLabel = state.sampleRateLabel
+            if (rateLabel.isNotBlank()) {
+                rv.setViewVisibility(R.id.tv_metric_sample_rate, View.VISIBLE)
+                rv.setTextViewText(R.id.tv_metric_sample_rate, rateLabel)
+            } else {
+                rv.setViewVisibility(R.id.tv_metric_sample_rate, View.GONE)
+            }
+
+            val runtimeVal = if (state.batteryLevel in 0..100) {
+                context.getString(R.string.hours_approx_fmt, state.estimatedHoursLeft)
+            } else {
+                "—"
+            }
+            rv.setTextViewText(R.id.tv_metric_time_val, runtimeVal)
+
+            if (state.model.supportsAnc) {
+                rv.setViewVisibility(R.id.btn_island_anc_on, View.VISIBLE)
+                rv.setViewVisibility(R.id.btn_island_anc_trans, View.VISIBLE)
+                rv.setViewVisibility(R.id.btn_island_anc_off, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.btn_island_anc_on, ancOnBmp)
+                rv.setImageViewBitmap(R.id.btn_island_anc_trans, ancTransBmp)
+                rv.setImageViewBitmap(R.id.btn_island_anc_off, ancOffBmp)
+                rv.setOnClickPendingIntent(R.id.btn_island_anc_on, ancOnPending)
+                rv.setOnClickPendingIntent(R.id.btn_island_anc_trans, ancTransPending)
+                rv.setOnClickPendingIntent(R.id.btn_island_anc_off, ancOffPending)
+            } else {
+                rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
+                rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
+                rv.setViewVisibility(R.id.btn_island_anc_off, View.GONE)
+            }
+        }
+
+        if (state.model.brand.companionPackages.isNotEmpty() && state.model.brand.companionAppName.isNotBlank()) {
+            val companionIntent = buildCompanionAppLaunchIntent(state.model)
+            val companionPending = PendingIntent.getActivity(
+                context,
+                201,
+                companionIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            rv.setViewVisibility(R.id.btn_open_smart_control, View.VISIBLE)
+            rv.setTextViewText(R.id.btn_open_smart_control, "${state.model.brand.companionAppName} ↗")
+            rv.setOnClickPendingIntent(R.id.btn_open_smart_control, companionPending)
+        } else {
+            rv.setViewVisibility(R.id.btn_open_smart_control, View.GONE)
         }
 
         return rv

@@ -687,6 +687,16 @@ enum class HeadphoneModel(
     }
 }
 
+enum class SennheiserSoundMode(val gaiaByte: Int) {
+    NEUTRAL(0),
+    EQUALIZER(1),
+    PODCAST(2);
+
+    companion object {
+        fun fromGaiaByte(b: Int): SennheiserSoundMode? = entries.firstOrNull { it.gaiaByte == b }
+    }
+}
+
 data class HeadphoneState(
     val isConnected: Boolean = false,
     val isTestMode: Boolean = false,
@@ -701,11 +711,15 @@ data class HeadphoneState(
     val rightCharging: Boolean = false,
     val caseCharging: Boolean = false,
     val codecName: String = "",
+    val sampleRateHz: Int = 0,
     val isUsbAudio: Boolean = false,
     val codecStatusNote: String = "",
     val ancMode: AncMode = AncMode.ANC,
     val sennheiserNoiseMode: SennheiserNoiseMode = SennheiserNoiseMode.CUSTOM,
     val sennheiserTransparencyLevel: Int = 0,
+    val sennheiserSoundMode: SennheiserSoundMode = SennheiserSoundMode.EQUALIZER,
+    val sennheiserBassBoost: Boolean = false,
+    val sennheiserEqBands: List<Int> = listOf(0, 0, 0, 0, 0),
     val lastAncStatus: String = "",
     val rfcommStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
@@ -725,6 +739,23 @@ data class HeadphoneState(
 
     val effectiveCodecLabel: String
         get() = if (isUsbAudio) "USB-C" else codecName
+
+    val sampleRateLabel: String
+        get() = when {
+            sampleRateHz <= 0 -> ""
+            sampleRateHz % 1000 == 0 -> "${sampleRateHz / 1000} kHz"
+            else -> String.format(java.util.Locale.US, "%.1f kHz", sampleRateHz / 1000f)
+        }
+
+    val effectiveCodecWithRateLabel: String
+        get() {
+            val base = effectiveCodecLabel
+            val rate = sampleRateLabel
+            return when {
+                base.isNotBlank() && rate.isNotBlank() -> "$base · $rate"
+                else -> base
+            }
+        }
 
     val estimatedHoursLeft: Int
         get() = if (batteryLevel in 0..100) {
@@ -803,6 +834,43 @@ object HeadphoneStateStore {
         )
     }
 
+    fun updateSampleRate(hz: Int) {
+        val current = _state.value
+        val safeHz = if (hz in 8000..384000) hz else 0
+        if (current.sampleRateHz != safeHz) {
+            _state.value = current.copy(
+                sampleRateHz = safeHz,
+                lastUpdatedMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun updateSennheiserAudioState(
+        soundMode: SennheiserSoundMode? = null,
+        bassBoost: Boolean? = null,
+        eqBands: List<Int>? = null,
+        bandIndex: Int? = null,
+        bandGainTenthsDb: Int? = null
+    ) {
+        val current = _state.value
+        val nextBands = when {
+            eqBands != null && eqBands.size == 5 -> eqBands.map { it.coerceIn(-60, 60) }
+            bandIndex != null && bandGainTenthsDb != null && bandIndex in 0..4 -> {
+                current.sennheiserEqBands.toMutableList().apply {
+                    while (size < 5) add(0)
+                    this[bandIndex] = bandGainTenthsDb.coerceIn(-60, 60)
+                }
+            }
+            else -> current.sennheiserEqBands
+        }
+        _state.value = current.copy(
+            sennheiserSoundMode = soundMode ?: current.sennheiserSoundMode,
+            sennheiserBassBoost = bassBoost ?: current.sennheiserBassBoost,
+            sennheiserEqBands = nextBands,
+            lastUpdatedMs = System.currentTimeMillis()
+        )
+    }
+
     fun updateUsbAudio(isUsb: Boolean) {
         val current = _state.value
         if (current.isUsbAudio != isUsb) {
@@ -872,6 +940,7 @@ object HeadphoneStateStore {
             isConnected = false,
             isTestMode = false,
             codecName = "",
+            sampleRateHz = 0,
             isUsbAudio = false,
             codecStatusNote = "",
             rfcommStatus = "",

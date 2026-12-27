@@ -244,4 +244,20 @@ bruit</string>
     <string name="metric_battery_short">Batterie</string>
     <string name="metric_codec_short">Codec</string>
     <string name="metric_time_short">Temps</string>
+    <string name="style_metrics_island_title">3 cartes métriques</string>
+    <string name="style_metrics_island_sub">3 tuiles (Batterie · Codec · Autonomie) + ANC</string>
+    <string name="section_sound_eq">Son et égaliseur</string>
+    <string name="sound_mode_neutral">Neutre</string>
+    <string name="sound_mode_eq">Égaliseur</string>
+    <string name="sound_mode_podcast">Podcast</string>
+    <string name="bass_boost_title">Bass Boost</string>
+    <string name="bass_boost_sub">Renforcement matériel des basses</string>
+    <string name="eq_reset">Réinitialiser</string>
+    <string name="eq_preset_flat">Plat</string>
+    <string name="eq_preset_rock">Rock</string>
+    <string name="eq_preset_pop">Pop</string>
+    <string name="eq_preset_dance">Dance</string>
+    <string name="eq_preset_hiphop">Hip-Hop</string>
+    <string name="eq_preset_classical">Classique</string>
+    <string name="eq_preset_movie">Cinéma</string>
 </resources>

@@ -33,6 +33,7 @@ import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
+import com.sennheiser.hyperisland.model.SennheiserSoundMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import com.sennheiser.hyperisland.qs.HeadphoneQuickTileService
 
@@ -1125,6 +1126,21 @@ class HeadphoneMonitorService : Service() {
                     dispatchIsland(latest, expandIsland = false)
                 }
             },
+            onSampleRateUpdate = { hz ->
+                HeadphoneStateStore.updateSampleRate(hz)
+                val latest = HeadphoneStateStore.state.value
+                if (hz > 0 && latest.isConnected && !latest.isTestMode && autoDismissRunnable != null) {
+                    dispatchIsland(latest, expandIsland = false)
+                }
+            },
+            onAudioStateUpdate = { soundMode, bassBoost, bandIndex, bandGainTenthsDb ->
+                HeadphoneStateStore.updateSennheiserAudioState(
+                    soundMode = soundMode,
+                    bassBoost = bassBoost,
+                    bandIndex = bandIndex,
+                    bandGainTenthsDb = bandGainTenthsDb
+                )
+            },
             onDebugStatus = { debugMsg ->
                 HeadphoneStateStore.updateRfcommStatus(debugMsg)
             }
@@ -1271,6 +1287,66 @@ class HeadphoneMonitorService : Service() {
                 putExtra(EXTRA_SENNHEISER_TRANSPARENCY, transparencyLevel.coerceIn(0, 100))
             }
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun applySennheiserSoundMode(context: Context, soundMode: SennheiserSoundMode) {
+            HeadphoneStateStore.updateSennheiserAudioState(soundMode = soundMode)
+            val current = HeadphoneStateStore.state.value
+            if (current.isConnected && !current.isTestMode && current.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserSoundMode(
+                    context = context,
+                    deviceAddress = current.deviceAddress,
+                    soundMode = soundMode,
+                    model = current.model
+                )
+            }
+        }
+
+        fun applySennheiserBassBoost(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserAudioState(bassBoost = enabled)
+            val current = HeadphoneStateStore.state.value
+            if (current.isConnected && !current.isTestMode && current.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserBassBoost(
+                    context = context,
+                    deviceAddress = current.deviceAddress,
+                    enabled = enabled,
+                    model = current.model
+                )
+            }
+        }
+
+        fun applySennheiserEqBand(context: Context, bandIndex: Int, gainTenthsDb: Int) {
+            HeadphoneStateStore.updateSennheiserAudioState(
+                soundMode = SennheiserSoundMode.EQUALIZER,
+                bandIndex = bandIndex,
+                bandGainTenthsDb = gainTenthsDb
+            )
+            val current = HeadphoneStateStore.state.value
+            if (current.isConnected && !current.isTestMode && current.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserEqBand(
+                    context = context,
+                    deviceAddress = current.deviceAddress,
+                    bandIndex = bandIndex,
+                    gainTenthsDb = gainTenthsDb,
+                    model = current.model
+                )
+            }
+        }
+
+        fun applySennheiserEqPreset(context: Context, gainsTenthsDb: List<Int>) {
+            HeadphoneStateStore.updateSennheiserAudioState(
+                soundMode = SennheiserSoundMode.EQUALIZER,
+                eqBands = gainsTenthsDb
+            )
+            val current = HeadphoneStateStore.state.value
+            if (current.isConnected && !current.isTestMode && current.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserEqPreset(
+                    context = context,
+                    deviceAddress = current.deviceAddress,
+                    gainsTenthsDb = gainsTenthsDb,
+                    model = current.model
+                )
+            }
         }
 
         fun querySennheiserNoiseControl(context: Context) {

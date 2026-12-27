@@ -244,4 +244,20 @@ szumów</string>
     <string name="metric_battery_short">Bateria</string>
     <string name="metric_codec_short">Kodek</string>
     <string name="metric_time_short">Czas</string>
+    <string name="style_metrics_island_title">3 karty metryk</string>
+    <string name="style_metrics_island_sub">3 kafelki (Bateria · Kodek · Czas) + przyciski ANC</string>
+    <string name="section_sound_eq">Dźwięk i korektor</string>
+    <string name="sound_mode_neutral">Neutralny</string>
+    <string name="sound_mode_eq">Korektor</string>
+    <string name="sound_mode_podcast">Podcast</string>
+    <string name="bass_boost_title">Bass Boost</string>
+    <string name="bass_boost_sub">Sprzętowe podbicie basu w słuchawkach</string>
+    <string name="eq_reset">Resetuj</string>
+    <string name="eq_preset_flat">Płaski</string>
+    <string name="eq_preset_rock">Rock</string>
+    <string name="eq_preset_pop">Pop</string>
+    <string name="eq_preset_dance">Dance</string>
+    <string name="eq_preset_hiphop">Hip-Hop</string>
+    <string name="eq_preset_classical">Klasyka</string>
+    <string name="eq_preset_movie">Film</string>
 </resources>
