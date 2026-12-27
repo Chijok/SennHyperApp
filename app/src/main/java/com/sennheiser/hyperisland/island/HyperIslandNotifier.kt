@@ -446,6 +446,7 @@ class HyperIslandNotifier(private val context: Context) {
             }
             rv.setViewVisibility(R.id.tv_island_battery, View.GONE)
             rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
+            rv.setViewVisibility(R.id.tv_island_codec_inline, View.GONE)
             rv.setTextViewText(R.id.tv_island_anc_label, context.getString(R.string.status_headphones_disconnected))
             rv.setViewVisibility(R.id.btn_island_anc_on, View.GONE)
             rv.setViewVisibility(R.id.btn_island_anc_trans, View.GONE)
@@ -474,10 +475,18 @@ class HyperIslandNotifier(private val context: Context) {
             rv.setTextColor(R.id.tv_island_battery, HeadphoneIconRenderer.batteryColor(state.effectiveMinBattery, colorTheme))
 
             if (state.effectiveCodecLabel.isNotBlank()) {
-                rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
-                rv.setTextViewText(R.id.tv_island_codec, state.effectiveCodecLabel)
+                if (state.isTws) {
+                    rv.setViewVisibility(R.id.tv_island_codec, View.VISIBLE)
+                    rv.setTextViewText(R.id.tv_island_codec, state.effectiveCodecLabel)
+                    rv.setViewVisibility(R.id.tv_island_codec_inline, View.GONE)
+                } else {
+                    rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
+                    rv.setViewVisibility(R.id.tv_island_codec_inline, View.VISIBLE)
+                    rv.setTextViewText(R.id.tv_island_codec_inline, state.effectiveCodecLabel)
+                }
             } else {
                 rv.setViewVisibility(R.id.tv_island_codec, View.GONE)
+                rv.setViewVisibility(R.id.tv_island_codec_inline, View.GONE)
             }
 
             val ancSubtitle = listOfNotNull(
