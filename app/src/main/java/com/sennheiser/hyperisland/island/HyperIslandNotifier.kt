@@ -26,6 +26,8 @@ import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.BatteryColorTheme
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
+import com.sennheiser.hyperisland.model.HeadphoneBrand
+import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.LiveCardStyle
 import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
