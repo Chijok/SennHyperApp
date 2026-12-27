@@ -4200,21 +4200,6 @@ private fun ExpandedCardStyleVisual(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (model.supportsAnc) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(ancMode.shortLabelRes),
-                                color = Color(0xFFD5DCE8),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF1A202B))
-                                    .border(0.8.dp, Color(0xFF394252), CircleShape)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -4222,7 +4207,7 @@ private fun ExpandedCardStyleVisual(
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.95f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0xFF151B25))
                                 .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
@@ -4235,6 +4220,13 @@ private fun ExpandedCardStyleVisual(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
+                            )
+                            Text(
+                                text = stringResource(R.string.hours_approx_fmt, estHours),
+                                color = Color(0xFF94A3B8),
+                                fontSize = 8.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Column(
@@ -4264,15 +4256,18 @@ private fun ExpandedCardStyleVisual(
                                 .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
-                            Text(stringResource(R.string.metric_time_short), color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
+                            Text("ANC", color = Color(0xFF94A3B8), fontSize = 8.5.sp, maxLines = 1)
                             Text(
-                                text = stringResource(R.string.hours_approx_fmt, estHours),
-                                color = Color(0xFFE2E8F0),
+                                text = if (model.supportsAnc) stringResource(ancMode.shortLabelRes) else "—",
+                                color = Color(0xFFF1F5F9),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (model.supportsAnc) {
+                                Text("100%", color = Color(0xFF60A5FA), fontSize = 8.5.sp, maxLines = 1)
+                            }
                         }
                     }
                     Row(
@@ -11115,151 +11110,328 @@ private fun SennheiserSoundEqualizerCard(
     onEqBandChange: (bandIndex: Int, gainTenthsDb: Int) -> Unit,
     onEqPresetApply: (gainsTenthsDb: List<Int>) -> Unit
 ) {
-    val bandLabels = remember { listOf("63 Hz", "250 Hz", "1 kHz", "4 kHz", "8 kHz") }
-    val presets = listOf(
-        Triple(stringResource(R.string.eq_preset_flat), listOf(0, 0, 0, 0, 0), "flat"),
-        Triple(stringResource(R.string.eq_preset_rock), listOf(30, 10, -10, 20, 35), "rock"),
-        Triple(stringResource(R.string.eq_preset_pop), listOf(15, 20, 10, 15, 10), "pop"),
-        Triple(stringResource(R.string.eq_preset_dance), listOf(40, 20, -10, 15, 30), "dance"),
-        Triple(stringResource(R.string.eq_preset_hiphop), listOf(45, 25, -5, 10, 20), "hiphop"),
-        Triple(stringResource(R.string.eq_preset_classical), listOf(15, 5, 0, 15, 25), "classical"),
-        Triple(stringResource(R.string.eq_preset_movie), listOf(25, 10, 15, 20, 25), "movie")
+    val presetNeutral = stringResource(R.string.sound_mode_neutral)
+    val presetPodcast = stringResource(R.string.sound_mode_podcast)
+    val presetRock = stringResource(R.string.eq_preset_rock)
+    val presetPop = stringResource(R.string.eq_preset_pop)
+    val presetDance = stringResource(R.string.eq_preset_dance)
+    val presetHipHop = stringResource(R.string.eq_preset_hiphop)
+    val presetClassical = stringResource(R.string.eq_preset_classical)
+    val presetMovie = stringResource(R.string.eq_preset_movie)
+
+    data class SoundTile(
+        val id: String,
+        val title: String,
+        val mode: SennheiserSoundMode,
+        val gains: List<Int>?
     )
 
-    var localBands by remember(state.sennheiserEqBands) {
-        mutableStateOf(
-            if (state.sennheiserEqBands.size == 5) state.sennheiserEqBands else listOf(0, 0, 0, 0, 0)
-        )
+    val tiles = listOf(
+        SoundTile("neutral", presetNeutral, SennheiserSoundMode.EQUALIZER, listOf(0, 0, 0, 0, 0)),
+        SoundTile("podcast", presetPodcast, SennheiserSoundMode.PODCAST, null),
+        SoundTile("rock", presetRock, SennheiserSoundMode.EQUALIZER, listOf(30, 10, -10, 20, 35)),
+        SoundTile("pop", presetPop, SennheiserSoundMode.EQUALIZER, listOf(15, 20, 10, 15, 10)),
+        SoundTile("dance", presetDance, SennheiserSoundMode.EQUALIZER, listOf(40, 20, -10, 15, 30)),
+        SoundTile("hiphop", presetHipHop, SennheiserSoundMode.EQUALIZER, listOf(45, 25, -5, 10, 20)),
+        SoundTile("classical", presetClassical, SennheiserSoundMode.EQUALIZER, listOf(15, 5, 0, 15, 25)),
+        SoundTile("movie", presetMovie, SennheiserSoundMode.EQUALIZER, listOf(25, 10, 15, 20, 25))
+    )
+
+    val currentBands = if (state.sennheiserEqBands.size == 5) state.sennheiserEqBands else listOf(0, 0, 0, 0, 0)
+    var showGraphicEqDialog by remember { mutableStateOf(false) }
+
+    val activeTileId = when {
+        state.sennheiserSoundMode == SennheiserSoundMode.PODCAST -> "podcast"
+        state.sennheiserSoundMode == SennheiserSoundMode.NEUTRAL -> "neutral"
+        else -> tiles.firstOrNull { it.gains != null && it.gains == currentBands }?.id ?: "neutral"
     }
+    val activeTileTitle = tiles.firstOrNull { it.id == activeTileId }?.title ?: presetNeutral
 
     SectionCard(title = stringResource(R.string.section_sound_eq)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.effectiveCodecWithRateLabel.isNotBlank()) {
-                Text(
-                    text = state.effectiveCodecWithRateLabel,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            // Sound Mode selector: Neutral / Equalizer / Podcast
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Compact header row with codec + sample rate and quick '>' to Graphic EQ
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showGraphicEqDialog = true },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                ThemedChip(
-                    selected = state.sennheiserSoundMode == SennheiserSoundMode.NEUTRAL,
-                    onClick = { onSoundModeChange(SennheiserSoundMode.NEUTRAL) },
-                    label = stringResource(R.string.sound_mode_neutral),
+                Text(
+                    text = state.effectiveCodecWithRateLabel.ifBlank { activeTileTitle },
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                ThemedChip(
-                    selected = state.sennheiserSoundMode == SennheiserSoundMode.EQUALIZER,
-                    onClick = { onSoundModeChange(SennheiserSoundMode.EQUALIZER) },
-                    label = stringResource(R.string.sound_mode_eq),
-                    modifier = Modifier.weight(1f)
-                )
-                ThemedChip(
-                    selected = state.sennheiserSoundMode == SennheiserSoundMode.PODCAST,
-                    onClick = { onSoundModeChange(SennheiserSoundMode.PODCAST) },
-                    label = stringResource(R.string.sound_mode_podcast),
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            // Bass Boost toggle
+            // Smart Control Plus horizontal preset tiles
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                tiles.forEach { tile ->
+                    val selected = tile.id == activeTileId
+                    val isEditableEq = tile.gains != null
+                    val tileBg = if (selected) Color(0xFF009CDE) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    val tileBorder = if (selected) Color(0xFF009CDE) else Color(0x2AFFFFFF)
+                    val contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+
+                    Column(
+                        modifier = Modifier
+                            .width(114.dp)
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(tileBg)
+                            .border(1.dp, tileBorder, RoundedCornerShape(16.dp))
+                            .clickable {
+                                if (selected && isEditableEq) {
+                                    showGraphicEqDialog = true
+                                } else if (tile.gains != null) {
+                                    onEqPresetApply(tile.gains)
+                                } else {
+                                    onSoundModeChange(tile.mode)
+                                }
+                            }
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = tile.title,
+                            color = contentColor,
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = contentColor.copy(alpha = if (selected) 0.95f else 0.7f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            if (selected && isEditableEq) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Single clean Bass Boost toggle row (Smart Control Plus style)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.bass_boost_title),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.bass_boost_sub),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.5.sp
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.bass_boost_title),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
                 ThemedSwitch(
                     checked = state.sennheiserBassBoost,
                     enabled = state.sennheiserSoundMode != SennheiserSoundMode.PODCAST,
                     onCheckedChange = onBassBoostChange
                 )
             }
+        }
+    }
 
-            // Presets row
+    if (showGraphicEqDialog) {
+        SennheiserGraphicEqDialog(
+            presetName = activeTileTitle,
+            initialBandsTenthsDb = currentBands,
+            onBandCommit = onEqBandChange,
+            onReset = { onEqPresetApply(listOf(0, 0, 0, 0, 0)) },
+            onDismiss = { showGraphicEqDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SennheiserGraphicEqDialog(
+    presetName: String,
+    initialBandsTenthsDb: List<Int>,
+    onBandCommit: (bandIndex: Int, gainTenthsDb: Int) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val freqLabels = remember { listOf("50Hz", "250Hz", "800Hz", "3kHz", "8kHz") }
+    var bands by remember(initialBandsTenthsDb) {
+        mutableStateOf(if (initialBandsTenthsDb.size == 5) initialBandsTenthsDb else listOf(0, 0, 0, 0, 0))
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF0A0D12))
+                .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(24.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                presets.forEach { (label, gains, _) ->
-                    val isSelected = state.sennheiserSoundMode == SennheiserSoundMode.EQUALIZER &&
-                        localBands == gains
-                    ThemedChip(
-                        selected = isSelected,
-                        onClick = {
-                            localBands = gains
-                            onEqPresetApply(gains)
-                        },
-                        label = label
+                Column {
+                    Text(
+                        text = "Graphic EQ",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
                     )
+                    Text(
+                        text = presetName,
+                        color = Color(0xFF009CDE),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(onClick = {
+                        bands = listOf(0, 0, 0, 0, 0)
+                        onReset()
+                    }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color(0xFFCBD5E1))
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White)
+                    }
                 }
             }
 
-            // 5-Band EQ sliders (-6.0 dB .. +6.0 dB in 0.5 dB steps)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                bandLabels.forEachIndexed { idx, freqLabel ->
-                    val gainTenths = localBands.getOrElse(idx) { 0 }.coerceIn(-60, 60)
-                    val dbFormatted = String.format(
-                        java.util.Locale.US,
-                        "%+.1f dB",
-                        gainTenths / 10f
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+            // Frequency headers + current dB values
+            Row(modifier = Modifier.fillMaxWidth()) {
+                freqLabels.forEachIndexed { idx, label ->
+                    val gainTenths = bands.getOrElse(idx) { 0 }
+                    val dbText = if (gainTenths == 0) "0" else String.format(java.util.Locale.US, "%+.1f", gainTenths / 10f)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = freqLabel,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.width(48.dp)
+                        Text(label, color = Color(0xFF94A3B8), fontSize = 11.5.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(dbText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // 5 Vertical Sennheiser-style tracks with connecting blue curve
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(230.dp)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val colW = size.width / 5f
+                    val padY = 18.dp.toPx()
+                    val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+                    val points = (0..4).map { idx ->
+                        val g = bands.getOrElse(idx) { 0 }.coerceIn(-60, 60)
+                        val norm = (60f - g) / 120f // +60 -> top (0), -60 -> bottom (1)
+                        Offset(colW * idx + colW / 2f, padY + norm * usableH)
+                    }
+                    // Vertical rails
+                    points.forEach { pt ->
+                        drawLine(
+                            color = Color(0x40FFFFFF),
+                            start = Offset(pt.x, padY),
+                            end = Offset(pt.x, size.height - padY),
+                            strokeWidth = 2.dp.toPx()
                         )
-                        Slider(
-                            value = gainTenths.toFloat(),
-                            onValueChange = { raw ->
-                                val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(-60, 60)
-                                localBands = localBands.toMutableList().apply { this[idx] = snapped }
-                            },
-                            onValueChangeFinished = {
-                                onEqBandChange(idx, localBands[idx])
-                            },
-                            valueRange = -60f..60f,
-                            steps = 23,
-                            enabled = state.sennheiserSoundMode != SennheiserSoundMode.PODCAST,
-                            modifier = Modifier.weight(1f)
+                    }
+                    // Connecting Sennheiser blue line
+                    for (i in 0 until 4) {
+                        drawLine(
+                            color = Color(0xFF009CDE),
+                            start = points[i],
+                            end = points[i + 1],
+                            strokeWidth = 3.dp.toPx()
                         )
-                        Text(
-                            text = dbFormatted,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(52.dp),
-                            textAlign = TextAlign.End
+                    }
+                    // Circular handles
+                    points.forEach { pt ->
+                        drawCircle(color = Color(0xFF3A414D), radius = 14.dp.toPx(), center = pt)
+                        drawCircle(color = Color(0x55FFFFFF), radius = 14.dp.toPx(), center = pt, style = Stroke(width = 1.dp.toPx()))
+                        drawLine(
+                            color = Color(0xFFE2E8F0),
+                            start = Offset(pt.x - 4.dp.toPx(), pt.y - 2.dp.toPx()),
+                            end = Offset(pt.x + 4.dp.toPx(), pt.y - 2.dp.toPx()),
+                            strokeWidth = 1.5.dp.toPx()
+                        )
+                        drawLine(
+                            color = Color(0xFFE2E8F0),
+                            start = Offset(pt.x - 4.dp.toPx(), pt.y + 2.dp.toPx()),
+                            end = Offset(pt.x + 4.dp.toPx(), pt.y + 2.dp.toPx()),
+                            strokeWidth = 1.5.dp.toPx()
                         )
                     }
                 }
+
+                // Touch targets for each vertical band
+                Row(modifier = Modifier.fillMaxSize()) {
+                    for (idx in 0..4) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .pointerInput(idx) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = { onBandCommit(idx, bands[idx]) },
+                                        onDragCancel = { onBandCommit(idx, bands[idx]) },
+                                        onVerticalDrag = { change, _ ->
+                                            change.consume()
+                                            val h = size.height.toFloat().coerceAtLeast(1f)
+                                            val norm = (change.position.y / h).coerceIn(0f, 1f)
+                                            val rawTenths = (60f - norm * 120f)
+                                            val snapped = ((rawTenths / 5f).roundToInt() * 5).coerceIn(-60, 60)
+                                            bands = bands.toMutableList().apply { this[idx] = snapped }
+                                        }
+                                    )
+                                }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Bass", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                Text("Mid", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                Text("Highs", color = Color(0xFF94A3B8), fontSize = 12.sp)
             }
         }
     }

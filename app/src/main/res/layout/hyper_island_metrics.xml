@@ -10,7 +10,7 @@
     android:paddingEnd="14dp"
     android:paddingBottom="10dp">
 
-    <!-- Top compact header: headphone icon + full model name + ANC status pill -->
+    <!-- Top header: headphone icon + full untruncated model name -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -19,8 +19,8 @@
 
         <ImageView
             android:id="@+id/iv_island_hero"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="Headphones"
             android:scaleType="fitCenter" />
 
@@ -34,28 +34,11 @@
             android:maxLines="1"
             android:text="Sennheiser ACCENTUM Plus"
             android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tv_island_anc_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_island_codec_pill"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:paddingStart="8dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="2dp"
-            android:text="ANC 100%"
-            android:textColor="#CBD5E1"
-            android:textSize="11sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Middle 3-card metrics row: Battery | Codec (+ kHz) | Runtime -->
+    <!-- Middle 3-card metrics row: Battery (+ runtime) | Codec (+ kHz) | ANC -->
     <LinearLayout
         android:id="@+id/row_island_metrics"
         android:layout_width="match_parent"
@@ -64,11 +47,11 @@
         android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <!-- Card 1: Battery -->
+        <!-- Card 1: Battery + Runtime -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:layout_weight="0.95"
             android:background="@drawable/bg_island_metric_tile"
             android:gravity="center_vertical"
             android:orientation="vertical"
@@ -98,6 +81,16 @@
                 android:textColor="#009CDE"
                 android:textSize="16sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_metric_time_val"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="≈ 42 h"
+                android:textColor="#94A3B8"
+                android:textSize="10sp" />
         </LinearLayout>
 
         <!-- Card 2: Codec + Sample Rate -->
@@ -149,7 +142,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Card 3: Runtime -->
+        <!-- Card 3: ANC Mode -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -163,26 +156,37 @@
             android:paddingBottom="7dp">
 
             <TextView
-                android:id="@+id/tv_metric_time_label"
+                android:id="@+id/tv_metric_anc_label"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Time"
+                android:text="ANC"
                 android:textColor="#94A3B8"
                 android:textSize="10sp" />
 
             <TextView
-                android:id="@+id/tv_metric_time_val"
+                android:id="@+id/tv_island_anc_label"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="≈ 42 h"
-                android:textColor="#E2E8F0"
-                android:textSize="14sp"
+                android:text="ANC"
+                android:textColor="#F1F5F9"
+                android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_metric_anc_sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="100%"
+                android:textColor="#60A5FA"
+                android:textSize="10sp"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
