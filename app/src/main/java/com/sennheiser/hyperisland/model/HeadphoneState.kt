@@ -123,24 +123,36 @@ enum class AodDisplayStyle(
 
     fun formatTitle(context: Context, state: HeadphoneState, batteryText: String): String {
         if (!state.isConnected) return context.getString(R.string.status_disconnected)
+        val effectiveBatteryText = if (state.hasTwsSplitBattery) {
+            buildList {
+                if (state.leftBattery in 0..100) {
+                    add("L ${state.leftBattery}%${if (state.leftCharging) "⚡" else ""}")
+                }
+                if (state.rightBattery in 0..100) {
+                    add("R ${state.rightBattery}%${if (state.rightCharging) "⚡" else ""}")
+                }
+            }.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: batteryText
+        } else {
+            batteryText
+        }
         return when (this) {
-            BATTERY_ONLY -> batteryText
+            BATTERY_ONLY -> effectiveBatteryText
             BATTERY_AND_ANC -> if (state.model.supportsAnc) {
-                "$batteryText · ${state.ancDisplayShortLabel(context)}"
+                "$effectiveBatteryText · ${state.ancDisplayShortLabel(context)}"
             } else {
-                batteryText
+                effectiveBatteryText
             }
             BATTERY_AND_TIME -> if (state.batteryLevel in 0..100) {
-                "$batteryText · ${context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)}"
+                "$effectiveBatteryText · ${context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)}"
             } else {
-                batteryText
+                effectiveBatteryText
             }
             BATTERY_AND_CODEC -> if (state.effectiveCodecLabel.isNotBlank()) {
-                "$batteryText · ${state.effectiveCodecLabel}"
+                "$effectiveBatteryText · ${state.effectiveCodecLabel}"
             } else {
-                batteryText
+                effectiveBatteryText
             }
-            MODEL_AND_BATTERY -> "${state.deviceName} · $batteryText"
+            MODEL_AND_BATTERY -> "${state.deviceName} · $effectiveBatteryText"
         }
     }
 
@@ -151,7 +163,13 @@ enum class AodDisplayStyle(
         ancMode: AncMode,
         codecName: String
     ): String {
-        val batteryText = "$batteryLevel%"
+        val batteryText = if (model.isTws) {
+            val leftPct = (batteryLevel + 4).coerceIn(1, 100)
+            val rightPct = (batteryLevel - 2).coerceIn(1, 100)
+            "L $leftPct% · R $rightPct%"
+        } else {
+            "$batteryLevel%"
+        }
         val estHours = ((batteryLevel / 100f) * model.ratedHours).roundToInt().coerceAtLeast(1)
         val ancShort = ancMode.shortLabel(context)
         return when (this) {

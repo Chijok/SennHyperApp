@@ -2,6 +2,7 @@ package com.sennheiser.hyperisland.bluetooth
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothCodecStatus
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
@@ -20,6 +21,14 @@ class BluetoothEventReceiver : BroadcastReceiver() {
 
         if (action == Intent.ACTION_BOOT_COMPLETED) {
             HeadphoneMonitorService.startService(context)
+            return
+        }
+
+        if (action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                HeadphoneMonitorService.notifyDisconnected(context)
+            }
             return
         }
 
