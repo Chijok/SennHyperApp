@@ -34,6 +34,8 @@ import com.sennheiser.hyperisland.model.BatterySource
 import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneState
 import com.sennheiser.hyperisland.model.HeadphoneStateStore
+import com.sennheiser.hyperisland.model.SennheiserAntiWindMode
+import com.sennheiser.hyperisland.model.SennheiserAudioPromptMode
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import com.sennheiser.hyperisland.model.SennheiserSoundMode
 import com.sennheiser.hyperisland.prefs.AppPreferences
@@ -1150,6 +1152,20 @@ class HeadphoneMonitorService : Service() {
                     bandGainTenthsDb = bandGainTenthsDb
                 )
             },
+            onDeviceSettingsUpdate = { antiWind, autoPowerOffSec, sidetoneLevel, transparencyAutoPause, onHeadDetection, smartPause, autoAnswer, comfortCalls, audioPromptMode, touchLock ->
+                HeadphoneStateStore.updateSennheiserDeviceSettings(
+                    antiWind = antiWind,
+                    autoPowerOffSec = autoPowerOffSec,
+                    sidetoneLevel = sidetoneLevel,
+                    transparencyAutoPause = transparencyAutoPause,
+                    onHeadDetection = onHeadDetection,
+                    smartPause = smartPause,
+                    autoAnswer = autoAnswer,
+                    comfortCalls = comfortCalls,
+                    audioPromptMode = audioPromptMode,
+                    touchLock = touchLock
+                )
+            },
             onDebugStatus = { debugMsg ->
                 HeadphoneStateStore.updateRfcommStatus(debugMsg)
             }
@@ -1396,6 +1412,267 @@ class HeadphoneMonitorService : Service() {
                 action = ACTION_DISMISS_TEST
             }
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun applySennheiserAntiWind(context: Context, mode: SennheiserAntiWindMode) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(antiWind = mode)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserAntiWind(
+                    context = context,
+                    deviceAddress = cur.deviceAddress,
+                    mode = mode,
+                    adaptiveActive = cur.sennheiserNoiseMode == SennheiserNoiseMode.ADAPTIVE,
+                    model = cur.model
+                )
+            }
+        }
+
+        fun applySennheiserAutoPowerOff(context: Context, seconds: Int) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(autoPowerOffSec = seconds)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserAutoPowerOff(context, cur.deviceAddress, seconds, cur.model)
+            }
+        }
+
+        fun applySennheiserSidetone(context: Context, level: Int) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(sidetoneLevel = level)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserSidetone(context, cur.deviceAddress, level, cur.model)
+            }
+        }
+
+        fun applySennheiserTransparencyAutoPause(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(transparencyAutoPause = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserTransparencyAutoPause(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySennheiserOnHeadDetection(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(onHeadDetection = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserOnHeadDetection(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySennheiserSmartPause(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(smartPause = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserSmartPause(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySennheiserAutoAnswer(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(autoAnswer = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserAutoAnswer(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySennheiserComfortCalls(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(comfortCalls = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserComfortCalls(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySennheiserAudioPromptMode(context: Context, mode: SennheiserAudioPromptMode) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(audioPromptMode = mode)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserAudioPromptMode(context, cur.deviceAddress, mode, cur.model)
+            }
+        }
+
+        fun applySennheiserTouchLock(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSennheiserDeviceSettings(touchLock = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySennheiserTouchLock(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        // ─── Xiaomi / Redmi Buds RFCOMM helpers ───────────────────────────────────
+
+        fun applyXiaomiAncDepth(context: Context, depth: Int) {
+            HeadphoneStateStore.updateXiaomiSettings(ancDepth = depth)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.executeXiaomiAsync {
+                    val (_, msg) = XiaomiBudsController.setDeviceConfigSync(
+                        context, cur.deviceAddress, 11, byteArrayOf(0x01, depth.toByte())
+                    )
+                    HeadphoneStateStore.updateRfcommStatus(msg)
+                }
+            }
+        }
+
+        fun applyXiaomiTransparencySubMode(context: Context, subMode: Int) {
+            HeadphoneStateStore.updateXiaomiSettings(transparencySubMode = subMode)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.executeXiaomiAsync {
+                    val (_, msg) = XiaomiBudsController.setDeviceConfigSync(
+                        context, cur.deviceAddress, 11, byteArrayOf(0x02, subMode.toByte())
+                    )
+                    HeadphoneStateStore.updateRfcommStatus(msg)
+                }
+            }
+        }
+
+        fun applyXiaomiEqPreset(context: Context, presetId: Int) {
+            HeadphoneStateStore.updateXiaomiSettings(eqPreset = presetId)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.executeXiaomiAsync {
+                    val (_, msg) = XiaomiBudsController.setDeviceConfigSync(
+                        context, cur.deviceAddress, 7, byteArrayOf(presetId.toByte())
+                    )
+                    HeadphoneStateStore.updateRfcommStatus(msg)
+                }
+            }
+        }
+
+        fun applyXiaomiInEarDetection(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateXiaomiSettings(inEarDetection = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.executeXiaomiAsync {
+                    // Xiaomi 0x08 TLV 02 06 is inverted: 0=On, 1=Off
+                    val (_, msg) = XiaomiBudsController.setTargetInfoSync(
+                        context, cur.deviceAddress, 0x06, if (enabled) 0x00 else 0x01
+                    )
+                    HeadphoneStateStore.updateRfcommStatus(msg)
+                }
+            }
+        }
+
+        fun applyXiaomiLowLatency(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateXiaomiSettings(lowLatency = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.executeXiaomiAsync {
+                    val (_, msg) = XiaomiBudsController.setDeviceConfigSync(
+                        context, cur.deviceAddress, 47, byteArrayOf(if (enabled) 0x01 else 0x00)
+                    )
+                    HeadphoneStateStore.updateRfcommStatus(msg)
+                }
+            }
+        }
+
+        fun applyXiaomiDualDevice(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateXiaomiSettings(dualDevice = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.executeXiaomiAsync {
+                    val (_, msg) = XiaomiBudsController.setDeviceConfigSync(
+                        context, cur.deviceAddress, 4, byteArrayOf(if (enabled) 0x01 else 0x00)
+                    )
+                    HeadphoneStateStore.updateRfcommStatus(msg)
+                }
+            }
+        }
+
+        // ─── Sony MDR v1/v2 RFCOMM helpers ────────────────────────────────────────
+
+        fun applySonyAmbientSound(context: Context, level: Int, voicePassthrough: Boolean) {
+            HeadphoneStateStore.updateSonySettings(ambientLevel = level, voicePassthrough = voicePassthrough)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySonyAmbientSound(context, cur.deviceAddress, level, voicePassthrough, cur.model)
+            }
+        }
+
+        fun applySonySpeakToChat(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSonySettings(speakToChat = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySonySpeakToChat(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySonyDsee(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSonySettings(dsee = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySonyDsee(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySonyWearPause(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSonySettings(wearPause = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySonyWearPause(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySonyEqPreset(context: Context, presetId: Int) {
+            HeadphoneStateStore.updateSonySettings(eqPreset = presetId)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySonyEqPreset(context, cur.deviceAddress, presetId, cur.model)
+            }
+        }
+
+        // ─── Soundcore RFCOMM helpers ─────────────────────────────────────────────
+
+        fun applySoundcoreSoundModes(context: Context, ncScene: Int, transparencyMode: Int) {
+            HeadphoneStateStore.updateSoundcoreSettings(ancScene = ncScene, transparencyMode = transparencyMode)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreSoundModes(
+                    context, cur.deviceAddress, cur.ancMode, ncScene, transparencyMode
+                )
+            }
+        }
+
+        fun applySoundcoreGameMode(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSoundcoreSettings(gameMode = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreGameMode(context, cur.deviceAddress, enabled, cur.model)
+            }
+        }
+
+        fun applySoundcoreBassUp(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSoundcoreSettings(bassUp = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreBassUp(context, cur.deviceAddress, enabled)
+            }
+        }
+
+        fun applySoundcoreWearDetection(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSoundcoreSettings(wearDetection = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreWearDetection(context, cur.deviceAddress, enabled)
+            }
+        }
+
+        fun applySoundcoreLdac(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSoundcoreSettings(ldac = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreLdac(context, cur.deviceAddress, enabled)
+            }
+        }
+
+        fun applySoundcoreMultipoint(context: Context, enabled: Boolean) {
+            HeadphoneStateStore.updateSoundcoreSettings(multipoint = enabled)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreMultipoint(context, cur.deviceAddress, enabled)
+            }
         }
     }
 }

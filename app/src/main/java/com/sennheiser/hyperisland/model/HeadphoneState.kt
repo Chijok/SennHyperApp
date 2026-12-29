@@ -706,12 +706,31 @@ enum class HeadphoneModel(
 }
 
 enum class SennheiserSoundMode(val gaiaByte: Int) {
-    NEUTRAL(0),
     EQUALIZER(1),
     PODCAST(2);
 
     companion object {
         fun fromGaiaByte(b: Int): SennheiserSoundMode? = entries.firstOrNull { it.gaiaByte == b }
+    }
+}
+
+enum class SennheiserAntiWindMode(val gaiaByte: Int) {
+    OFF(0),
+    AUTO(1),
+    MAX(2);
+
+    companion object {
+        fun fromGaiaByte(b: Int): SennheiserAntiWindMode? = entries.firstOrNull { it.gaiaByte == b }
+    }
+}
+
+enum class SennheiserAudioPromptMode(val gaiaByte: Int) {
+    OFF(0),
+    TONES(1),
+    TONES_AND_VOICE(2);
+
+    companion object {
+        fun fromGaiaByte(b: Int): SennheiserAudioPromptMode? = entries.firstOrNull { it.gaiaByte == b }
     }
 }
 
@@ -738,6 +757,38 @@ data class HeadphoneState(
     val sennheiserSoundMode: SennheiserSoundMode = SennheiserSoundMode.EQUALIZER,
     val sennheiserBassBoost: Boolean = false,
     val sennheiserEqBands: List<Int> = listOf(0, 0, 0, 0, 0),
+    val sennheiserAntiWind: SennheiserAntiWindMode = SennheiserAntiWindMode.OFF,
+    val sennheiserAutoPowerOffSec: Int = 0,
+    val sennheiserSidetoneLevel: Int = 0,
+    val sennheiserTransparencyAutoPause: Boolean = false,
+    val sennheiserOnHeadDetection: Boolean = true,
+    val sennheiserSmartPause: Boolean = true,
+    val sennheiserAutoAnswer: Boolean = false,
+    val sennheiserComfortCalls: Boolean = false,
+    val sennheiserAudioPromptMode: SennheiserAudioPromptMode = SennheiserAudioPromptMode.TONES_AND_VOICE,
+    val sennheiserTouchLock: Boolean = false,
+    // Xiaomi / Redmi Buds RFCOMM settings
+    val xiaomiAncDepth: Int = 0, // 0=Balanced, 1=Light, 2=Deep, 4=Anti-Wind
+    val xiaomiTransparencySubMode: Int = 0, // 0=Regular, 1=Enhance Voice, 2=Enhance Ambient
+    val xiaomiEqPreset: Int = 0, // 0=Balanced, 1=Voice, 5=Bass, 6=Treble, 16=Standard
+    val xiaomiInEarDetection: Boolean = true,
+    val xiaomiLowLatency: Boolean = false,
+    val xiaomiDualDevice: Boolean = false,
+    // Sony MDR v1/v2 RFCOMM settings
+    val sonyAmbientLevel: Int = 20, // 0..20
+    val sonyVoicePassthrough: Boolean = false,
+    val sonySpeakToChat: Boolean = false,
+    val sonyDsee: Boolean = false,
+    val sonyWearPause: Boolean = true,
+    val sonyEqPreset: Int = 0x00, // 0x00=Off, 0x10..0x17
+    // Soundcore RFCOMM settings
+    val soundcoreAncScene: Int = 0, // 0=Transport, 1=Outdoor, 2=Indoor, 3=Custom
+    val soundcoreTransparencyMode: Int = 0, // 0=Fully Transparent, 1=Vocal
+    val soundcoreGameMode: Boolean = false,
+    val soundcoreBassUp: Boolean = false,
+    val soundcoreWearDetection: Boolean = true,
+    val soundcoreLdac: Boolean = false,
+    val soundcoreMultipoint: Boolean = false,
     val lastAncStatus: String = "",
     val rfcommStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
@@ -886,6 +937,92 @@ object HeadphoneStateStore {
             sennheiserBassBoost = bassBoost ?: current.sennheiserBassBoost,
             sennheiserEqBands = nextBands,
             lastUpdatedMs = System.currentTimeMillis()
+        )
+    }
+
+    fun updateSennheiserDeviceSettings(
+        antiWind: SennheiserAntiWindMode? = null,
+        autoPowerOffSec: Int? = null,
+        sidetoneLevel: Int? = null,
+        transparencyAutoPause: Boolean? = null,
+        onHeadDetection: Boolean? = null,
+        smartPause: Boolean? = null,
+        autoAnswer: Boolean? = null,
+        comfortCalls: Boolean? = null,
+        audioPromptMode: SennheiserAudioPromptMode? = null,
+        touchLock: Boolean? = null
+    ) {
+        val cur = _state.value
+        _state.value = cur.copy(
+            sennheiserAntiWind = antiWind ?: cur.sennheiserAntiWind,
+            sennheiserAutoPowerOffSec = autoPowerOffSec?.coerceAtLeast(0) ?: cur.sennheiserAutoPowerOffSec,
+            sennheiserSidetoneLevel = sidetoneLevel?.coerceIn(0, 4) ?: cur.sennheiserSidetoneLevel,
+            sennheiserTransparencyAutoPause = transparencyAutoPause ?: cur.sennheiserTransparencyAutoPause,
+            sennheiserOnHeadDetection = onHeadDetection ?: cur.sennheiserOnHeadDetection,
+            sennheiserSmartPause = smartPause ?: cur.sennheiserSmartPause,
+            sennheiserAutoAnswer = autoAnswer ?: cur.sennheiserAutoAnswer,
+            sennheiserComfortCalls = comfortCalls ?: cur.sennheiserComfortCalls,
+            sennheiserAudioPromptMode = audioPromptMode ?: cur.sennheiserAudioPromptMode,
+            sennheiserTouchLock = touchLock ?: cur.sennheiserTouchLock
+        )
+    }
+
+    fun updateXiaomiSettings(
+        ancDepth: Int? = null,
+        transparencySubMode: Int? = null,
+        eqPreset: Int? = null,
+        inEarDetection: Boolean? = null,
+        lowLatency: Boolean? = null,
+        dualDevice: Boolean? = null
+    ) {
+        val cur = _state.value
+        _state.value = cur.copy(
+            xiaomiAncDepth = ancDepth ?: cur.xiaomiAncDepth,
+            xiaomiTransparencySubMode = transparencySubMode ?: cur.xiaomiTransparencySubMode,
+            xiaomiEqPreset = eqPreset ?: cur.xiaomiEqPreset,
+            xiaomiInEarDetection = inEarDetection ?: cur.xiaomiInEarDetection,
+            xiaomiLowLatency = lowLatency ?: cur.xiaomiLowLatency,
+            xiaomiDualDevice = dualDevice ?: cur.xiaomiDualDevice
+        )
+    }
+
+    fun updateSonySettings(
+        ambientLevel: Int? = null,
+        voicePassthrough: Boolean? = null,
+        speakToChat: Boolean? = null,
+        dsee: Boolean? = null,
+        wearPause: Boolean? = null,
+        eqPreset: Int? = null
+    ) {
+        val cur = _state.value
+        _state.value = cur.copy(
+            sonyAmbientLevel = ambientLevel?.coerceIn(0, 20) ?: cur.sonyAmbientLevel,
+            sonyVoicePassthrough = voicePassthrough ?: cur.sonyVoicePassthrough,
+            sonySpeakToChat = speakToChat ?: cur.sonySpeakToChat,
+            sonyDsee = dsee ?: cur.sonyDsee,
+            sonyWearPause = wearPause ?: cur.sonyWearPause,
+            sonyEqPreset = eqPreset ?: cur.sonyEqPreset
+        )
+    }
+
+    fun updateSoundcoreSettings(
+        ancScene: Int? = null,
+        transparencyMode: Int? = null,
+        gameMode: Boolean? = null,
+        bassUp: Boolean? = null,
+        wearDetection: Boolean? = null,
+        ldac: Boolean? = null,
+        multipoint: Boolean? = null
+    ) {
+        val cur = _state.value
+        _state.value = cur.copy(
+            soundcoreAncScene = ancScene?.coerceIn(0, 3) ?: cur.soundcoreAncScene,
+            soundcoreTransparencyMode = transparencyMode?.coerceIn(0, 1) ?: cur.soundcoreTransparencyMode,
+            soundcoreGameMode = gameMode ?: cur.soundcoreGameMode,
+            soundcoreBassUp = bassUp ?: cur.soundcoreBassUp,
+            soundcoreWearDetection = wearDetection ?: cur.soundcoreWearDetection,
+            soundcoreLdac = ldac ?: cur.soundcoreLdac,
+            soundcoreMultipoint = multipoint ?: cur.soundcoreMultipoint
         )
     }
 

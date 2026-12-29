@@ -10,6 +10,8 @@ import android.util.Log
 import com.sennheiser.hyperisland.model.AncMode
 import com.sennheiser.hyperisland.model.HeadphoneBrand
 import com.sennheiser.hyperisland.model.HeadphoneModel
+import com.sennheiser.hyperisland.model.SennheiserAntiWindMode
+import com.sennheiser.hyperisland.model.SennheiserAudioPromptMode
 import com.sennheiser.hyperisland.model.SennheiserNoiseMode
 import com.sennheiser.hyperisland.model.SennheiserSoundMode
 import java.io.ByteArrayOutputStream
@@ -34,24 +36,71 @@ object SennheiserAncController {
     private val SONY_MDR_V1_ALT_UUID: UUID = UUID.fromString("96cc203e-50f8-4944-9c22-edcb48f6216f")
     private const val VENDOR_SENNHEISER = 0x0495
     private const val CMD_REGISTER_NOTIFICATION = 0x0007
+    private const val FEATURE_DEVICE = 0x02
+    private const val FEATURE_BATTERY = 0x03
     private const val FEATURE_AUDIO = 0x04
     private const val FEATURE_EQ = 0x08
+    private const val FEATURE_MMI = 0x0B
+    private const val FEATURE_TRANSPARENT_HEARING = 0x0C
     private const val FEATURE_NOISE_CONTROL = 0x0D
+
+    private const val CMD_SET_ON_HEAD_DETECTION = 0x0400
+    private const val CMD_GET_ON_HEAD_DETECTION = 0x0401
+    private const val CMD_SET_AUTO_POWER_OFF = 0x0600
+    private const val CMD_GET_AUTO_POWER_OFF = 0x0601
     private const val CMD_GET_CODEC = 0x0800
+    private const val CMD_SET_AUDIO_PROMPT_MODE = 0x0801
+    private const val CMD_GET_AUDIO_PROMPT_MODE = 0x0802
     private const val CMD_SET_SOUND_MODE = 0x0803
     private const val CMD_GET_SOUND_MODE = 0x0804
+    private const val CMD_SET_SIDETONE = 0x0805
+    private const val CMD_GET_SIDETONE = 0x0806
+    private const val CMD_SET_AUTO_CALL = 0x080A
+    private const val CMD_GET_AUTO_CALL = 0x080B
+    private const val CMD_SET_SMART_PAUSE = 0x080C
+    private const val CMD_GET_SMART_PAUSE = 0x080D
+    private const val CMD_SET_COMFORT_CALL = 0x0814
+    private const val CMD_GET_COMFORT_CALL = 0x0815
     private const val CMD_SAMPLE_RATE_BASE = 0x081A // 0x089A notification (u32 BE Hz)
     private const val CMD_GET_EQ_CONFIG = 0x1000
     private const val CMD_SET_EQ_BAND = 0x1001
     private const val CMD_GET_EQ_BAND = 0x1002
     private const val CMD_SET_BASS_BOOST = 0x1008
     private const val CMD_GET_BASS_BOOST = 0x1009
+    private const val CMD_SET_TOUCH_LOCK = 0x1606
+    private const val CMD_GET_TOUCH_LOCK = 0x1607
+    private const val CMD_SET_TRANSPARENCY_AUTO_PAUSE = 0x1800
+    private const val CMD_GET_TRANSPARENCY_AUTO_PAUSE = 0x1801
     private const val CMD_SET_NOISE_MODE = 0x1A00
     private const val CMD_GET_NOISE_MODE = 0x1A01
     private const val CMD_SET_TRANSPARENCY_LEVEL = 0x1A02
     private const val CMD_GET_TRANSPARENCY_LEVEL = 0x1A03
     private const val CMD_SET_NOISE_CONTROL_ENABLED = 0x1A04
     private const val CMD_GET_NOISE_CONTROL_ENABLED = 0x1A05
+
+    // Hard deny-list: factory reset, power-off/reboot, link-drop, pairing erase
+    private val HAZARDOUS_DENY_LIST = setOf(
+        0x0040, 0x0605, 0x0607, 0x060F, 0x0613, 0x0685, 0x1403, 0x1405, 0x1406
+    )
+    private val ALLOWED_GAIA_COMMANDS = setOf(
+        CMD_REGISTER_NOTIFICATION,
+        CMD_SET_ON_HEAD_DETECTION, CMD_GET_ON_HEAD_DETECTION,
+        CMD_SET_AUTO_POWER_OFF, CMD_GET_AUTO_POWER_OFF,
+        CMD_GET_CODEC,
+        CMD_SET_AUDIO_PROMPT_MODE, CMD_GET_AUDIO_PROMPT_MODE,
+        CMD_SET_SOUND_MODE, CMD_GET_SOUND_MODE,
+        CMD_SET_SIDETONE, CMD_GET_SIDETONE,
+        CMD_SET_AUTO_CALL, CMD_GET_AUTO_CALL,
+        CMD_SET_SMART_PAUSE, CMD_GET_SMART_PAUSE,
+        CMD_SET_COMFORT_CALL, CMD_GET_COMFORT_CALL,
+        CMD_GET_EQ_CONFIG, CMD_SET_EQ_BAND, CMD_GET_EQ_BAND,
+        CMD_SET_BASS_BOOST, CMD_GET_BASS_BOOST,
+        CMD_SET_TOUCH_LOCK, CMD_GET_TOUCH_LOCK,
+        CMD_SET_TRANSPARENCY_AUTO_PAUSE, CMD_GET_TRANSPARENCY_AUTO_PAUSE,
+        CMD_SET_NOISE_MODE, CMD_GET_NOISE_MODE,
+        CMD_SET_TRANSPARENCY_LEVEL, CMD_GET_TRANSPARENCY_LEVEL,
+        CMD_SET_NOISE_CONTROL_ENABLED, CMD_GET_NOISE_CONTROL_ENABLED
+    )
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -64,6 +113,9 @@ object SennheiserAncController {
     @Volatile private var liveDeviceAddress: String = ""
     @Volatile private var liveThread: Thread? = null
     @Volatile private var lastPushRequeryMs: Long = 0L
+    private val noiseModeTableLock = Any()
+    private val cachedNoiseModeTable = LinkedHashMap<Int, Int>()
+    @Volatile private var autoPowerOffTimerBytes: Int = 2
 
     fun isLiveSessionActiveFor(deviceAddress: String): Boolean {
         val sock = liveSocket
@@ -94,6 +146,18 @@ object SennheiserAncController {
             bandIndex: Int?,
             bandGainTenthsDb: Int?
         ) -> Unit = { _, _, _, _ -> },
+        onDeviceSettingsUpdate: (
+            antiWind: SennheiserAntiWindMode?,
+            autoPowerOffSec: Int?,
+            sidetoneLevel: Int?,
+            transparencyAutoPause: Boolean?,
+            onHeadDetection: Boolean?,
+            smartPause: Boolean?,
+            autoAnswer: Boolean?,
+            comfortCalls: Boolean?,
+            audioPromptMode: SennheiserAudioPromptMode?,
+            touchLock: Boolean?
+        ) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
         onDebugStatus: (statusMessage: String) -> Unit = {}
     ) {
         if (model.brand != HeadphoneBrand.SENNHEISER || !model.supportsAnc) return
@@ -151,6 +215,18 @@ object SennheiserAncController {
                     out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_EQ.toByte())))
                     out.flush()
                     Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_DEVICE.toByte())))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_TRANSPARENT_HEARING.toByte())))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_REGISTER_NOTIFICATION, byteArrayOf(FEATURE_MMI.toByte())))
+                    out.flush()
+                    Thread.sleep(50L)
+                    out.write(buildSennheiserGaiaV3(CMD_GET_EQ_CONFIG, ByteArray(0)))
+                    out.flush()
+                    Thread.sleep(50L)
                     out.write(buildSennheiserGaiaV3(CMD_GET_SOUND_MODE, ByteArray(0)))
                     out.flush()
                     Thread.sleep(50L)
@@ -160,7 +236,23 @@ object SennheiserAncController {
                     for (band in 0..4) {
                         out.write(buildSennheiserGaiaV3(CMD_GET_EQ_BAND, byteArrayOf(band.toByte())))
                         out.flush()
-                        Thread.sleep(35L)
+                        Thread.sleep(45L)
+                    }
+                    val settingQueries = listOf(
+                        CMD_GET_AUTO_POWER_OFF to byteArrayOf(0x00),
+                        CMD_GET_SIDETONE to ByteArray(0),
+                        CMD_GET_ON_HEAD_DETECTION to ByteArray(0),
+                        CMD_GET_SMART_PAUSE to ByteArray(0),
+                        CMD_GET_AUTO_CALL to ByteArray(0),
+                        CMD_GET_COMFORT_CALL to ByteArray(0),
+                        CMD_GET_AUDIO_PROMPT_MODE to ByteArray(0),
+                        CMD_GET_TRANSPARENCY_AUTO_PAUSE to ByteArray(0),
+                        CMD_GET_TOUCH_LOCK to ByteArray(0)
+                    )
+                    for ((cmd, payload) in settingQueries) {
+                        out.write(buildSennheiserGaiaV3(cmd, payload))
+                        out.flush()
+                        Thread.sleep(45L)
                     }
                 }
 
@@ -206,6 +298,36 @@ object SennheiserAncController {
                         },
                         onEqBand = { idx, gainTenths ->
                             mainHandler.post { onAudioStateUpdate(null, null, idx, gainTenths) }
+                        },
+                        onAntiWind = { aw ->
+                            mainHandler.post { onDeviceSettingsUpdate(aw, null, null, null, null, null, null, null, null, null) }
+                        },
+                        onAutoPowerOff = { sec ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, sec, null, null, null, null, null, null, null, null) }
+                        },
+                        onSidetone = { lvl ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, lvl, null, null, null, null, null, null, null) }
+                        },
+                        onTransparencyAutoPause = { en ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, en, null, null, null, null, null, null) }
+                        },
+                        onOnHeadDetection = { en ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, null, en, null, null, null, null, null) }
+                        },
+                        onSmartPause = { en ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, null, null, en, null, null, null, null) }
+                        },
+                        onAutoAnswer = { en ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, null, null, null, en, null, null, null) }
+                        },
+                        onComfortCalls = { en ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, null, null, null, null, en, null, null) }
+                        },
+                        onAudioPromptMode = { pm ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, null, null, null, null, null, pm, null) }
+                        },
+                        onTouchLock = { en ->
+                            mainHandler.post { onDeviceSettingsUpdate(null, null, null, null, null, null, null, null, null, en) }
                         },
                         onOtherNoiseFeaturePush = {
                             val now = System.currentTimeMillis()
@@ -293,6 +415,16 @@ object SennheiserAncController {
         onSoundMode: (SennheiserSoundMode) -> Unit = {},
         onBassBoost: (Boolean) -> Unit = {},
         onEqBand: (Int, Int) -> Unit = { _, _ -> },
+        onAntiWind: (SennheiserAntiWindMode) -> Unit = {},
+        onAutoPowerOff: (Int) -> Unit = {},
+        onSidetone: (Int) -> Unit = {},
+        onTransparencyAutoPause: (Boolean) -> Unit = {},
+        onOnHeadDetection: (Boolean) -> Unit = {},
+        onSmartPause: (Boolean) -> Unit = {},
+        onAutoAnswer: (Boolean) -> Unit = {},
+        onComfortCalls: (Boolean) -> Unit = {},
+        onAudioPromptMode: (SennheiserAudioPromptMode) -> Unit = {},
+        onTouchLock: (Boolean) -> Unit = {},
         onOtherNoiseFeaturePush: () -> Unit,
         onNoiseChanged: () -> Unit
     ): Int {
@@ -365,18 +497,66 @@ object SennheiserAncController {
                                 noiseUpdated = true
                             }
                         }
+                        CMD_GET_ON_HEAD_DETECTION, CMD_SET_ON_HEAD_DETECTION -> {
+                            onOnHeadDetection(lastByte != 0)
+                        }
+                        CMD_GET_AUTO_POWER_OFF, CMD_SET_AUTO_POWER_OFF -> {
+                            if (payloadLen >= 5 && (data[payloadStart].toInt() and 0xFF) == 0x00) {
+                                autoPowerOffTimerBytes = 4
+                                val sec = ((data[payloadStart + 1].toInt() and 0xFF) shl 24) or
+                                    ((data[payloadStart + 2].toInt() and 0xFF) shl 16) or
+                                    ((data[payloadStart + 3].toInt() and 0xFF) shl 8) or
+                                    (data[payloadStart + 4].toInt() and 0xFF)
+                                if (sec in 0..86400) onAutoPowerOff(sec)
+                            } else if (payloadLen >= 3 && (data[payloadStart].toInt() and 0xFF) == 0x00) {
+                                autoPowerOffTimerBytes = 2
+                                val sec = ((data[payloadStart + 1].toInt() and 0xFF) shl 8) or
+                                    (data[payloadStart + 2].toInt() and 0xFF)
+                                if (sec in 0..86400) onAutoPowerOff(sec)
+                            } else if (payloadLen == 2) {
+                                autoPowerOffTimerBytes = 2
+                                val sec = ((data[payloadStart].toInt() and 0xFF) shl 8) or
+                                    (data[payloadStart + 1].toInt() and 0xFF)
+                                if (sec in 0..86400) onAutoPowerOff(sec)
+                            }
+                        }
+                        CMD_GET_AUDIO_PROMPT_MODE, CMD_SET_AUDIO_PROMPT_MODE -> {
+                            SennheiserAudioPromptMode.fromGaiaByte(lastByte)?.let(onAudioPromptMode)
+                        }
+                        CMD_GET_SIDETONE, CMD_SET_SIDETONE -> {
+                            if (lastByte in 0..4) onSidetone(lastByte)
+                        }
+                        CMD_GET_AUTO_CALL, CMD_SET_AUTO_CALL -> {
+                            onAutoAnswer(lastByte != 0)
+                        }
+                        CMD_GET_SMART_PAUSE, CMD_SET_SMART_PAUSE -> {
+                            onSmartPause(lastByte != 0)
+                        }
+                        CMD_GET_COMFORT_CALL, CMD_SET_COMFORT_CALL -> {
+                            onComfortCalls(lastByte != 0)
+                        }
+                        CMD_GET_TOUCH_LOCK, CMD_SET_TOUCH_LOCK -> {
+                            onTouchLock(lastByte != 0)
+                        }
+                        CMD_GET_TRANSPARENCY_AUTO_PAUSE, CMD_SET_TRANSPARENCY_AUTO_PAUSE -> {
+                            onTransparencyAutoPause(lastByte != 0)
+                        }
                         CMD_GET_NOISE_MODE, CMD_SET_NOISE_MODE -> {
                             val startOffset = if (payloadLen % 2 == 1 && (data[payloadStart].toInt() and 0xFF) == 0x00) 1 else 0
                             var p = startOffset
-                            while (p + 1 < payloadLen) {
-                                val key = data[payloadStart + p].toInt() and 0xFF
-                                val value = data[payloadStart + p + 1].toInt() and 0xFF
-                                if (key == 0x03 && (value == 0x00 || value == 0x01)) {
-                                    onAdaptive(value == 0x01)
-                                    noiseUpdated = true
-                                    break
+                            synchronized(noiseModeTableLock) {
+                                while (p + 1 < payloadLen) {
+                                    val key = data[payloadStart + p].toInt() and 0xFF
+                                    val value = data[payloadStart + p + 1].toInt() and 0xFF
+                                    cachedNoiseModeTable[key] = value
+                                    if (key == 0x03 && (value == 0x00 || value == 0x01)) {
+                                        onAdaptive(value == 0x01)
+                                        noiseUpdated = true
+                                    } else if (key == 0x01) {
+                                        SennheiserAntiWindMode.fromGaiaByte(value)?.let(onAntiWind)
+                                    }
+                                    p += 2
                                 }
-                                p += 2
                             }
                         }
                         else -> {
@@ -911,6 +1091,10 @@ object SennheiserAncController {
     }
 
     private fun buildSennheiserGaiaV3(commandId: Int, payload: ByteArray): ByteArray {
+        val baseCmd = commandId and 0xFE7F
+        require(baseCmd !in HAZARDOUS_DENY_LIST && baseCmd in ALLOWED_GAIA_COMMANDS) {
+            "Blocked disallowed Sennheiser GAIA v3 command: 0x%04X".format(commandId)
+        }
         return byteArrayOf(
             0xFF.toByte(),
             0x03,
@@ -1337,7 +1521,7 @@ object SennheiserAncController {
                         frames.forEachIndexed { idx, frame ->
                             out.write(frame)
                             out.flush()
-                            if (idx < frames.lastIndex) Thread.sleep(45L)
+                            if (idx < frames.lastIndex) Thread.sleep(100L)
                         }
                     }
                     mainHandler.post { onResult(true, context.getString(R.string.status_live_synced)) }
@@ -1361,7 +1545,7 @@ object SennheiserAncController {
                 frames.forEachIndexed { idx, frame ->
                     out.write(frame)
                     out.flush()
-                    if (idx < frames.lastIndex) Thread.sleep(50L)
+                    if (idx < frames.lastIndex) Thread.sleep(120L)
                 }
                 Thread.sleep(100L)
                 mainHandler.post { onResult(true, context.getString(R.string.status_live_synced)) }
@@ -1425,5 +1609,419 @@ object SennheiserAncController {
             }
         }
         sendSennheiserGaiaCommands(context, deviceAddress, model, frames, onResult)
+    }
+
+    /**
+     * Writes Anti-Wind as the whole noise-mode table (0x1A00) to match Sennheiser firmware rules,
+     * then reads back transparency level (0x1A03) so the slider never drifts.
+     */
+    fun applySennheiserAntiWind(
+        context: Context,
+        deviceAddress: String,
+        mode: SennheiserAntiWindMode,
+        adaptiveActive: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val payload = synchronized(noiseModeTableLock) {
+            val table = LinkedHashMap(cachedNoiseModeTable)
+            if (0x03 !in table) table[0x03] = if (adaptiveActive) 0x01 else 0x00
+            table[0x01] = mode.gaiaByte
+            cachedNoiseModeTable.clear()
+            cachedNoiseModeTable.putAll(table)
+            val out = ByteArray(table.size * 2)
+            var idx = 0
+            for ((k, v) in table) {
+                out[idx++] = (k and 0xFF).toByte()
+                out[idx++] = (v and 0xFF).toByte()
+            }
+            out
+        }
+        val frames = listOf(
+            buildSennheiserGaiaV3(CMD_SET_NOISE_MODE, payload),
+            buildSennheiserGaiaV3(CMD_GET_TRANSPARENCY_LEVEL, ByteArray(0))
+        )
+        sendSennheiserGaiaCommands(context, deviceAddress, model, frames, onResult)
+    }
+
+    fun applySennheiserAutoPowerOff(
+        context: Context,
+        deviceAddress: String,
+        seconds: Int,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val clamped = seconds.coerceIn(0, 86400)
+        val payload = if (autoPowerOffTimerBytes == 4) {
+            byteArrayOf(
+                0x00,
+                ((clamped shr 24) and 0xFF).toByte(),
+                ((clamped shr 16) and 0xFF).toByte(),
+                ((clamped shr 8) and 0xFF).toByte(),
+                (clamped and 0xFF).toByte()
+            )
+        } else {
+            byteArrayOf(
+                0x00,
+                ((clamped shr 8) and 0xFF).toByte(),
+                (clamped and 0xFF).toByte()
+            )
+        }
+        val frame = buildSennheiserGaiaV3(CMD_SET_AUTO_POWER_OFF, payload)
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserSidetone(
+        context: Context,
+        deviceAddress: String,
+        level: Int,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val maxVal = if (model == HeadphoneModel.ACCENTUM_PLUS || model == HeadphoneModel.MOMENTUM_4 || model == HeadphoneModel.MOMENTUM_5) 4 else 2
+        val clamped = level.coerceIn(0, maxVal)
+        val frame = buildSennheiserGaiaV3(CMD_SET_SIDETONE, byteArrayOf(clamped.toByte()))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserTransparencyAutoPause(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_TRANSPARENCY_AUTO_PAUSE, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserOnHeadDetection(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_ON_HEAD_DETECTION, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserSmartPause(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_SMART_PAUSE, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserAutoAnswer(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_AUTO_CALL, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserComfortCalls(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_COMFORT_CALL, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserAudioPromptMode(
+        context: Context,
+        deviceAddress: String,
+        mode: SennheiserAudioPromptMode,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_AUDIO_PROMPT_MODE, byteArrayOf(mode.gaiaByte.toByte()))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    fun applySennheiserTouchLock(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel = HeadphoneModel.ACCENTUM_PLUS,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        val frame = buildSennheiserGaiaV3(CMD_SET_TOUCH_LOCK, byteArrayOf(if (enabled) 0x01 else 0x00))
+        sendSennheiserGaiaCommands(context, deviceAddress, model, listOf(frame), onResult)
+    }
+
+    // ─── Sony MDR v1 / v2 RFCOMM Extended Controls ───────────────────────────────────────
+
+    @SuppressLint("MissingPermission")
+    private fun sendSonyMdrCommand(
+        context: Context,
+        deviceAddress: String,
+        preferV1: Boolean,
+        payloadBuilder: (isV1: Boolean) -> ByteArray,
+        onResult: (success: Boolean, statusMessage: String) -> Unit = { _, _ -> }
+    ) {
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) return
+        executor.execute {
+            var socket: BluetoothSocket? = null
+            val watchdog = Runnable { try { socket?.close() } catch (_: Throwable) {} }
+            mainHandler.postDelayed(watchdog, 6000L)
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress) ?: return@execute
+                val uuids = resolveSonyMdrUuids(device, preferV1)
+                var connectedUuid: UUID? = null
+                for (uuid in uuids) {
+                    try {
+                        val s = device.createInsecureRfcommSocketToServiceRecord(uuid)
+                        s.connect()
+                        socket = s
+                        connectedUuid = uuid
+                        break
+                    } catch (_: Throwable) {
+                        try { socket?.close() } catch (_: Throwable) {}
+                    }
+                }
+                if (connectedUuid == null || socket == null) {
+                    throw IllegalStateException("Sony MDR RFCOMM unavailable")
+                }
+                val isV1 = connectedUuid.toString().lowercase().startsWith(SONY_MDR_V1_PREFIX)
+                val frame = buildSonyMdrFrame(dataType = 0x0C, seqNum = 0x00, payload = payloadBuilder(isV1))
+                socket!!.outputStream.apply {
+                    write(frame)
+                    flush()
+                }
+                Thread.sleep(160L)
+                socket!!.close()
+                mainHandler.removeCallbacks(watchdog)
+                mainHandler.post { onResult(true, context.getString(R.string.status_live_synced)) }
+            } catch (t: Throwable) {
+                mainHandler.removeCallbacks(watchdog)
+                try { socket?.close() } catch (_: Throwable) {}
+                Log.w(TAG, "Sony MDR extended command failed: ${t.message}")
+                mainHandler.post { onResult(false, context.getString(R.string.msg_send_failed_close_sony)) }
+            }
+        }
+    }
+
+    fun applySonyAmbientSound(
+        context: Context,
+        deviceAddress: String,
+        level: Int,
+        voicePassthrough: Boolean,
+        model: HeadphoneModel,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val lvl = level.coerceIn(0, 20).toByte()
+        val voice: Byte = if (voicePassthrough) 0x01 else 0x00
+        sendSonyMdrCommand(context, deviceAddress, model.usesSonyMdrV1, { isV1 ->
+            if (isV1) {
+                byteArrayOf(0x68, 0x02, 0x11, 0x02, 0x00, 0x01, voice, lvl)
+            } else {
+                byteArrayOf(0x68, 0x17, 0x01, 0x01, 0x01, voice, lvl)
+            }
+        }, onResult)
+    }
+
+    fun applySonySpeakToChat(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        sendSonyMdrCommand(context, deviceAddress, model.usesSonyMdrV1, { isV1 ->
+            if (isV1) {
+                byteArrayOf(0xF8.toByte(), 0x05, 0x01, if (enabled) 0x01 else 0x00)
+            } else {
+                // Set 2: 0=on, 1=off
+                byteArrayOf(0xF8.toByte(), 0x0C, if (enabled) 0x00 else 0x01, 0x00)
+            }
+        }, onResult)
+    }
+
+    fun applySonyDsee(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val v: Byte = if (enabled) 0x01 else 0x00
+        sendSonyMdrCommand(context, deviceAddress, model.usesSonyMdrV1, { isV1 ->
+            if (isV1) byteArrayOf(0xE8.toByte(), 0x02, 0x00, v) else byteArrayOf(0xE8.toByte(), 0x01, v)
+        }, onResult)
+    }
+
+    fun applySonyWearPause(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        sendSonyMdrCommand(context, deviceAddress, model.usesSonyMdrV1, { isV1 ->
+            if (isV1) {
+                byteArrayOf(0xF8.toByte(), 0x03, 0x00, if (enabled) 0x01 else 0x00)
+            } else {
+                // Set 2: 0=on, 1=off
+                byteArrayOf(0xF8.toByte(), 0x01, if (enabled) 0x00 else 0x01)
+            }
+        }, onResult)
+    }
+
+    fun applySonyEqPreset(
+        context: Context,
+        deviceAddress: String,
+        presetId: Int,
+        model: HeadphoneModel,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val pByte = (presetId and 0xFF).toByte()
+        sendSonyMdrCommand(context, deviceAddress, model.usesSonyMdrV1, { isV1 ->
+            if (isV1) byteArrayOf(0x58, 0x01, pByte, 0x00) else byteArrayOf(0x58, 0x00, pByte, 0x00)
+        }, onResult)
+    }
+
+    // ─── Soundcore RFCOMM Extended Controls ──────────────────────────────────────────────
+
+    @SuppressLint("MissingPermission")
+    private fun sendSoundcoreCommand(
+        context: Context,
+        deviceAddress: String,
+        command: ByteArray,
+        payload: ByteArray,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        if (deviceAddress.isBlank() || deviceAddress.contains("XX")) return
+        executor.execute {
+            var socket: BluetoothSocket? = null
+            val watchdog = Runnable { try { socket?.close() } catch (_: Throwable) {} }
+            mainHandler.postDelayed(watchdog, 6000L)
+            try {
+                val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+                val device = btManager.adapter?.getRemoteDevice(deviceAddress) ?: return@execute
+                val advertisedUuid = runCatching {
+                    device.uuids?.firstOrNull {
+                        it.uuid.toString().lowercase().startsWith(SOUNDCORE_RFCOMM_PREFIX)
+                    }?.uuid
+                }.getOrNull()
+                val candidates = listOfNotNull(advertisedUuid, SOUNDCORE_LIBERTY_4_NC_UUID, SOUNDCORE_DEFAULT_UUID, SPP_FALLBACK_UUID).distinct()
+                var connected = false
+                for (uuid in candidates) {
+                    try {
+                        val s = device.createInsecureRfcommSocketToServiceRecord(uuid)
+                        s.connect()
+                        socket = s
+                        connected = true
+                        break
+                    } catch (_: Throwable) {
+                        try { socket?.close() } catch (_: Throwable) {}
+                    }
+                }
+                if (!connected || socket == null) throw IllegalStateException("Soundcore RFCOMM unavailable")
+                val packet = buildSoundcorePacket(command, payload)
+                socket!!.outputStream.apply {
+                    write(packet)
+                    flush()
+                }
+                Thread.sleep(160L)
+                socket!!.close()
+                mainHandler.removeCallbacks(watchdog)
+                mainHandler.post { onResult(true, context.getString(R.string.status_live_synced)) }
+            } catch (t: Throwable) {
+                mainHandler.removeCallbacks(watchdog)
+                try { socket?.close() } catch (_: Throwable) {}
+                Log.w(TAG, "Soundcore extended command failed: ${t.message}")
+                mainHandler.post { onResult(false, context.getString(R.string.msg_send_failed_close_soundcore)) }
+            }
+        }
+    }
+
+    fun applySoundcoreSoundModes(
+        context: Context,
+        deviceAddress: String,
+        ancMode: AncMode,
+        ncScene: Int,
+        transparencyMode: Int,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val modeByte: Byte = when (ancMode) {
+            AncMode.ANC -> 0x00
+            AncMode.TRANSPARENCY -> 0x01
+            AncMode.OFF -> 0x02
+        }
+        sendSoundcoreCommand(
+            context = context,
+            deviceAddress = deviceAddress,
+            command = byteArrayOf(0x06, 0x81.toByte()),
+            payload = byteArrayOf(modeByte, ncScene.coerceIn(0, 3).toByte(), transparencyMode.coerceIn(0, 1).toByte(), 0x0A),
+            onResult = onResult
+        )
+    }
+
+    fun applySoundcoreGameMode(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        model: HeadphoneModel,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val cmd = if (model.name.contains("LIBERTY_4_NC") || model.name.contains("LIBERTY_5")) {
+            byteArrayOf(0x10, 0x85.toByte())
+        } else {
+            byteArrayOf(0x01, 0x87.toByte())
+        }
+        sendSoundcoreCommand(context, deviceAddress, cmd, byteArrayOf(if (enabled) 0x01 else 0x00), onResult)
+    }
+
+    fun applySoundcoreBassUp(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        sendSoundcoreCommand(context, deviceAddress, byteArrayOf(0x02, 0x84.toByte()), byteArrayOf(if (enabled) 0x01 else 0x00), onResult)
+    }
+
+    fun applySoundcoreWearDetection(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        sendSoundcoreCommand(context, deviceAddress, byteArrayOf(0x01, 0x81.toByte()), byteArrayOf(if (enabled) 0x01 else 0x00), onResult)
+    }
+
+    fun applySoundcoreLdac(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        sendSoundcoreCommand(context, deviceAddress, byteArrayOf(0x01, 0xFF.toByte()), byteArrayOf(if (enabled) 0x01 else 0x00), onResult)
+    }
+
+    fun applySoundcoreMultipoint(
+        context: Context,
+        deviceAddress: String,
+        enabled: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        sendSoundcoreCommand(context, deviceAddress, byteArrayOf(0x0B, 0x84.toByte()), byteArrayOf(if (enabled) 0x01 else 0x00), onResult)
+    }
+
+    fun executeXiaomiAsync(task: () -> Unit) {
+        executor.execute(task)
     }
 }

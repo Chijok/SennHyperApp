@@ -41,10 +41,12 @@ object XiaomiBudsController {
     private val UUID_MIWEAR_FD2D: UUID = UUID.fromString("0000fd2d-0000-1000-8000-00805f9b34fb")
     private val UUID_XIAOMI_MMA_SPP: UUID = UUID.fromString("00001101-0000-1000-8000-008584d01810")
     private val UUID_FASTPAIR_FE2C: UUID = UUID.fromString("df21fe2c-2515-4fdb-8886-f12c4d67927c")
+    private val UUID_SPP_STANDARD: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
 
     private val RFCOMM_CANDIDATES: List<Pair<String, UUID>> = listOf(
         "FD2D" to UUID_MIWEAR_FD2D,
         "MMA" to UUID_XIAOMI_MMA_SPP,
+        "SPP" to UUID_SPP_STANDARD,
         "FE2C" to UUID_FASTPAIR_FE2C
     )
 
@@ -60,9 +62,11 @@ object XiaomiBudsController {
     private const val TYPE_DEV_REQ = 0xC0
 
     private const val OP_GET_DEVICE_INFO = 0x02
+    private const val OP_SET_TARGET_INFO = 0x08
     private const val OP_SET_ANC = 0x08
     private const val OP_AUTH_CHALLENGE = 0x50
     private const val OP_AUTH_CONFIRM = 0x51
+    private const val OP_SET_DEVICE_CONFIG = 0xF2
 
     private val random = SecureRandom()
 
@@ -173,6 +177,116 @@ object XiaomiBudsController {
         }
 
         return false to notes.joinToString(" · ")
+    }
+
+    /**
+     * Sends an authenticated Xiaomi RCSP/MMA SET_DEVICE_CONFIG (opcode 0xF2) item:
+     * payload = [len (= value.size + 2), itemIdHi, itemIdLo, ...value]
+     */
+    @SuppressLint("MissingPermission")
+    fun setDeviceConfigSync(
+        context: Context,
+        deviceAddress: String,
+        itemId: Int,
+        value: ByteArray
+    ): Pair<Boolean, String> {
+        val tlv = ByteArray(3 + value.size).apply {
+            this[0] = (value.size + 2).toByte()
+            this[1] = ((itemId shr 8) and 0xFF).toByte()
+            this[2] = (itemId and 0xFF).toByte()
+            System.arraycopy(value, 0, this, 3, value.size)
+        }
+        return sendAuthenticatedCommandSync(context, deviceAddress, OP_SET_DEVICE_CONFIG, tlv)
+    }
+
+    /**
+     * Sends an authenticated Xiaomi SET_TARGET_INFO (opcode 0x08) TLV, e.g. In-Ear Detection (02 06 <0=On, 1=Off>).
+     */
+    @SuppressLint("MissingPermission")
+    fun setTargetInfoSync(
+        context: Context,
+        deviceAddress: String,
+        attrType: Int,
+        attrValue: Int
+    ): Pair<Boolean, String> {
+        val tlv = byteArrayOf(0x02, (attrType and 0xFF).toByte(), (attrValue and 0xFF).toByte())
+        return sendAuthenticatedCommandSync(context, deviceAddress, OP_SET_TARGET_INFO, tlv)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun sendAuthenticatedCommandSync(
+        context: Context,
+        deviceAddress: String,
+        opcode: Int,
+        payload: ByteArray
+    ): Pair<Boolean, String> {
+        val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val device = btManager?.adapter?.getRemoteDevice(deviceAddress)
+            ?: return false to context.getString(R.string.msg_device_not_found)
+
+        val transports = RFCOMM_CANDIDATES.map { (tag, uuid) ->
+            { openRfcommTransport(device, tag, uuid) }
+        } + listOf<() -> MmaTransport?>(
+            { openBleGattTransport(context, device) }
+        )
+
+        for (opener in transports) {
+            val transport = opener() ?: continue
+            try {
+                var seq = 1
+                // Mutual SAFER+ auth
+                for (authType in listOf(TYPE_AUTH_REQ, TYPE_HOST_REQ)) {
+                    val hostChallenge = ByteArray(16).also { random.nextBytes(it) }
+                    val authPayload = ByteArray(17).apply {
+                        this[0] = 0x01
+                        System.arraycopy(hostChallenge, 0, this, 1, 16)
+                    }
+                    val authFrame = buildFrame(authType, OP_AUTH_CHALLENGE, seq++, authPayload)
+                    if (!transport.write(authFrame)) continue
+                    val authFrames = transport.readFrames(timeoutMs = 700L)
+                    if (authFrames.isEmpty()) continue
+                    var sentConfirm = false
+                    for (frame in authFrames) {
+                        if (frame.opcode == OP_AUTH_CHALLENGE && frame.type == TYPE_DEV_REQ && frame.body.size >= 18) {
+                            replyReverseChallenge(transport, frame)
+                        } else if (frame.opcode == OP_AUTH_CHALLENGE && !sentConfirm) {
+                            transport.write(buildFrame(authType, OP_AUTH_CONFIRM, seq++, byteArrayOf(0x01, 0x00)))
+                            sentConfirm = true
+                        }
+                    }
+                    if (sentConfirm) {
+                        val postConfirm = transport.readFrames(timeoutMs = 400L)
+                        for (frame in postConfirm) {
+                            if (frame.opcode == OP_AUTH_CHALLENGE && frame.type == TYPE_DEV_REQ && frame.body.size >= 18) {
+                                replyReverseChallenge(transport, frame)
+                                Thread.sleep(80L)
+                            }
+                        }
+                    }
+                    break
+                }
+
+                val cmdFrame = buildFrame(TYPE_HOST_REQ, opcode, seq++, payload)
+                if (!transport.write(cmdFrame)) continue
+                val respFrames = transport.readFrames(timeoutMs = 800L)
+                for (frame in respFrames) {
+                    if (frame.opcode == opcode && frame.body.isNotEmpty()) {
+                        val status = frame.body[0].toInt() and 0xFF
+                        return if (status == 0x00) {
+                            true to "${transport.label}: OK"
+                        } else {
+                            false to "${transport.label}: err=0x%02X".format(status)
+                        }
+                    }
+                }
+                return true to "${transport.label}: sent"
+            } catch (t: Throwable) {
+                Log.w(TAG, "[${transport.label}] cmd 0x%02X failed: ${t.message}".format(opcode))
+            } finally {
+                transport.close()
+            }
+        }
+        return false to "RFCOMM/BLE unavail"
     }
 
     private fun runAncSequence(
