@@ -316,4 +316,21 @@ Canceling</string>
     <string name="sc_bassup">BassUp</string>
     <string name="sc_wear_detection">Wearing Detection</string>
     <string name="sc_ldac">LDAC High Quality</string>
+    <string name="senn_anti_wind_settings">Anti-wind settings</string>
+    <string name="senn_anti_wind_sub">Reduce wind noise in ANC.</string>
+    <string name="senn_phone_calls_sub">Activate transparency during phone calls</string>
+    <string name="senn_low">Low</string>
+    <string name="senn_high">High</string>
+    <string name="senn_trans_autopause_sub">Pause audio when Transparency is enabled.</string>
+    <string name="senn_on_head_sub">Enable smart pause, hold calls automatically, power saving</string>
+    <string name="senn_smart_pause_sub">Pause music when taking headphones off. Continue when putting back on.</string>
+    <string name="senn_auto_answer_sub">Answers calls when you put headphones on.</string>
+    <string name="senn_comfort_calls_sub">Gives phone calls a more natural sound stage</string>
+    <string name="senn_device_settings_entry_sub">On-head, Smart Pause, timer, calls &amp; prompts</string>
+    <string name="xiaomi_device_settings_entry_sub">ANC depth, EQ, in-ear, low latency &amp; dual-device</string>
+    <string name="sony_device_settings_entry_sub">Ambient level, EQ, Speak-to-Chat, DSEE &amp; wear pause</string>
+    <string name="sc_device_settings_entry_sub">ANC scenes, BassUp, game mode, LDAC &amp; multipoint</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_open_details">Open details</string>
+    <string name="action_close">Close</string>
 </resources>

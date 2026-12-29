@@ -316,4 +316,21 @@ bruit</string>
     <string name="sc_bassup">BassUp</string>
     <string name="sc_wear_detection">Détection de port</string>
     <string name="sc_ldac">LDAC Haute qualité</string>
+    <string name="senn_anti_wind_settings">Paramètres anti-vent</string>
+    <string name="senn_anti_wind_sub">Réduire le bruit du vent en ANC.</string>
+    <string name="senn_phone_calls_sub">Activer la transparence pendant les appels</string>
+    <string name="senn_low">Bas</string>
+    <string name="senn_high">Haut</string>
+    <string name="senn_trans_autopause_sub">Mettre l’audio en pause avec la Transparence.</string>
+    <string name="senn_on_head_sub">Smart Pause, mise en attente, économie d’énergie</string>
+    <string name="senn_smart_pause_sub">Met la musique en pause au retrait du casque.</string>
+    <string name="senn_auto_answer_sub">Répond aux appels en mettant le casque.</string>
+    <string name="senn_comfort_calls_sub">Scène sonore plus naturelle pendant les appels</string>
+    <string name="senn_device_settings_entry_sub">Détection, Smart Pause, minuterie, appels et invites</string>
+    <string name="xiaomi_device_settings_entry_sub">Niveau ANC, EQ, détection, faible latence</string>
+    <string name="sony_device_settings_entry_sub">Son ambiant, EQ, Speak-to-Chat, DSEE</string>
+    <string name="sc_device_settings_entry_sub">Scènes ANC, BassUp, mode jeu, LDAC et multipoint</string>
+    <string name="cd_back">Retour</string>
+    <string name="cd_open_details">Ouvrir les détails</string>
+    <string name="action_close">Fermer</string>
 </resources>

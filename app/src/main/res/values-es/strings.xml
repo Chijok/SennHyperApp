@@ -316,4 +316,21 @@ ruido</string>
     <string name="sc_bassup">BassUp</string>
     <string name="sc_wear_detection">Detección de uso</string>
     <string name="sc_ldac">LDAC Alta calidad</string>
+    <string name="senn_anti_wind_settings">Ajustes anti-viento</string>
+    <string name="senn_anti_wind_sub">Reduce el ruido del viento en ANC.</string>
+    <string name="senn_phone_calls_sub">Activar transparencia durante llamadas</string>
+    <string name="senn_low">Bajo</string>
+    <string name="senn_high">Alto</string>
+    <string name="senn_trans_autopause_sub">Pausar audio al activar Transparencia.</string>
+    <string name="senn_on_head_sub">Smart Pause, retener llamadas, ahorro de energía</string>
+    <string name="senn_smart_pause_sub">Pausa la música al quitarte los auriculares.</string>
+    <string name="senn_auto_answer_sub">Responde llamadas al ponerte los auriculares.</string>
+    <string name="senn_comfort_calls_sub">Sonido más natural durante las llamadas</string>
+    <string name="senn_device_settings_entry_sub">Sensor, Smart Pause, temporizador, llamadas y avisos</string>
+    <string name="xiaomi_device_settings_entry_sub">Nivel ANC, EQ, sensor de oído, baja latencia</string>
+    <string name="sony_device_settings_entry_sub">Sonido ambiente, EQ, Speak-to-Chat, DSEE</string>
+    <string name="sc_device_settings_entry_sub">Escenas ANC, BassUp, modo juego, LDAC y multipunto</string>
+    <string name="cd_back">Atrás</string>
+    <string name="cd_open_details">Abrir detalles</string>
+    <string name="action_close">Cerrar</string>
 </resources>

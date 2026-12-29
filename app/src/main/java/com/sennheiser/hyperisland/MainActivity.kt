@@ -172,6 +172,15 @@ import com.sennheiser.hyperisland.model.SennheiserAntiWindMode
 import com.sennheiser.hyperisland.model.SennheiserAudioPromptMode
 import com.sennheiser.hyperisland.model.SennheiserSoundMode
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
 import kotlin.math.abs
@@ -1362,6 +1371,15 @@ private fun StatsTabContent(
                                 },
                                 onRefresh = {
                                     HeadphoneMonitorService.querySennheiserNoiseControl(context)
+                                },
+                                onAntiWindChange = { mode ->
+                                    HeadphoneMonitorService.applySennheiserAntiWind(context, mode)
+                                },
+                                onSidetoneChange = { lvl ->
+                                    HeadphoneMonitorService.applySennheiserSidetone(context, lvl)
+                                },
+                                onTransparencyAutoPauseChange = { en ->
+                                    HeadphoneMonitorService.applySennheiserTransparencyAutoPause(context, en)
                                 }
                             )
                             SennheiserSoundEqualizerCard(
@@ -1381,17 +1399,8 @@ private fun StatsTabContent(
                             )
                             SennheiserDeviceSettingsCard(
                                 state = state,
-                                onAntiWindChange = { mode ->
-                                    HeadphoneMonitorService.applySennheiserAntiWind(context, mode)
-                                },
                                 onAutoPowerOffChange = { sec ->
                                     HeadphoneMonitorService.applySennheiserAutoPowerOff(context, sec)
-                                },
-                                onSidetoneChange = { lvl ->
-                                    HeadphoneMonitorService.applySennheiserSidetone(context, lvl)
-                                },
-                                onTransparencyAutoPauseChange = { en ->
-                                    HeadphoneMonitorService.applySennheiserTransparencyAutoPause(context, en)
                                 },
                                 onOnHeadDetectionChange = { en ->
                                     HeadphoneMonitorService.applySennheiserOnHeadDetection(context, en)
@@ -10611,7 +10620,10 @@ private fun SmartControlMediaPlayerCard(
 private fun SennheiserNoiseControlCard(
     state: HeadphoneState,
     onApply: (SennheiserNoiseMode, Int) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onAntiWindChange: (SennheiserAntiWindMode) -> Unit,
+    onSidetoneChange: (Int) -> Unit,
+    onTransparencyAutoPauseChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -10631,6 +10643,13 @@ private fun SennheiserNoiseControlCard(
 
     var sliderFloat by remember { mutableFloatStateOf(state.sennheiserTransparencyLevel.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
+    var showDetailsDialog by remember { mutableStateOf(false) }
+    var lastActiveAntiWind by remember { mutableStateOf(SennheiserAntiWindMode.AUTO) }
+    LaunchedEffect(state.sennheiserAntiWind) {
+        if (state.sennheiserAntiWind != SennheiserAntiWindMode.OFF) {
+            lastActiveAntiWind = state.sennheiserAntiWind
+        }
+    }
     var lastDetentBucket by remember { mutableIntStateOf(-1) }
     var sliderWidthPx by remember { mutableFloatStateOf(1f) }
 
@@ -10723,19 +10742,38 @@ private fun SennheiserNoiseControlCard(
                     )
                 }
 
-                if (state.isConnected && !state.isTestMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (state.isConnected && !state.isTestMode) {
+                        IconButton(
+                            onClick = {
+                                performSystemHaptic(context, view, stronger = false)
+                                onRefresh()
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.cd_sync_state),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = {
                             performSystemHaptic(context, view, stronger = false)
-                            onRefresh()
+                            showDetailsDialog = true
                         },
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.cd_sync_state),
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = stringResource(R.string.cd_open_details),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -11085,8 +11123,70 @@ private fun SennheiserNoiseControlCard(
                 }
             }
 
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+            Spacer(Modifier.height(10.dp))
 
+            // Compact Anti-wind toggle row (matches Smart Control Plus main card)
+            val antiWindOn = state.sennheiserAntiWind != SennheiserAntiWindMode.OFF
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        performSystemHaptic(context, view, stronger = false)
+                        showDetailsDialog = true
+                    }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Air,
+                        contentDescription = null,
+                        tint = if (antiWindOn) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.senn_anti_wind),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.senn_anti_wind_sub),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+                ThemedSwitch(
+                    checked = antiWindOn,
+                    onCheckedChange = { enabled ->
+                        performSystemHaptic(context, view, stronger = false)
+                        onAntiWindChange(if (enabled) lastActiveAntiWind else SennheiserAntiWindMode.OFF)
+                    }
+                )
+            }
         }
+    }
+
+    if (showDetailsDialog) {
+        SennheiserNoiseControlDialog(
+            state = state,
+            accentColor = accentColor,
+            onAntiWindChange = onAntiWindChange,
+            onSidetoneChange = onSidetoneChange,
+            onTransparencyAutoPauseChange = onTransparencyAutoPauseChange,
+            onDismiss = { showDetailsDialog = false }
+        )
     }
 }
 
@@ -11565,175 +11665,161 @@ private fun SennheiserGraphicEqDialog(
 
 
 @Composable
-private fun SennheiserDeviceSettingsCard(
-    state: HeadphoneState,
-    onAntiWindChange: (SennheiserAntiWindMode) -> Unit,
-    onAutoPowerOffChange: (Int) -> Unit,
-    onSidetoneChange: (Int) -> Unit,
-    onTransparencyAutoPauseChange: (Boolean) -> Unit,
-    onOnHeadDetectionChange: (Boolean) -> Unit,
-    onSmartPauseChange: (Boolean) -> Unit,
-    onAutoAnswerChange: (Boolean) -> Unit,
-    onComfortCallsChange: (Boolean) -> Unit,
-    onAudioPromptModeChange: (SennheiserAudioPromptMode) -> Unit,
-    onTouchLockChange: (Boolean) -> Unit
+private fun SubScreenModalScaffold(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
 ) {
-    val maxSidetone = if (
-        state.model == HeadphoneModel.ACCENTUM_PLUS ||
-        state.model == HeadphoneModel.MOMENTUM_4 ||
-        state.model == HeadphoneModel.MOMENTUM_5
-    ) 4 else 2
-
-    SectionCard(title = stringResource(R.string.senn_device_settings_title)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Anti-Wind (0x1A00 / 0x1A01)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.senn_anti_wind),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val antiWindItems = listOf(
-                        SennheiserAntiWindMode.OFF to stringResource(R.string.senn_anti_wind_off),
-                        SennheiserAntiWindMode.AUTO to stringResource(R.string.senn_anti_wind_auto),
-                        SennheiserAntiWindMode.MAX to stringResource(R.string.senn_anti_wind_max)
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    Text(
+                        text = title,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    antiWindItems.forEach { (mode, label) ->
-                        ThemedChip(
-                            selected = state.sennheiserAntiWind == mode,
-                            onClick = { onAntiWindChange(mode) },
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    Spacer(Modifier.size(48.dp))
                 }
-            }
-
-            // Auto Power Off (0x0600 / 0x0601)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.senn_auto_power_off),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val timerOptions = listOf(
-                        0 to stringResource(R.string.senn_timer_never),
-                        900 to stringResource(R.string.senn_timer_15m),
-                        1800 to stringResource(R.string.senn_timer_30m),
-                        3600 to stringResource(R.string.senn_timer_60m)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubScreenCard(
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val uiTheme = LocalAppUiTheme.current
+    val shape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(24.dp)
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(16.dp)
+        else -> RoundedCornerShape(20.dp)
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (uiTheme == AppUiTheme.SMART_CONTROL) 0.50f else 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun SettingsEntryCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector = Icons.Rounded.Settings,
+    onClick: () -> Unit
+) {
+    val uiTheme = LocalAppUiTheme.current
+    val shape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(16.dp)
+        else -> RoundedCornerShape(24.dp)
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (uiTheme == AppUiTheme.SMART_CONTROL) 0.52f else 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    timerOptions.forEach { (sec, label) ->
-                        ThemedChip(
-                            selected = state.sennheiserAutoPowerOffSec == sec,
-                            onClick = { onAutoPowerOffChange(sec) },
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // Sidetone / Phone Calls (0x0805 / 0x0806)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.senn_sidetone),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for (lvl in 0..maxSidetone) {
-                        val label = if (lvl == 0) stringResource(R.string.senn_anti_wind_off) else lvl.toString()
-                        ThemedChip(
-                            selected = state.sennheiserSidetoneLevel == lvl,
-                            onClick = { onSidetoneChange(lvl) },
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // Tone & Voice Prompts (0x0801 / 0x0802)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.senn_prompts_title),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val promptItems = listOf(
-                        SennheiserAudioPromptMode.OFF to stringResource(R.string.senn_prompts_off),
-                        SennheiserAudioPromptMode.TONES to stringResource(R.string.senn_prompts_tones),
-                        SennheiserAudioPromptMode.TONES_AND_VOICE to stringResource(R.string.senn_prompts_both)
+                    Text(
+                        text = subtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 16.sp
                     )
-                    promptItems.forEach { (mode, label) ->
-                        ThemedChip(
-                            selected = state.sennheiserAudioPromptMode == mode,
-                            onClick = { onAudioPromptModeChange(mode) },
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                 }
             }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.senn_trans_autopause),
-                checked = state.sennheiserTransparencyAutoPause,
-                onCheckedChange = onTransparencyAutoPauseChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.senn_on_head),
-                checked = state.sennheiserOnHeadDetection,
-                onCheckedChange = onOnHeadDetectionChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.senn_smart_pause),
-                checked = state.sennheiserSmartPause,
-                onCheckedChange = onSmartPauseChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.senn_auto_answer),
-                checked = state.sennheiserAutoAnswer,
-                onCheckedChange = onAutoAnswerChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.senn_comfort_calls),
-                checked = state.sennheiserComfortCalls,
-                onCheckedChange = onComfortCallsChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.senn_touch_lock),
-                checked = state.sennheiserTouchLock,
-                onCheckedChange = onTouchLockChange
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
             )
         }
     }
 }
 
 @Composable
-private fun SennheiserSettingSwitchRow(
-    label: String,
+private fun SubScreenSwitchRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -11742,13 +11828,36 @@ private fun SennheiserSettingSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = label,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f).padding(end = 12.dp)
-        )
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp).size(20.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+        }
         ThemedSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange
@@ -11756,6 +11865,433 @@ private fun SennheiserSettingSwitchRow(
     }
 }
 
+@Composable
+private fun SubScreenValueRow(
+    title: String,
+    valueText: String,
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp).size(20.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = valueText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun <T> SubScreenOptionPickerDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEach { (value, label) ->
+                    val isSelected = value == selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                onSelect(value)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
+}
+
+@Composable
+private fun SennheiserNoiseControlDialog(
+    state: HeadphoneState,
+    accentColor: Color,
+    onAntiWindChange: (SennheiserAntiWindMode) -> Unit,
+    onSidetoneChange: (Int) -> Unit,
+    onTransparencyAutoPauseChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val maxSidetone = if (
+        state.model == HeadphoneModel.ACCENTUM_PLUS ||
+        state.model == HeadphoneModel.MOMENTUM_4 ||
+        state.model == HeadphoneModel.MOMENTUM_5
+    ) 4 else 2
+
+    val sidetoneEnabled = state.sennheiserSidetoneLevel > 0
+    var lastNonZeroSidetone by remember { mutableIntStateOf(if (state.sennheiserSidetoneLevel > 0) state.sennheiserSidetoneLevel else (maxSidetone / 2).coerceAtLeast(1)) }
+    var sliderVal by remember(state.sennheiserSidetoneLevel) {
+        mutableFloatStateOf(
+            if (state.sennheiserSidetoneLevel > 0) state.sennheiserSidetoneLevel.toFloat()
+            else lastNonZeroSidetone.toFloat()
+        )
+    }
+    LaunchedEffect(state.sennheiserSidetoneLevel) {
+        if (state.sennheiserSidetoneLevel > 0) {
+            lastNonZeroSidetone = state.sennheiserSidetoneLevel
+        }
+    }
+
+    SubScreenModalScaffold(
+        title = stringResource(R.string.section_noise_control),
+        onDismiss = onDismiss
+    ) {
+        // Card 1: Anti-wind settings (Auto | Max)
+        SubScreenCard {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Air,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp).size(20.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = stringResource(R.string.senn_anti_wind_settings),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.senn_anti_wind_sub),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val modes = listOf(
+                    SennheiserAntiWindMode.AUTO to stringResource(R.string.senn_anti_wind_auto),
+                    SennheiserAntiWindMode.MAX to stringResource(R.string.senn_anti_wind_max)
+                )
+                modes.forEach { (mode, label) ->
+                    val selected = state.sennheiserAntiWind == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (selected) accentColor
+                                else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                            )
+                            .clickable { onAntiWindChange(mode) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Card 2: Phone calls (Sidetone toggle + Low..High slider)
+        SubScreenCard {
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_sidetone),
+                subtitle = stringResource(R.string.senn_phone_calls_sub),
+                icon = Icons.Rounded.PhoneInTalk,
+                checked = sidetoneEnabled,
+                onCheckedChange = { on ->
+                    if (on) {
+                        val target = lastNonZeroSidetone.coerceIn(1, maxSidetone)
+                        sliderVal = target.toFloat()
+                        onSidetoneChange(target)
+                    } else {
+                        onSidetoneChange(0)
+                    }
+                }
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (sidetoneEnabled) 1f else 0.42f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.senn_low),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = stringResource(R.string.senn_high),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+                Slider(
+                    value = sliderVal.coerceIn(1f, maxSidetone.toFloat()),
+                    onValueChange = { sliderVal = it },
+                    onValueChangeFinished = {
+                        val lvl = sliderVal.roundToInt().coerceIn(1, maxSidetone)
+                        lastNonZeroSidetone = lvl
+                        onSidetoneChange(lvl)
+                    },
+                    enabled = sidetoneEnabled,
+                    valueRange = 1f..maxSidetone.toFloat(),
+                    steps = (maxSidetone - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = accentColor,
+                        activeTrackColor = accentColor,
+                        inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                )
+            }
+        }
+
+        // Card 3: Auto-pause (Transparency auto-pause)
+        SubScreenCard {
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_trans_autopause),
+                subtitle = stringResource(R.string.senn_trans_autopause_sub),
+                icon = Icons.Rounded.PauseCircleOutline,
+                checked = state.sennheiserTransparencyAutoPause,
+                onCheckedChange = onTransparencyAutoPauseChange
+            )
+        }
+    }
+}
+
+@Composable
+private fun SennheiserDeviceSettingsCard(
+    state: HeadphoneState,
+    onAutoPowerOffChange: (Int) -> Unit,
+    onOnHeadDetectionChange: (Boolean) -> Unit,
+    onSmartPauseChange: (Boolean) -> Unit,
+    onAutoAnswerChange: (Boolean) -> Unit,
+    onComfortCallsChange: (Boolean) -> Unit,
+    onAudioPromptModeChange: (SennheiserAudioPromptMode) -> Unit,
+    onTouchLockChange: (Boolean) -> Unit
+) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    SettingsEntryCard(
+        title = stringResource(R.string.senn_device_settings_title),
+        subtitle = stringResource(R.string.senn_device_settings_entry_sub),
+        onClick = { showDialog = true }
+    )
+
+    if (showDialog) {
+        SennheiserDeviceSettingsDialog(
+            state = state,
+            onAutoPowerOffChange = onAutoPowerOffChange,
+            onOnHeadDetectionChange = onOnHeadDetectionChange,
+            onSmartPauseChange = onSmartPauseChange,
+            onAutoAnswerChange = onAutoAnswerChange,
+            onComfortCallsChange = onComfortCallsChange,
+            onAudioPromptModeChange = onAudioPromptModeChange,
+            onTouchLockChange = onTouchLockChange,
+            onDismiss = { showDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SennheiserDeviceSettingsDialog(
+    state: HeadphoneState,
+    onAutoPowerOffChange: (Int) -> Unit,
+    onOnHeadDetectionChange: (Boolean) -> Unit,
+    onSmartPauseChange: (Boolean) -> Unit,
+    onAutoAnswerChange: (Boolean) -> Unit,
+    onComfortCallsChange: (Boolean) -> Unit,
+    onAudioPromptModeChange: (SennheiserAudioPromptMode) -> Unit,
+    onTouchLockChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var showTimerPicker by remember { mutableStateOf(false) }
+    var showPromptPicker by remember { mutableStateOf(false) }
+
+    val timerOptions = listOf(
+        0 to stringResource(R.string.senn_timer_never),
+        900 to stringResource(R.string.senn_timer_15m),
+        1800 to stringResource(R.string.senn_timer_30m),
+        3600 to stringResource(R.string.senn_timer_60m)
+    )
+    val currentTimerLabel = timerOptions.firstOrNull { it.first == state.sennheiserAutoPowerOffSec }?.second
+        ?: stringResource(R.string.senn_timer_never)
+
+    val promptOptions = listOf(
+        SennheiserAudioPromptMode.OFF to stringResource(R.string.senn_prompts_off),
+        SennheiserAudioPromptMode.TONES to stringResource(R.string.senn_prompts_tones),
+        SennheiserAudioPromptMode.TONES_AND_VOICE to stringResource(R.string.senn_prompts_both)
+    )
+    val currentPromptLabel = promptOptions.firstOrNull { it.first == state.sennheiserAudioPromptMode }?.second
+        ?: stringResource(R.string.senn_prompts_both)
+
+    SubScreenModalScaffold(
+        title = stringResource(R.string.senn_device_settings_title),
+        onDismiss = onDismiss
+    ) {
+        // Card 1: On-head Detection, Smart Pause, Auto-Answer Calls, Auto Power Off
+        SubScreenCard {
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_on_head),
+                subtitle = stringResource(R.string.senn_on_head_sub),
+                icon = Icons.Rounded.Hearing,
+                checked = state.sennheiserOnHeadDetection,
+                onCheckedChange = onOnHeadDetectionChange
+            )
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_smart_pause),
+                subtitle = stringResource(R.string.senn_smart_pause_sub),
+                icon = Icons.Rounded.PauseCircleOutline,
+                checked = state.sennheiserSmartPause,
+                onCheckedChange = onSmartPauseChange
+            )
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_auto_answer),
+                subtitle = stringResource(R.string.senn_auto_answer_sub),
+                icon = Icons.Rounded.PhoneInTalk,
+                checked = state.sennheiserAutoAnswer,
+                onCheckedChange = onAutoAnswerChange
+            )
+            SubScreenValueRow(
+                title = stringResource(R.string.senn_auto_power_off),
+                valueText = currentTimerLabel,
+                icon = Icons.Rounded.PowerSettingsNew,
+                onClick = { showTimerPicker = true }
+            )
+        }
+
+        // Card 2: Comfort Calls
+        SubScreenCard {
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_comfort_calls),
+                subtitle = stringResource(R.string.senn_comfort_calls_sub),
+                icon = Icons.Rounded.PhoneInTalk,
+                checked = state.sennheiserComfortCalls,
+                onCheckedChange = onComfortCallsChange
+            )
+        }
+
+        // Card 3: Tone & voice prompts
+        SubScreenCard {
+            SubScreenValueRow(
+                title = stringResource(R.string.senn_prompts_title),
+                valueText = currentPromptLabel,
+                icon = Icons.Rounded.RecordVoiceOver,
+                onClick = { showPromptPicker = true }
+            )
+        }
+
+        // Card 4: Lock Touch Controls
+        SubScreenCard {
+            SubScreenSwitchRow(
+                title = stringResource(R.string.senn_touch_lock),
+                icon = Icons.Rounded.TouchApp,
+                checked = state.sennheiserTouchLock,
+                onCheckedChange = onTouchLockChange
+            )
+        }
+    }
+
+    if (showTimerPicker) {
+        SubScreenOptionPickerDialog(
+            title = stringResource(R.string.senn_auto_power_off),
+            options = timerOptions,
+            selected = state.sennheiserAutoPowerOffSec,
+            onSelect = onAutoPowerOffChange,
+            onDismiss = { showTimerPicker = false }
+        )
+    }
+
+    if (showPromptPicker) {
+        SubScreenOptionPickerDialog(
+            title = stringResource(R.string.senn_prompts_title),
+            options = promptOptions,
+            selected = state.sennheiserAudioPromptMode,
+            onSelect = onAudioPromptModeChange,
+            onDismiss = { showPromptPicker = false }
+        )
+    }
+}
 
 @Composable
 private fun XiaomiDeviceSettingsCard(
@@ -11767,56 +12303,99 @@ private fun XiaomiDeviceSettingsCard(
     onLowLatencyChange: (Boolean) -> Unit,
     onDualDeviceChange: (Boolean) -> Unit
 ) {
-    SectionCard(title = stringResource(R.string.senn_device_settings_title)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    SettingsEntryCard(
+        title = stringResource(R.string.senn_device_settings_title),
+        subtitle = stringResource(R.string.xiaomi_device_settings_entry_sub),
+        onClick = { showDialog = true }
+    )
+
+    if (showDialog) {
+        SubScreenModalScaffold(
+            title = stringResource(R.string.senn_device_settings_title),
+            onDismiss = { showDialog = false }
+        ) {
             if (state.model.supportsAnc) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SubScreenCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.brand_anc_depth),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val depthItems = listOf(
+                                0 to stringResource(R.string.xiaomi_anc_balanced),
+                                1 to stringResource(R.string.xiaomi_anc_light),
+                                2 to stringResource(R.string.xiaomi_anc_deep),
+                                4 to stringResource(R.string.xiaomi_anc_wind)
+                            )
+                            depthItems.forEach { (id, label) ->
+                                ThemedChip(
+                                    selected = state.xiaomiAncDepth == id,
+                                    onClick = { onAncDepthChange(id) },
+                                    label = label,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.xiaomi_trans_sub),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val transItems = listOf(
+                                0 to stringResource(R.string.xiaomi_trans_regular),
+                                1 to stringResource(R.string.xiaomi_trans_voice),
+                                2 to stringResource(R.string.xiaomi_trans_ambient)
+                            )
+                            transItems.forEach { (id, label) ->
+                                ThemedChip(
+                                    selected = state.xiaomiTransparencySubMode == id,
+                                    onClick = { onTransparencySubModeChange(id) },
+                                    label = label,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SubScreenCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.brand_anc_depth),
+                        text = stringResource(R.string.brand_eq_preset),
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val depthItems = listOf(
+                        val eqItems = listOf(
                             0 to stringResource(R.string.xiaomi_anc_balanced),
-                            1 to stringResource(R.string.xiaomi_anc_light),
-                            2 to stringResource(R.string.xiaomi_anc_deep),
-                            4 to stringResource(R.string.xiaomi_anc_wind)
-                        )
-                        depthItems.forEach { (id, label) ->
-                            ThemedChip(
-                                selected = state.xiaomiAncDepth == id,
-                                onClick = { onAncDepthChange(id) },
-                                label = label,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.xiaomi_trans_sub),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val transItems = listOf(
-                            0 to stringResource(R.string.xiaomi_trans_regular),
                             1 to stringResource(R.string.xiaomi_trans_voice),
-                            2 to stringResource(R.string.xiaomi_trans_ambient)
+                            5 to stringResource(R.string.xiaomi_eq_bass),
+                            6 to stringResource(R.string.xiaomi_eq_treble)
                         )
-                        transItems.forEach { (id, label) ->
+                        eqItems.forEach { (id, label) ->
                             ThemedChip(
-                                selected = state.xiaomiTransparencySubMode == id,
-                                onClick = { onTransparencySubModeChange(id) },
+                                selected = state.xiaomiEqPreset == id,
+                                onClick = { onEqPresetChange(id) },
                                 label = label,
                                 modifier = Modifier.weight(1f)
                             )
@@ -11824,49 +12403,25 @@ private fun XiaomiDeviceSettingsCard(
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.brand_eq_preset),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+
+            SubScreenCard {
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.xiaomi_in_ear),
+                    icon = Icons.Rounded.Hearing,
+                    checked = state.xiaomiInEarDetection,
+                    onCheckedChange = onInEarChange
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val eqItems = listOf(
-                        0 to stringResource(R.string.xiaomi_anc_balanced),
-                        1 to stringResource(R.string.xiaomi_trans_voice),
-                        5 to stringResource(R.string.xiaomi_eq_bass),
-                        6 to stringResource(R.string.xiaomi_eq_treble)
-                    )
-                    eqItems.forEach { (id, label) ->
-                        ThemedChip(
-                            selected = state.xiaomiEqPreset == id,
-                            onClick = { onEqPresetChange(id) },
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.brand_low_latency),
+                    checked = state.xiaomiLowLatency,
+                    onCheckedChange = onLowLatencyChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.brand_multipoint),
+                    checked = state.xiaomiDualDevice,
+                    onCheckedChange = onDualDeviceChange
+                )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.xiaomi_in_ear),
-                checked = state.xiaomiInEarDetection,
-                onCheckedChange = onInEarChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.brand_low_latency),
-                checked = state.xiaomiLowLatency,
-                onCheckedChange = onLowLatencyChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.brand_multipoint),
-                checked = state.xiaomiDualDevice,
-                onCheckedChange = onDualDeviceChange
-            )
         }
     }
 }
@@ -11880,76 +12435,95 @@ private fun SonyDeviceSettingsCard(
     onWearPauseChange: (Boolean) -> Unit,
     onEqPresetChange: (Int) -> Unit
 ) {
-    var localLevel by remember(state.sonyAmbientLevel) { mutableStateOf(state.sonyAmbientLevel.toFloat()) }
-    SectionCard(title = stringResource(R.string.senn_device_settings_title)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    SettingsEntryCard(
+        title = stringResource(R.string.senn_device_settings_title),
+        subtitle = stringResource(R.string.sony_device_settings_entry_sub),
+        onClick = { showDialog = true }
+    )
+
+    if (showDialog) {
+        var localLevel by remember(state.sonyAmbientLevel) { mutableStateOf(state.sonyAmbientLevel.toFloat()) }
+        SubScreenModalScaffold(
+            title = stringResource(R.string.senn_device_settings_title),
+            onDismiss = { showDialog = false }
+        ) {
             if (state.model.supportsAnc) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.sony_ambient_level_fmt, localLevel.roundToInt()),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Slider(
-                        value = localLevel,
-                        onValueChange = { localLevel = it },
-                        onValueChangeFinished = {
-                            onAmbientChange(localLevel.roundToInt(), state.sonyVoicePassthrough)
-                        },
-                        valueRange = 0f..20f,
-                        steps = 19
+                SubScreenCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.sony_ambient_level_fmt, localLevel.roundToInt()),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = localLevel,
+                            onValueChange = { localLevel = it },
+                            onValueChangeFinished = {
+                                onAmbientChange(localLevel.roundToInt(), state.sonyVoicePassthrough)
+                            },
+                            valueRange = 0f..20f,
+                            steps = 19
+                        )
+                    }
+                    SubScreenSwitchRow(
+                        title = stringResource(R.string.sony_voice_passthrough),
+                        checked = state.sonyVoicePassthrough,
+                        onCheckedChange = { voice -> onAmbientChange(localLevel.roundToInt(), voice) }
                     )
                 }
-                SennheiserSettingSwitchRow(
-                    label = stringResource(R.string.sony_voice_passthrough),
-                    checked = state.sonyVoicePassthrough,
-                    onCheckedChange = { voice -> onAmbientChange(localLevel.roundToInt(), voice) }
-                )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.brand_eq_preset),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val eqPresets = listOf(
-                        0x00 to stringResource(R.string.sony_eq_off),
-                        0x10 to stringResource(R.string.sony_eq_bright),
-                        0x11 to stringResource(R.string.sony_eq_excited),
-                        0x14 to stringResource(R.string.sony_eq_vocal),
-                        0x16 to stringResource(R.string.sony_eq_bass)
+
+            SubScreenCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.brand_eq_preset),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    eqPresets.forEach { (id, label) ->
-                        ThemedChip(
-                            selected = state.sonyEqPreset == id,
-                            onClick = { onEqPresetChange(id) },
-                            label = label
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val eqPresets = listOf(
+                            0x00 to stringResource(R.string.sony_eq_off),
+                            0x10 to stringResource(R.string.sony_eq_bright),
+                            0x11 to stringResource(R.string.sony_eq_excited),
+                            0x14 to stringResource(R.string.sony_eq_vocal),
+                            0x16 to stringResource(R.string.sony_eq_bass)
                         )
+                        eqPresets.forEach { (id, label) ->
+                            ThemedChip(
+                                selected = state.sonyEqPreset == id,
+                                onClick = { onEqPresetChange(id) },
+                                label = label
+                            )
+                        }
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.sony_speak_to_chat),
-                checked = state.sonySpeakToChat,
-                onCheckedChange = onSpeakToChatChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.sony_dsee),
-                checked = state.sonyDsee,
-                onCheckedChange = onDseeChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.sony_wear_pause),
-                checked = state.sonyWearPause,
-                onCheckedChange = onWearPauseChange
-            )
+
+            SubScreenCard {
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.sony_speak_to_chat),
+                    checked = state.sonySpeakToChat,
+                    onCheckedChange = onSpeakToChatChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.sony_dsee),
+                    checked = state.sonyDsee,
+                    onCheckedChange = onDseeChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.sony_wear_pause),
+                    icon = Icons.Rounded.Hearing,
+                    checked = state.sonyWearPause,
+                    onCheckedChange = onWearPauseChange
+                )
+            }
         }
     }
 }
@@ -11964,88 +12538,104 @@ private fun SoundcoreDeviceSettingsCard(
     onLdacChange: (Boolean) -> Unit,
     onMultipointChange: (Boolean) -> Unit
 ) {
-    SectionCard(title = stringResource(R.string.senn_device_settings_title)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    SettingsEntryCard(
+        title = stringResource(R.string.senn_device_settings_title),
+        subtitle = stringResource(R.string.sc_device_settings_entry_sub),
+        onClick = { showDialog = true }
+    )
+
+    if (showDialog) {
+        SubScreenModalScaffold(
+            title = stringResource(R.string.senn_device_settings_title),
+            onDismiss = { showDialog = false }
+        ) {
             if (state.model.supportsAnc) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.sc_anc_scene),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val scenes = listOf(
-                            0 to stringResource(R.string.sc_scene_transport),
-                            1 to stringResource(R.string.sc_scene_outdoor),
-                            2 to stringResource(R.string.sc_scene_indoor),
-                            3 to stringResource(R.string.sc_scene_custom)
+                SubScreenCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.sc_anc_scene),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        scenes.forEach { (id, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val scenes = listOf(
+                                0 to stringResource(R.string.sc_scene_transport),
+                                1 to stringResource(R.string.sc_scene_outdoor),
+                                2 to stringResource(R.string.sc_scene_indoor),
+                                3 to stringResource(R.string.sc_scene_custom)
+                            )
+                            scenes.forEach { (id, label) ->
+                                ThemedChip(
+                                    selected = state.soundcoreAncScene == id,
+                                    onClick = { onSoundModesChange(id, state.soundcoreTransparencyMode) },
+                                    label = label,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.xiaomi_trans_sub),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             ThemedChip(
-                                selected = state.soundcoreAncScene == id,
-                                onClick = { onSoundModesChange(id, state.soundcoreTransparencyMode) },
-                                label = label,
+                                selected = state.soundcoreTransparencyMode == 0,
+                                onClick = { onSoundModesChange(state.soundcoreAncScene, 0) },
+                                label = stringResource(R.string.sc_trans_full),
+                                modifier = Modifier.weight(1f)
+                            )
+                            ThemedChip(
+                                selected = state.soundcoreTransparencyMode == 1,
+                                onClick = { onSoundModesChange(state.soundcoreAncScene, 1) },
+                                label = stringResource(R.string.sc_trans_vocal),
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.xiaomi_trans_sub),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ThemedChip(
-                            selected = state.soundcoreTransparencyMode == 0,
-                            onClick = { onSoundModesChange(state.soundcoreAncScene, 0) },
-                            label = stringResource(R.string.sc_trans_full),
-                            modifier = Modifier.weight(1f)
-                        )
-                        ThemedChip(
-                            selected = state.soundcoreTransparencyMode == 1,
-                            onClick = { onSoundModesChange(state.soundcoreAncScene, 1) },
-                            label = stringResource(R.string.sc_trans_vocal),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.sc_bassup),
-                checked = state.soundcoreBassUp,
-                onCheckedChange = onBassUpChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.brand_low_latency),
-                checked = state.soundcoreGameMode,
-                onCheckedChange = onGameModeChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.sc_wear_detection),
-                checked = state.soundcoreWearDetection,
-                onCheckedChange = onWearDetectionChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.sc_ldac),
-                checked = state.soundcoreLdac,
-                onCheckedChange = onLdacChange
-            )
-            SennheiserSettingSwitchRow(
-                label = stringResource(R.string.brand_multipoint),
-                checked = state.soundcoreMultipoint,
-                onCheckedChange = onMultipointChange
-            )
+
+            SubScreenCard {
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.sc_bassup),
+                    checked = state.soundcoreBassUp,
+                    onCheckedChange = onBassUpChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.brand_low_latency),
+                    checked = state.soundcoreGameMode,
+                    onCheckedChange = onGameModeChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.sc_wear_detection),
+                    icon = Icons.Rounded.Hearing,
+                    checked = state.soundcoreWearDetection,
+                    onCheckedChange = onWearDetectionChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.sc_ldac),
+                    checked = state.soundcoreLdac,
+                    onCheckedChange = onLdacChange
+                )
+                SubScreenSwitchRow(
+                    title = stringResource(R.string.brand_multipoint),
+                    checked = state.soundcoreMultipoint,
+                    onCheckedChange = onMultipointChange
+                )
+            }
         }
     }
 }

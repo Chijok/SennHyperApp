@@ -316,4 +316,21 @@
     <string name="sc_bassup">BassUp</string>
     <string name="sc_wear_detection">Визначення носіння</string>
     <string name="sc_ldac">LDAC висока якість</string>
+    <string name="senn_anti_wind_settings">Налаштування Anti-wind</string>
+    <string name="senn_anti_wind_sub">Зменшення шуму вітру в ANC.</string>
+    <string name="senn_phone_calls_sub">Прозорість під час телефонних дзвінків</string>
+    <string name="senn_low">Мін</string>
+    <string name="senn_high">Макс</string>
+    <string name="senn_trans_autopause_sub">Пауза аудіо при ввімкненні прозорості.</string>
+    <string name="senn_on_head_sub">Розумна пауза, утримання дзвінків, економія заряду</string>
+    <string name="senn_smart_pause_sub">Пауза музики при знятті навушників. Продовження при одяганні.</string>
+    <string name="senn_auto_answer_sub">Відповідь на дзвінок при одяганні навушників.</string>
+    <string name="senn_comfort_calls_sub">Природніше звучання під час телефонних дзвінків</string>
+    <string name="senn_device_settings_entry_sub">Датчик, Smart Pause, таймер, дзвінки й підказки</string>
+    <string name="xiaomi_device_settings_entry_sub">Глибина ANC, EQ, датчик вуха, низька затримка</string>
+    <string name="sony_device_settings_entry_sub">Прозорість, EQ, Speak-to-Chat, DSEE і автопауза</string>
+    <string name="sc_device_settings_entry_sub">Сцени ANC, BassUp, ігровий режим, LDAC і мультипоїнт</string>
+    <string name="cd_back">Назад</string>
+    <string name="cd_open_details">Детальніше</string>
+    <string name="action_close">Закрити</string>
 </resources>

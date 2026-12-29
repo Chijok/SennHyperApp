@@ -316,4 +316,21 @@ unterdr.</string>
     <string name="sc_bassup">BassUp</string>
     <string name="sc_wear_detection">Trageerkennung</string>
     <string name="sc_ldac">LDAC Hohe Qualität</string>
+    <string name="senn_anti_wind_settings">Windgeräusch-Einstellungen</string>
+    <string name="senn_anti_wind_sub">Windgeräusche im ANC reduzieren.</string>
+    <string name="senn_phone_calls_sub">Transparenz bei Anrufen aktivieren</string>
+    <string name="senn_low">Niedrig</string>
+    <string name="senn_high">Hoch</string>
+    <string name="senn_trans_autopause_sub">Audio bei aktivierter Transparenz pausieren.</string>
+    <string name="senn_on_head_sub">Smart Pause, Anrufe halten, Energiesparmodus</string>
+    <string name="senn_smart_pause_sub">Musik beim Abnehmen pausieren, beim Aufsetzen fortsetzen.</string>
+    <string name="senn_auto_answer_sub">Anrufe beim Aufsetzen annehmen.</string>
+    <string name="senn_comfort_calls_sub">Natürlichere Klangbühne bei Anrufen</string>
+    <string name="senn_device_settings_entry_sub">Trageerkennung, Smart Pause, Timer, Anrufe &amp; Hinweise</string>
+    <string name="xiaomi_device_settings_entry_sub">ANC-Tiefe, EQ, Trageerkennung, niedrige Latenz</string>
+    <string name="sony_device_settings_entry_sub">Umgebungsgeräusche, EQ, Speak-to-Chat, DSEE</string>
+    <string name="sc_device_settings_entry_sub">ANC-Szenen, BassUp, Spielmodus, LDAC &amp; Multipoint</string>
+    <string name="cd_back">Zurück</string>
+    <string name="cd_open_details">Details öffnen</string>
+    <string name="action_close">Schließen</string>
 </resources>
