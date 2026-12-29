@@ -790,6 +790,8 @@ data class HeadphoneState(
     val soundcoreWearDetection: Boolean = true,
     val soundcoreLdac: Boolean = false,
     val soundcoreMultipoint: Boolean = false,
+    val soundcoreEqPresetId: Int = 0,
+    val soundcoreEqBands: List<Int> = listOf(0, 0, 0, 0, 0, 0, 0, 0),
     val lastAncStatus: String = "",
     val rfcommStatus: String = "",
     val source: BatterySource = BatterySource.UNKNOWN,
@@ -1013,7 +1015,9 @@ object HeadphoneStateStore {
         bassUp: Boolean? = null,
         wearDetection: Boolean? = null,
         ldac: Boolean? = null,
-        multipoint: Boolean? = null
+        multipoint: Boolean? = null,
+        eqPresetId: Int? = null,
+        eqBands: List<Int>? = null
     ) {
         val cur = _state.value
         _state.value = cur.copy(
@@ -1023,7 +1027,9 @@ object HeadphoneStateStore {
             soundcoreBassUp = bassUp ?: cur.soundcoreBassUp,
             soundcoreWearDetection = wearDetection ?: cur.soundcoreWearDetection,
             soundcoreLdac = ldac ?: cur.soundcoreLdac,
-            soundcoreMultipoint = multipoint ?: cur.soundcoreMultipoint
+            soundcoreMultipoint = multipoint ?: cur.soundcoreMultipoint,
+            soundcoreEqPresetId = eqPresetId ?: cur.soundcoreEqPresetId,
+            soundcoreEqBands = if (eqBands != null && eqBands.size == 8) eqBands.map { it.coerceIn(-60, 60) } else cur.soundcoreEqBands
         )
     }
 

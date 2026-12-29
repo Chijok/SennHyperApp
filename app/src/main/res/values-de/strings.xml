@@ -339,4 +339,14 @@ unterdr.</string>
     <string name="eq_save_preset_hint">Preset-Name</string>
     <string name="eq_save_preset_btn">Speichern</string>
     <string name="eq_unsaved_custom">Eigener EQ</string>
+    <string name="sc_ambient_sound">Umgebungsgeräusche</string>
+    <string name="sc_sound_effects">Klangeffekte</string>
+    <string name="sc_mode_label">Modus</string>
+    <string name="sc_eq_signature">soundcore Signature</string>
+    <string name="sc_eq_acoustic">Akustik</string>
+    <string name="sc_eq_bass_booster">Bass-Booster</string>
+    <string name="sc_eq_bass_reducer">Bass-Reduzierer</string>
+    <string name="sc_eq_treble_booster">Höhen-Booster</string>
+    <string name="sc_eq_custom">Benutzerdef. EQ</string>
+    <string name="sc_normal">Normal</string>
 </resources>

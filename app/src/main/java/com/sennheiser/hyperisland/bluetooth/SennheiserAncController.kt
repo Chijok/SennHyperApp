@@ -2012,6 +2012,30 @@ object SennheiserAncController {
         sendSoundcoreCommand(context, deviceAddress, byteArrayOf(0x01, 0xFF.toByte()), byteArrayOf(if (enabled) 0x01 else 0x00), onResult)
     }
 
+    fun applySoundcoreEq(
+        context: Context,
+        deviceAddress: String,
+        presetId: Int,
+        bandsTenthsDb: List<Int>,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val bands = ByteArray(8) { idx ->
+            val tenths = bandsTenthsDb.getOrElse(idx) { 0 }
+            (120 + tenths).coerceIn(60, 180).toByte()
+        }
+        val payload = ByteArray(10)
+        payload[0] = (presetId and 0xFF).toByte()
+        payload[1] = ((presetId shr 8) and 0xFF).toByte()
+        System.arraycopy(bands, 0, payload, 2, 8)
+        sendSoundcoreCommand(
+            context = context,
+            deviceAddress = deviceAddress,
+            command = byteArrayOf(0x02, 0x81.toByte()),
+            payload = payload,
+            onResult = onResult
+        )
+    }
+
     fun applySoundcoreMultipoint(
         context: Context,
         deviceAddress: String,

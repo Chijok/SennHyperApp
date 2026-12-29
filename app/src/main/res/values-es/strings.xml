@@ -339,4 +339,14 @@ ruido</string>
     <string name="eq_save_preset_hint">Nombre del preset</string>
     <string name="eq_save_preset_btn">Guardar</string>
     <string name="eq_unsaved_custom">EQ personalizado</string>
+    <string name="sc_ambient_sound">Sonido ambiente</string>
+    <string name="sc_sound_effects">Efectos de sonido</string>
+    <string name="sc_mode_label">Modo</string>
+    <string name="sc_eq_signature">soundcore Signature</string>
+    <string name="sc_eq_acoustic">Acústico</string>
+    <string name="sc_eq_bass_booster">Refuerzo de graves</string>
+    <string name="sc_eq_bass_reducer">Reductor de graves</string>
+    <string name="sc_eq_treble_booster">Refuerzo de agudos</string>
+    <string name="sc_eq_custom">EQ personalizado</string>
+    <string name="sc_normal">Normal</string>
 </resources>

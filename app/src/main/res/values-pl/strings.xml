@@ -339,4 +339,14 @@ szumów</string>
     <string name="eq_save_preset_hint">Nazwa presetu</string>
     <string name="eq_save_preset_btn">Zapisz</string>
     <string name="eq_unsaved_custom">Własny EQ</string>
+    <string name="sc_ambient_sound">Dźwięk otoczenia</string>
+    <string name="sc_sound_effects">Efekty dźwiękowe</string>
+    <string name="sc_mode_label">Tryb</string>
+    <string name="sc_eq_signature">soundcore Signature</string>
+    <string name="sc_eq_acoustic">Akustyczny</string>
+    <string name="sc_eq_bass_booster">Wzmocnienie basu</string>
+    <string name="sc_eq_bass_reducer">Redukcja basu</string>
+    <string name="sc_eq_treble_booster">Wzmocnienie sopranów</string>
+    <string name="sc_eq_custom">Własny EQ</string>
+    <string name="sc_normal">Normalny</string>
 </resources>

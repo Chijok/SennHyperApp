@@ -1426,11 +1426,34 @@ private fun StatsTabContent(
                                 }
                             )
                         }
+                    } else if (state.isConnected && state.model.brand == HeadphoneBrand.SOUNDCORE) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SoundcoreAmbientSoundCard(
+                                state = state,
+                                onAncModeChange = { mode ->
+                                    HeadphoneMonitorService.notifyAncModeChanged(context, mode)
+                                },
+                                onSoundModesChange = { scene, trans ->
+                                    HeadphoneMonitorService.applySoundcoreSoundModes(context, scene, trans)
+                                },
+                                onGameModeChange = { HeadphoneMonitorService.applySoundcoreGameMode(context, it) },
+                                onBassUpChange = { HeadphoneMonitorService.applySoundcoreBassUp(context, it) },
+                                onWearDetectionChange = { HeadphoneMonitorService.applySoundcoreWearDetection(context, it) },
+                                onLdacChange = { HeadphoneMonitorService.applySoundcoreLdac(context, it) },
+                                onMultipointChange = { HeadphoneMonitorService.applySoundcoreMultipoint(context, it) }
+                            )
+                            SoundcoreSoundEffectsEntryCard(
+                                state = state,
+                                onBassUpChange = { HeadphoneMonitorService.applySoundcoreBassUp(context, it) },
+                                onEqApply = { presetId, bands ->
+                                    HeadphoneMonitorService.applySoundcoreEq(context, presetId, bands)
+                                }
+                            )
+                        }
                     } else {
                         val isRfcommBrand = state.isConnected && (
                             state.model.brand == HeadphoneBrand.XIAOMI ||
-                            state.model.brand == HeadphoneBrand.SONY ||
-                            state.model.brand == HeadphoneBrand.SOUNDCORE
+                            state.model.brand == HeadphoneBrand.SONY
                         )
                         var showBrandSettingsDialog by remember(state.model.brand) { mutableStateOf(false) }
 
@@ -13217,6 +13240,737 @@ private fun SoundcoreDeviceSettingsDialog(
                 checked = state.soundcoreMultipoint,
                 onCheckedChange = onMultipointChange
             )
+        }
+    }
+}
+
+private data class SoundcoreEqPresetDef(
+    val id: Int,
+    @StringRes val labelRes: Int,
+    val bands: List<Int>
+)
+
+private val SOUNDCORE_EQ_PRESETS = listOf(
+    SoundcoreEqPresetDef(0x0000, R.string.sc_eq_signature, listOf(0, 0, 0, 0, 0, 0, 0, 0)),
+    SoundcoreEqPresetDef(0x0001, R.string.sc_eq_acoustic, listOf(40, 20, 10, 10, 30, 30, 30, 10)),
+    SoundcoreEqPresetDef(0x0002, R.string.sc_eq_bass_booster, listOf(40, 30, 10, 0, 0, 0, 0, 0)),
+    SoundcoreEqPresetDef(0x0003, R.string.sc_eq_bass_reducer, listOf(-40, -30, -10, 0, 0, 0, 0, 0)),
+    SoundcoreEqPresetDef(0x0004, R.string.eq_preset_classical, listOf(30, 30, -20, -20, 0, 20, 30, 40)),
+    SoundcoreEqPresetDef(0x0005, R.string.sound_mode_podcast, listOf(-30, 10, 40, 40, 30, 20, 0, -20)),
+    SoundcoreEqPresetDef(0x000F, R.string.eq_preset_pop, listOf(-10, 10, 30, 30, 10, -10, -20, -20)),
+    SoundcoreEqPresetDef(0x0011, R.string.eq_preset_rock, listOf(30, 20, -10, -10, 10, 30, 30, 30)),
+    SoundcoreEqPresetDef(0x0014, R.string.sc_eq_treble_booster, listOf(-20, -20, -20, -10, 10, 20, 30, 40))
+)
+
+private const val SOUNDCORE_EQ_CUSTOM_ID = 0xFEFE
+private val SOUNDCORE_CYAN = Color(0xFF2EB5F0)
+private val SOUNDCORE_GRADIENT_START = Color(0xFF3A6DF0)
+private val SOUNDCORE_GRADIENT_END = Color(0xFF47C7F0)
+
+@Composable
+private fun SoundcoreAmbientSoundCard(
+    state: HeadphoneState,
+    onAncModeChange: (AncMode) -> Unit,
+    onSoundModesChange: (Int, Int) -> Unit,
+    onGameModeChange: (Boolean) -> Unit,
+    onBassUpChange: (Boolean) -> Unit,
+    onWearDetectionChange: (Boolean) -> Unit,
+    onLdacChange: (Boolean) -> Unit,
+    onMultipointChange: (Boolean) -> Unit
+) {
+    val view = LocalView.current
+    var showDeviceSettings by remember { mutableStateOf(false) }
+    var showAncScenePicker by remember { mutableStateOf(false) }
+    var showTransSubPicker by remember { mutableStateOf(false) }
+
+    val sceneOptions = listOf(
+        0 to stringResource(R.string.sc_scene_transport),
+        1 to stringResource(R.string.sc_scene_outdoor),
+        2 to stringResource(R.string.sc_scene_indoor),
+        3 to stringResource(R.string.sc_scene_custom)
+    )
+    val transOptions = listOf(
+        0 to stringResource(R.string.sc_trans_full),
+        1 to stringResource(R.string.sc_trans_vocal)
+    )
+
+    ClickableHeaderSectionCard(
+        title = stringResource(R.string.sc_ambient_sound),
+        subtitle = stringResource(R.string.sc_device_settings_entry_sub),
+        icon = Icons.Rounded.GraphicEq,
+        iconTint = SOUNDCORE_CYAN,
+        onHeaderClick = { showDeviceSettings = true }
+    ) {
+        if (!state.model.supportsAnc) {
+            Text(
+                text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val modes = listOf(
+                    Triple(AncMode.ANC, R.drawable.ic_hyperos_anc_on, stringResource(R.string.anc_full)),
+                    Triple(AncMode.OFF, R.drawable.ic_hyperos_anc_off, stringResource(R.string.sc_normal)),
+                    Triple(AncMode.TRANSPARENCY, R.drawable.ic_hyperos_anc_transparency, stringResource(R.string.trans_full))
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    modes.forEach { (mode, iconRes, label) ->
+                        val selected = state.ancMode == mode
+                        val circleBg by animateColorAsState(
+                            targetValue = if (selected) SOUNDCORE_CYAN
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            label = "scAncBg"
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            label = "scAncTint"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onAncModeChange(mode)
+                                }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(circleBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(iconRes),
+                                    contentDescription = label,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Text(
+                                text = label,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
+                }
+
+                if (state.ancMode == AncMode.ANC) {
+                    val activeSceneLabel = sceneOptions.firstOrNull { it.first == state.soundcoreAncScene }?.second
+                        ?: sceneOptions.first().second
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                showAncScenePicker = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sc_mode_label),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = activeSceneLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else if (state.ancMode == AncMode.TRANSPARENCY) {
+                    val activeTransLabel = transOptions.firstOrNull { it.first == state.soundcoreTransparencyMode }?.second
+                        ?: transOptions.first().second
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                showTransSubPicker = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.xiaomi_trans_sub),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = activeTransLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAncScenePicker) {
+        SubScreenOptionPickerDialog(
+            title = stringResource(R.string.sc_anc_scene),
+            options = sceneOptions,
+            selected = state.soundcoreAncScene,
+            onSelect = { scene ->
+                onSoundModesChange(scene, state.soundcoreTransparencyMode)
+                showAncScenePicker = false
+            },
+            onDismiss = { showAncScenePicker = false }
+        )
+    }
+
+    if (showTransSubPicker) {
+        SubScreenOptionPickerDialog(
+            title = stringResource(R.string.xiaomi_trans_sub),
+            options = transOptions,
+            selected = state.soundcoreTransparencyMode,
+            onSelect = { trans ->
+                onSoundModesChange(state.soundcoreAncScene, trans)
+                showTransSubPicker = false
+            },
+            onDismiss = { showTransSubPicker = false }
+        )
+    }
+
+    if (showDeviceSettings) {
+        SoundcoreDeviceSettingsDialog(
+            state = state,
+            onSoundModesChange = onSoundModesChange,
+            onGameModeChange = onGameModeChange,
+            onBassUpChange = onBassUpChange,
+            onWearDetectionChange = onWearDetectionChange,
+            onLdacChange = onLdacChange,
+            onMultipointChange = onMultipointChange,
+            onDismiss = { showDeviceSettings = false }
+        )
+    }
+}
+
+@Composable
+private fun SoundcoreSoundEffectsEntryCard(
+    state: HeadphoneState,
+    onBassUpChange: (Boolean) -> Unit,
+    onEqApply: (Int, List<Int>) -> Unit
+) {
+    var showSoundEffectsDialog by remember { mutableStateOf(false) }
+
+    val activePresetLabel = if (state.soundcoreEqPresetId == SOUNDCORE_EQ_CUSTOM_ID) {
+        stringResource(R.string.sc_eq_custom)
+    } else {
+        val matched = SOUNDCORE_EQ_PRESETS.firstOrNull { it.id == state.soundcoreEqPresetId }
+        stringResource(matched?.labelRes ?: R.string.sc_eq_signature)
+    }
+
+    SettingsEntryCard(
+        title = stringResource(R.string.sc_sound_effects),
+        subtitle = activePresetLabel,
+        icon = Icons.Rounded.GraphicEq,
+        onClick = { showSoundEffectsDialog = true }
+    )
+
+    if (showSoundEffectsDialog) {
+        SoundcoreSoundEffectsDialog(
+            state = state,
+            onBassUpChange = onBassUpChange,
+            onEqApply = onEqApply,
+            onDismiss = { showSoundEffectsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SoundcoreSoundEffectsDialog(
+    state: HeadphoneState,
+    onBassUpChange: (Boolean) -> Unit,
+    onEqApply: (Int, List<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val view = LocalView.current
+    var showCustomEqDialog by remember { mutableStateOf(false) }
+    val isCustomActive = state.soundcoreEqPresetId == SOUNDCORE_EQ_CUSTOM_ID
+
+    SubScreenModalScaffold(
+        title = stringResource(R.string.sc_sound_effects),
+        onDismiss = onDismiss
+    ) {
+        SubScreenCard {
+            SubScreenSwitchRow(
+                title = stringResource(R.string.sc_bassup),
+                checked = state.soundcoreBassUp,
+                onCheckedChange = onBassUpChange
+            )
+        }
+
+        // Custom EQ hero card (Soundcore blue-cyan gradient when selected)
+        val customBgModifier = if (isCustomActive) {
+            Modifier.background(
+                Brush.horizontalGradient(
+                    colors = listOf(SOUNDCORE_GRADIENT_START, SOUNDCORE_GRADIENT_END)
+                )
+            )
+        } else {
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .then(customBgModifier)
+                .border(
+                    width = if (isCustomActive) 0.dp else 1.dp,
+                    color = if (isCustomActive) Color.Transparent
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(18.dp)
+                )
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    showCustomEqDialog = true
+                }
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = if (isCustomActive) Color.White else SOUNDCORE_CYAN,
+                    modifier = Modifier.size(26.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.sc_eq_custom),
+                        color = if (isCustomActive) Color.White else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "8-Band (100Hz – 12.8kHz)",
+                        color = if (isCustomActive) Color.White.copy(alpha = 0.85f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+                if (isCustomActive) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // Built-in Soundcore EQ Presets
+        SubScreenCard {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SOUNDCORE_EQ_PRESETS.forEachIndexed { idx, preset ->
+                    val selected = state.soundcoreEqPresetId == preset.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) SOUNDCORE_CYAN.copy(alpha = 0.14f)
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onEqApply(preset.id, preset.bands)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(preset.labelRes),
+                            color = if (selected) SOUNDCORE_CYAN else MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = SOUNDCORE_CYAN,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+                    if (idx < SOUNDCORE_EQ_PRESETS.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCustomEqDialog) {
+        SoundcoreCustomEqDialog(
+            initialBands = state.soundcoreEqBands,
+            onApply = { bands -> onEqApply(SOUNDCORE_EQ_CUSTOM_ID, bands) },
+            onDismiss = { showCustomEqDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SoundcoreCustomEqDialog(
+    initialBands: List<Int>,
+    onApply: (List<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val view = LocalView.current
+    val freqLabels = listOf("100", "200", "400", "800", "1.6k", "3.2k", "6.4k", "12.8kHz")
+    var bands by remember(initialBands) {
+        mutableStateOf(List(8) { idx -> initialBands.getOrElse(idx) { 0 }.coerceIn(-60, 60) })
+    }
+    var activeBandIndex by remember { mutableIntStateOf(-1) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF0A0C10)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = null,
+                            tint = Color.White
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.sc_eq_custom),
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            val flat = List(8) { 0 }
+                            bands = flat
+                            onApply(flat)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.eq_reset),
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                // Live dB readout row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 26.dp, end = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    bands.forEachIndexed { idx, tenths ->
+                        val dbVal = tenths / 10f
+                        val label = if (tenths == 0) "0"
+                        else if (tenths % 10 == 0) "${if (tenths > 0) "+" else ""}${tenths / 10}"
+                        else String.format(java.util.Locale.US, "%+.1f", dbVal)
+                        Text(
+                            text = label,
+                            color = if (activeBandIndex == idx) SOUNDCORE_CYAN else Color(0xFF8B95A5),
+                            fontSize = 10.5.sp,
+                            fontWeight = if (activeBandIndex == idx) FontWeight.Bold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // 8-band interactive graphic EQ canvas
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left dB axis labels
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(26.dp)
+                            .padding(vertical = 20.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Column {
+                            Text("dB", color = Color(0xFF6B7280), fontSize = 10.sp)
+                            Text("+6", color = Color(0xFF8B95A5), fontSize = 10.5.sp)
+                        }
+                        Text("0", color = Color(0xFF8B95A5), fontSize = 10.5.sp)
+                        Text("-6", color = Color(0xFF8B95A5), fontSize = 10.5.sp)
+                    }
+
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        val currentBands by rememberUpdatedState(bands)
+                        val currentOnApply by rememberUpdatedState(onApply)
+
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val h = size.height.toFloat().coerceAtLeast(1f)
+                                        val padY = 24.dp.toPx()
+                                        val usableH = (h - padY * 2f).coerceAtLeast(1f)
+
+                                        fun xToBand(x: Float): Int {
+                                            val colW = w / 8f
+                                            return (x / colW).toInt().coerceIn(0, 7)
+                                        }
+
+                                        fun yToTenths(y: Float): Int {
+                                            val norm = ((y - padY) / usableH).coerceIn(0f, 1f)
+                                            val raw = ((1f - norm) * 120f - 60f)
+                                            // Snap to 0.5 dB (5 tenths)
+                                            return (raw / 5f).roundToInt() * 5
+                                        }
+
+                                        val bandIdx = xToBand(down.position.x)
+                                        activeBandIndex = bandIdx
+                                        var updated = currentBands.toMutableList()
+                                        val firstVal = yToTenths(down.position.y).coerceIn(-60, 60)
+                                        if (updated[bandIdx] != firstVal) {
+                                            updated[bandIdx] = firstVal
+                                            bands = updated.toList()
+                                        }
+
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull() ?: break
+                                            if (!change.pressed) break
+                                            change.consume()
+                                            val newVal = yToTenths(change.position.y).coerceIn(-60, 60)
+                                            if (updated[bandIdx] != newVal) {
+                                                updated[bandIdx] = newVal
+                                                bands = updated.toList()
+                                            }
+                                        }
+                                        activeBandIndex = -1
+                                        currentOnApply(updated.toList())
+                                    }
+                                }
+                        ) {
+                            val padY = 24.dp.toPx()
+                            val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+                            val colW = size.width / 8f
+                            val midY = padY + usableH * 0.5f
+
+                            // Subtle horizontal 0 dB guide line
+                            drawLine(
+                                color = Color(0xFF1D222D),
+                                start = Offset(0f, midY),
+                                end = Offset(size.width, midY),
+                                strokeWidth = 1.dp.toPx()
+                            )
+
+                            val points = List(8) { i ->
+                                val x = colW * (i + 0.5f)
+                                val norm = (60f - bands[i].toFloat()) / 120f
+                                val y = padY + norm * usableH
+                                Offset(x, y)
+                            }
+
+                            // Vertical rails
+                            points.forEachIndexed { i, pt ->
+                                drawLine(
+                                    color = if (activeBandIndex == i) SOUNDCORE_CYAN.copy(alpha = 0.45f)
+                                    else Color(0xFF1F2430),
+                                    start = Offset(pt.x, padY),
+                                    end = Offset(pt.x, size.height - padY),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+
+                            // Smooth white/silver curve connecting the 8 points
+                            val curvePath = Path().apply {
+                                moveTo(points.first().x, points.first().y)
+                                for (i in 0 until points.lastIndex) {
+                                    val p0 = points[i]
+                                    val p1 = points[i + 1]
+                                    val midX = (p0.x + p1.x) * 0.5f
+                                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                }
+                            }
+                            drawPath(
+                                path = curvePath,
+                                color = Color(0xFFD0D7E2),
+                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                            )
+
+                            // Hollow white ring handles
+                            val ringRadius = 8.5.dp.toPx()
+                            points.forEachIndexed { i, pt ->
+                                val isActive = activeBandIndex == i
+                                if (isActive) {
+                                    drawCircle(
+                                        color = SOUNDCORE_CYAN.copy(alpha = 0.25f),
+                                        radius = ringRadius * 1.9f,
+                                        center = pt
+                                    )
+                                }
+                                drawCircle(
+                                    color = Color(0xFF0A0C10),
+                                    radius = ringRadius,
+                                    center = pt
+                                )
+                                drawCircle(
+                                    color = if (isActive) SOUNDCORE_CYAN else Color.White,
+                                    radius = ringRadius,
+                                    center = pt,
+                                    style = Stroke(width = 2.5.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Frequency labels row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 26.dp, end = 4.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    freqLabels.forEachIndexed { idx, freq ->
+                        Text(
+                            text = freq,
+                            color = if (activeBandIndex == idx) Color.White else Color(0xFF7B8494),
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Bottom gradient Done button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(SOUNDCORE_GRADIENT_START, SOUNDCORE_GRADIENT_END)
+                            )
+                        )
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onApply(bands)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.btn_done),
+                        color = Color.White,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

@@ -339,4 +339,14 @@ Canceling</string>
     <string name="eq_save_preset_hint">Preset name</string>
     <string name="eq_save_preset_btn">Save</string>
     <string name="eq_unsaved_custom">Custom EQ</string>
+    <string name="sc_ambient_sound">Ambient Sound</string>
+    <string name="sc_sound_effects">Sound Effects</string>
+    <string name="sc_mode_label">Mode</string>
+    <string name="sc_eq_signature">soundcore Signature</string>
+    <string name="sc_eq_acoustic">Acoustic</string>
+    <string name="sc_eq_bass_booster">Bass Booster</string>
+    <string name="sc_eq_bass_reducer">Bass Reducer</string>
+    <string name="sc_eq_treble_booster">Treble Booster</string>
+    <string name="sc_eq_custom">Custom EQ</string>
+    <string name="sc_normal">Normal</string>
 </resources>

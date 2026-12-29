@@ -1667,6 +1667,15 @@ class HeadphoneMonitorService : Service() {
             }
         }
 
+        fun applySoundcoreEq(context: Context, presetId: Int, bandsTenthsDb: List<Int>) {
+            val clamped = List(8) { idx -> bandsTenthsDb.getOrElse(idx) { 0 }.coerceIn(-60, 60) }
+            HeadphoneStateStore.updateSoundcoreSettings(eqPresetId = presetId, eqBands = clamped)
+            val cur = HeadphoneStateStore.state.value
+            if (cur.isConnected && !cur.isTestMode && cur.deviceAddress.isNotBlank()) {
+                SennheiserAncController.applySoundcoreEq(context, cur.deviceAddress, presetId, clamped)
+            }
+        }
+
         fun applySoundcoreMultipoint(context: Context, enabled: Boolean) {
             HeadphoneStateStore.updateSoundcoreSettings(multipoint = enabled)
             val cur = HeadphoneStateStore.state.value

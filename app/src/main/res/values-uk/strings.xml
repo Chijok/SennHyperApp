@@ -339,4 +339,14 @@
     <string name="eq_save_preset_hint">Назва пресета</string>
     <string name="eq_save_preset_btn">Зберегти</string>
     <string name="eq_unsaved_custom">Власний EQ</string>
+    <string name="sc_ambient_sound">Навколишній звук</string>
+    <string name="sc_sound_effects">Звукові ефекти</string>
+    <string name="sc_mode_label">Режим</string>
+    <string name="sc_eq_signature">soundcore Signature</string>
+    <string name="sc_eq_acoustic">Акустика</string>
+    <string name="sc_eq_bass_booster">Підсилення басу</string>
+    <string name="sc_eq_bass_reducer">Зменшення басу</string>
+    <string name="sc_eq_treble_booster">Підсилення високих</string>
+    <string name="sc_eq_custom">Власний EQ</string>
+    <string name="sc_normal">Звичайний</string>
 </resources>

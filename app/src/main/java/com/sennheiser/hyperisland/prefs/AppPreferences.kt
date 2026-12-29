@@ -3,7 +3,6 @@ package com.sennheiser.hyperisland.prefs
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class CustomEqPreset(val name: String, val bands: List<Int>)
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothClass
@@ -19,62 +18,12 @@ import com.sennheiser.hyperisland.model.TwsIslandLayoutMode
 import com.sennheiser.hyperisland.model.BatteryDisplayMode
 import com.sennheiser.hyperisland.model.HeadphoneModel
 
+data class CustomEqPreset(val name: String, val bands: List<Int>)
+
 enum class FloatingBarPosition(val key: String) {
     BOTTOM("bottom"),
     LEFT("left"),
     RIGHT("right");
-
-    fun getCustomEqPresets(): List<CustomEqPreset> {
-        val raw = prefs.getString(KEY_CUSTOM_EQ_PRESETS, null).orEmpty()
-        if (raw.isBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val name = obj.optString("name", "").trim()
-                    val bArr = obj.optJSONArray("bands") ?: continue
-                    if (name.isBlank() || bArr.length() != 5) continue
-                    val bands = (0 until 5).map { bArr.optInt(it, 0).coerceIn(-60, 60) }
-                    add(CustomEqPreset(name, bands))
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun saveCustomEqPreset(name: String, bands: List<Int>): List<CustomEqPreset> {
-        val cleanName = name.trim().take(28)
-        if (cleanName.isBlank() || bands.size != 5) return getCustomEqPresets()
-        val clamped = bands.map { it.coerceIn(-60, 60) }
-        val current = getCustomEqPresets().toMutableList()
-        val idx = current.indexOfFirst { it.name.equals(cleanName, ignoreCase = true) }
-        if (idx >= 0) {
-            current[idx] = CustomEqPreset(cleanName, clamped)
-        } else {
-            current.add(CustomEqPreset(cleanName, clamped))
-        }
-        persistCustomEqPresets(current)
-        return current
-    }
-
-    fun deleteCustomEqPreset(name: String): List<CustomEqPreset> {
-        val updated = getCustomEqPresets().filterNot { it.name.equals(name, ignoreCase = true) }
-        persistCustomEqPresets(updated)
-        return updated
-    }
-
-    private fun persistCustomEqPresets(list: List<CustomEqPreset>) {
-        val arr = JSONArray()
-        list.forEach { preset ->
-            val obj = JSONObject()
-            obj.put("name", preset.name)
-            val bArr = JSONArray()
-            preset.bands.forEach { bArr.put(it) }
-            obj.put("bands", bArr)
-            arr.put(obj)
-        }
-        prefs.edit().putString(KEY_CUSTOM_EQ_PRESETS, arr.toString()).apply()
-    }
 
     companion object {
         fun fromKey(key: String?): FloatingBarPosition =
@@ -447,6 +396,58 @@ class AppPreferences(context: Context) {
             }
             else -> false
         }
+    }
+
+    fun getCustomEqPresets(): List<CustomEqPreset> {
+        val raw = prefs.getString(KEY_CUSTOM_EQ_PRESETS, null).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val name = obj.optString("name", "").trim()
+                    val bArr = obj.optJSONArray("bands") ?: continue
+                    if (name.isBlank() || bArr.length() != 5) continue
+                    val bands = (0 until 5).map { bArr.optInt(it, 0).coerceIn(-60, 60) }
+                    add(CustomEqPreset(name, bands))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomEqPreset(name: String, bands: List<Int>): List<CustomEqPreset> {
+        val cleanName = name.trim().take(28)
+        if (cleanName.isBlank() || bands.size != 5) return getCustomEqPresets()
+        val clamped = bands.map { it.coerceIn(-60, 60) }
+        val current = getCustomEqPresets().toMutableList()
+        val idx = current.indexOfFirst { it.name.equals(cleanName, ignoreCase = true) }
+        if (idx >= 0) {
+            current[idx] = CustomEqPreset(cleanName, clamped)
+        } else {
+            current.add(CustomEqPreset(cleanName, clamped))
+        }
+        persistCustomEqPresets(current)
+        return current
+    }
+
+    fun deleteCustomEqPreset(name: String): List<CustomEqPreset> {
+        val updated = getCustomEqPresets().filterNot { it.name.equals(name, ignoreCase = true) }
+        persistCustomEqPresets(updated)
+        return updated
+    }
+
+    private fun persistCustomEqPresets(list: List<CustomEqPreset>) {
+        val arr = JSONArray()
+        list.forEach { preset ->
+            val obj = JSONObject()
+            obj.put("name", preset.name)
+            val bArr = JSONArray()
+            preset.bands.forEach { bArr.put(it) }
+            obj.put("bands", bArr)
+            arr.put(obj)
+        }
+        prefs.edit().putString(KEY_CUSTOM_EQ_PRESETS, arr.toString()).apply()
     }
 
     companion object {
