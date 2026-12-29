@@ -334,4 +334,9 @@ unterdr.</string>
     <string name="cd_open_details">Details öffnen</string>
     <string name="action_close">Schließen</string>
     <string name="sound_mode_personalization">Klangpersonalisierung</string>
+    <string name="eq_preset_jazz">Jazz</string>
+    <string name="eq_save_preset_title">EQ-Preset speichern</string>
+    <string name="eq_save_preset_hint">Preset-Name</string>
+    <string name="eq_save_preset_btn">Speichern</string>
+    <string name="eq_unsaved_custom">Eigener EQ</string>
 </resources>

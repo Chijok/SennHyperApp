@@ -334,4 +334,9 @@ szumów</string>
     <string name="cd_open_details">Szczegóły</string>
     <string name="action_close">Zamknij</string>
     <string name="sound_mode_personalization">Personalizacja dźwięku</string>
+    <string name="eq_preset_jazz">Jazz</string>
+    <string name="eq_save_preset_title">Zapisz preset EQ</string>
+    <string name="eq_save_preset_hint">Nazwa presetu</string>
+    <string name="eq_save_preset_btn">Zapisz</string>
+    <string name="eq_unsaved_custom">Własny EQ</string>
 </resources>

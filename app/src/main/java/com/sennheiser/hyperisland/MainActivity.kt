@@ -184,6 +184,10 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.sennheiser.hyperisland.prefs.CustomEqPreset
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
 import kotlin.math.abs
@@ -11338,6 +11342,10 @@ private fun SennheiserSoundEqualizerCard(
     onEqBandChange: (bandIndex: Int, gainTenthsDb: Int) -> Unit,
     onEqPresetApply: (gainsTenthsDb: List<Int>) -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs = remember(context) { AppPreferences(context) }
+    var customPresets by remember { mutableStateOf(prefs.getCustomEqPresets()) }
+
     val presetNeutral = stringResource(R.string.sound_mode_neutral)
     val presetPodcast = stringResource(R.string.sound_mode_podcast)
     val presetPersonalization = stringResource(R.string.sound_mode_personalization)
@@ -11347,35 +11355,49 @@ private fun SennheiserSoundEqualizerCard(
     val presetHipHop = stringResource(R.string.eq_preset_hiphop)
     val presetClassical = stringResource(R.string.eq_preset_classical)
     val presetMovie = stringResource(R.string.eq_preset_movie)
+    val presetJazz = stringResource(R.string.eq_preset_jazz)
+    val unsavedCustomLabel = stringResource(R.string.eq_unsaved_custom)
 
     data class SoundTile(
         val id: String,
         val title: String,
         val mode: SennheiserSoundMode,
-        val gains: List<Int>?
+        val gains: List<Int>?,
+        val isCustomSaved: Boolean = false
     )
 
-    val tiles = listOf(
+    // Exact official Sennheiser Smart Control Plus 5-band preset values (tenths of dB: 50Hz, 250Hz, 800Hz, 3kHz, 8kHz)
+    val builtInTiles = listOf(
         SoundTile("neutral", presetNeutral, SennheiserSoundMode.EQUALIZER, listOf(0, 0, 0, 0, 0)),
         SoundTile("podcast", presetPodcast, SennheiserSoundMode.PODCAST, null),
         SoundTile("personalization", presetPersonalization, SennheiserSoundMode.SOUND_PERSONALIZATION, null),
-        SoundTile("rock", presetRock, SennheiserSoundMode.EQUALIZER, listOf(30, 10, -10, 20, 35)),
-        SoundTile("pop", presetPop, SennheiserSoundMode.EQUALIZER, listOf(15, 20, 10, 15, 10)),
-        SoundTile("dance", presetDance, SennheiserSoundMode.EQUALIZER, listOf(40, 20, -10, 15, 30)),
-        SoundTile("hiphop", presetHipHop, SennheiserSoundMode.EQUALIZER, listOf(45, 25, -5, 10, 20)),
-        SoundTile("classical", presetClassical, SennheiserSoundMode.EQUALIZER, listOf(15, 5, 0, 15, 25)),
-        SoundTile("movie", presetMovie, SennheiserSoundMode.EQUALIZER, listOf(25, 10, 15, 20, 25))
+        SoundTile("rock", presetRock, SennheiserSoundMode.EQUALIZER, listOf(0, 0, 30, 30, -10)),
+        SoundTile("pop", presetPop, SennheiserSoundMode.EQUALIZER, listOf(0, -50, 0, 50, 0)),
+        SoundTile("dance", presetDance, SennheiserSoundMode.EQUALIZER, listOf(20, -30, -30, 10, 10)),
+        SoundTile("hiphop", presetHipHop, SennheiserSoundMode.EQUALIZER, listOf(30, -10, -40, 20, 0)),
+        SoundTile("classical", presetClassical, SennheiserSoundMode.EQUALIZER, listOf(0, 0, 0, 10, 20)),
+        SoundTile("movie", presetMovie, SennheiserSoundMode.EQUALIZER, listOf(0, 0, 20, 20, -10)),
+        SoundTile("jazz", presetJazz, SennheiserSoundMode.EQUALIZER, listOf(-30, 0, 20, 20, 0))
     )
+    val customTiles = customPresets.map { cp ->
+        SoundTile("custom_${cp.name}", cp.name, SennheiserSoundMode.EQUALIZER, cp.bands, isCustomSaved = true)
+    }
+    val tiles = builtInTiles + customTiles
 
     val currentBands = if (state.sennheiserEqBands.size == 5) state.sennheiserEqBands else listOf(0, 0, 0, 0, 0)
     var showGraphicEqDialog by remember { mutableStateOf(false) }
 
-    val activeTileId = when (state.sennheiserSoundMode) {
-        SennheiserSoundMode.PODCAST -> "podcast"
-        SennheiserSoundMode.SOUND_PERSONALIZATION -> "personalization"
-        else -> tiles.firstOrNull { it.gains != null && it.gains == currentBands }?.id ?: "neutral"
+    fun matchesPreset(a: List<Int>, b: List<Int>): Boolean =
+        a.size == 5 && b.size == 5 && (0..4).all { abs(a[it] - b[it]) <= 1 }
+
+    val matchedTile = when (state.sennheiserSoundMode) {
+        SennheiserSoundMode.PODCAST -> tiles.firstOrNull { it.id == "podcast" }
+        SennheiserSoundMode.SOUND_PERSONALIZATION -> tiles.firstOrNull { it.id == "personalization" }
+        else -> tiles.firstOrNull { it.gains != null && matchesPreset(it.gains, currentBands) }
     }
-    val activeTileTitle = tiles.firstOrNull { it.id == activeTileId }?.title ?: presetNeutral
+    val activeTileId = matchedTile?.id
+    val activeTileTitle = matchedTile?.title ?: unsavedCustomLabel
+    val activeCustomPresetName = if (matchedTile?.isCustomSaved == true) matchedTile.title else null
 
     SectionCard(title = stringResource(R.string.section_sound_eq)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -11447,29 +11469,28 @@ private fun SennheiserSoundEqualizerCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            when (tile.mode) {
-                                SennheiserSoundMode.PODCAST -> Icon(
+                            when {
+                                tile.mode == SennheiserSoundMode.PODCAST -> Icon(
                                     painter = painterResource(R.drawable.ic_senn_podcast),
                                     contentDescription = null,
                                     tint = contentColor.copy(alpha = if (selected) 0.95f else 0.78f),
                                     modifier = Modifier.size(19.dp)
                                 )
-                                SennheiserSoundMode.SOUND_PERSONALIZATION -> Icon(
+                                tile.mode == SennheiserSoundMode.SOUND_PERSONALIZATION -> Icon(
                                     painter = painterResource(R.drawable.ic_senn_sound_personalization),
                                     contentDescription = null,
                                     tint = contentColor.copy(alpha = if (selected) 0.95f else 0.78f),
                                     modifier = Modifier.size(19.dp)
                                 )
-                                else -> Icon(
-                                    imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = null,
-                                    tint = contentColor.copy(alpha = if (selected) 0.95f else 0.7f),
-                                    modifier = Modifier.size(18.dp)
+                                selected && isEditableEq -> AnimatedPlayingEqBars(
+                                    color = Color.White,
+                                    modifier = Modifier.width(24.dp).height(16.dp)
                                 )
+                                else -> Spacer(Modifier.size(1.dp))
                             }
                             if (selected && isEditableEq) {
                                 Icon(
@@ -11509,10 +11530,56 @@ private fun SennheiserSoundEqualizerCard(
         SennheiserGraphicEqDialog(
             presetName = activeTileTitle,
             initialBandsTenthsDb = currentBands,
+            customPresetName = activeCustomPresetName,
             onBandCommit = onEqBandChange,
             onReset = { onEqPresetApply(listOf(0, 0, 0, 0, 0)) },
+            onSavePreset = { name, savedBands ->
+                customPresets = prefs.saveCustomEqPreset(name, savedBands)
+                onEqPresetApply(savedBands)
+            },
+            onDeletePreset = { name ->
+                customPresets = prefs.deleteCustomEqPreset(name)
+            },
             onDismiss = { showGraphicEqDialog = false }
         )
+    }
+}
+
+@Composable
+private fun AnimatedPlayingEqBars(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "playingEqBars")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "eqBarsPhase"
+    )
+    Canvas(modifier = modifier) {
+        val barCount = 7
+        val strokeW = 1.6.dp.toPx()
+        val gap = (size.width - strokeW * barCount) / (barCount - 1).coerceAtLeast(1)
+        val freqs = floatArrayOf(1f, 2f, 1f, 2f, 1f, 2f, 1f)
+        val offsets = floatArrayOf(0.0f, 1.1f, 2.3f, 0.7f, 3.1f, 1.9f, 4.2f)
+        val baseHeights = floatArrayOf(0.55f, 0.35f, 0.75f, 0.90f, 0.65f, 0.45f, 0.30f)
+        for (i in 0 until barCount) {
+            val wave = 0.5f + 0.5f * sin(phase * freqs[i] + offsets[i])
+            val hFrac = (0.18f + (baseHeights[i] * 0.45f + wave * 0.55f) * 0.80f).coerceIn(0.18f, 1f)
+            val barH = size.height * hFrac
+            val x = i * (strokeW + gap) + strokeW / 2f
+            drawLine(
+                color = color,
+                start = Offset(x, size.height),
+                end = Offset(x, size.height - barH),
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }
 
@@ -11520,14 +11587,18 @@ private fun SennheiserSoundEqualizerCard(
 private fun SennheiserGraphicEqDialog(
     presetName: String,
     initialBandsTenthsDb: List<Int>,
+    customPresetName: String? = null,
     onBandCommit: (bandIndex: Int, gainTenthsDb: Int) -> Unit,
     onReset: () -> Unit,
+    onSavePreset: (String, List<Int>) -> Unit = { _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val freqLabels = remember { listOf("50Hz", "250Hz", "800Hz", "3kHz", "8kHz") }
     var bands by remember(initialBandsTenthsDb) {
         mutableStateOf(if (initialBandsTenthsDb.size == 5) initialBandsTenthsDb else listOf(0, 0, 0, 0, 0))
     }
+    var showSaveDialog by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -11562,7 +11633,18 @@ private fun SennheiserGraphicEqDialog(
                         fontWeight = FontWeight.Medium
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (customPresetName != null) {
+                        IconButton(onClick = {
+                            onDeletePreset(customPresetName)
+                            onDismiss()
+                        }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = Color(0xFFEF4444))
+                        }
+                    }
+                    IconButton(onClick = { showSaveDialog = true }) {
+                        Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.eq_save_preset_btn), tint = Color(0xFF009CDE))
+                    }
                     IconButton(onClick = {
                         bands = listOf(0, 0, 0, 0, 0)
                         onReset()
@@ -11676,6 +11758,99 @@ private fun SennheiserGraphicEqDialog(
                 Text("Bass", color = Color(0xFF94A3B8), fontSize = 12.sp)
                 Text("Mid", color = Color(0xFF94A3B8), fontSize = 12.sp)
                 Text("Highs", color = Color(0xFF94A3B8), fontSize = 12.sp)
+            }
+        }
+    }
+
+    if (showSaveDialog) {
+        var nameInput by remember { mutableStateOf(customPresetName ?: "") }
+        val uiTheme = LocalAppUiTheme.current
+        val isScp = uiTheme == AppUiTheme.SMART_CONTROL
+        val isHyperSheet = uiTheme == AppUiTheme.HYPER_OS
+        val accent = if (isScp) Color(0xFF009CDE) else MaterialTheme.colorScheme.primary
+        val cardShape = if (isHyperSheet) RoundedCornerShape(32.dp) else if (isScp) RoundedCornerShape(20.dp) else RoundedCornerShape(28.dp)
+        val cardBg = when (uiTheme) {
+            AppUiTheme.HYPER_OS -> Color(0xE81E1F23)
+            AppUiTheme.ONE_UI -> Color(0xEA1B1D24)
+            AppUiTheme.SMART_CONTROL -> Color(0xF00E1014)
+            else -> MaterialTheme.colorScheme.surface
+        }
+        val cardBorder = when (uiTheme) {
+            AppUiTheme.HYPER_OS -> Color(0x18FFFFFF)
+            AppUiTheme.ONE_UI -> Color(0x24FFFFFF)
+            AppUiTheme.SMART_CONTROL -> Color(0xFF232830)
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        }
+
+        Dialog(
+            onDismissRequest = { showSaveDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 380.dp)
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, cardShape)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.eq_save_preset_title),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { if (it.length <= 28) nameInput = it },
+                        singleLine = true,
+                        placeholder = { Text(stringResource(R.string.eq_save_preset_hint), color = Color.White.copy(alpha = 0.45f)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = Color(0x33FFFFFF),
+                            cursorColor = accent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(if (isScp) 10.dp else 21.dp))
+                                .background(Color(0xFF2E3037))
+                                .clickable { showSaveDialog = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(stringResource(R.string.action_close), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(if (isScp) 10.dp else 21.dp))
+                                .background(if (nameInput.isNotBlank()) accent else accent.copy(alpha = 0.35f))
+                                .clickable(enabled = nameInput.isNotBlank()) {
+                                    onSavePreset(nameInput.trim(), bands)
+                                    showSaveDialog = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(stringResource(R.string.eq_save_preset_btn), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
             }
         }
     }

@@ -334,4 +334,9 @@ Canceling</string>
     <string name="cd_open_details">Open details</string>
     <string name="action_close">Close</string>
     <string name="sound_mode_personalization">Sound Personalization</string>
+    <string name="eq_preset_jazz">Jazz</string>
+    <string name="eq_save_preset_title">Save EQ preset</string>
+    <string name="eq_save_preset_hint">Preset name</string>
+    <string name="eq_save_preset_btn">Save</string>
+    <string name="eq_unsaved_custom">Custom EQ</string>
 </resources>

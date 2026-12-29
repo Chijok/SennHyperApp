@@ -334,4 +334,9 @@ ruido</string>
     <string name="cd_open_details">Abrir detalles</string>
     <string name="action_close">Cerrar</string>
     <string name="sound_mode_personalization">Personalización</string>
+    <string name="eq_preset_jazz">Jazz</string>
+    <string name="eq_save_preset_title">Guardar preset EQ</string>
+    <string name="eq_save_preset_hint">Nombre del preset</string>
+    <string name="eq_save_preset_btn">Guardar</string>
+    <string name="eq_unsaved_custom">EQ personalizado</string>
 </resources>

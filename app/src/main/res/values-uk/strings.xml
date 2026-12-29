@@ -334,4 +334,9 @@
     <string name="cd_open_details">Детальніше</string>
     <string name="action_close">Закрити</string>
     <string name="sound_mode_personalization">Персоналізація звуку</string>
+    <string name="eq_preset_jazz">Джаз</string>
+    <string name="eq_save_preset_title">Зберегти пресет EQ</string>
+    <string name="eq_save_preset_hint">Назва пресета</string>
+    <string name="eq_save_preset_btn">Зберегти</string>
+    <string name="eq_unsaved_custom">Власний EQ</string>
 </resources>
