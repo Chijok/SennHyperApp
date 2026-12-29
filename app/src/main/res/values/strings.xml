@@ -333,4 +333,5 @@ Canceling</string>
     <string name="cd_back">Back</string>
     <string name="cd_open_details">Open details</string>
     <string name="action_close">Close</string>
+    <string name="sound_mode_personalization">Sound Personalization</string>
 </resources>

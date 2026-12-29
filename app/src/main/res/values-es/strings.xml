@@ -333,4 +333,5 @@ ruido</string>
     <string name="cd_back">Atrás</string>
     <string name="cd_open_details">Abrir detalles</string>
     <string name="action_close">Cerrar</string>
+    <string name="sound_mode_personalization">Personalización</string>
 </resources>

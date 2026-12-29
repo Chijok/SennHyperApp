@@ -333,4 +333,5 @@ unterdr.</string>
     <string name="cd_back">Zurück</string>
     <string name="cd_open_details">Details öffnen</string>
     <string name="action_close">Schließen</string>
+    <string name="sound_mode_personalization">Klangpersonalisierung</string>
 </resources>

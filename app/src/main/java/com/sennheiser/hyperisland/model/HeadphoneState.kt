@@ -707,7 +707,8 @@ enum class HeadphoneModel(
 
 enum class SennheiserSoundMode(val gaiaByte: Int) {
     EQUALIZER(1),
-    PODCAST(2);
+    PODCAST(2),
+    SOUND_PERSONALIZATION(3);
 
     companion object {
         fun fromGaiaByte(b: Int): SennheiserSoundMode? = entries.firstOrNull { it.gaiaByte == b }

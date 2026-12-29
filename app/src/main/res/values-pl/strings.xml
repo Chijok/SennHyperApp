@@ -333,4 +333,5 @@ szumów</string>
     <string name="cd_back">Wstecz</string>
     <string name="cd_open_details">Szczegóły</string>
     <string name="action_close">Zamknij</string>
+    <string name="sound_mode_personalization">Personalizacja dźwięku</string>
 </resources>

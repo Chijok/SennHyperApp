@@ -333,4 +333,5 @@ bruit</string>
     <string name="cd_back">Retour</string>
     <string name="cd_open_details">Ouvrir les détails</string>
     <string name="action_close">Fermer</string>
+    <string name="sound_mode_personalization">Personnalisation</string>
 </resources>

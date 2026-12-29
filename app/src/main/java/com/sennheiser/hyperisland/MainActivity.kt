@@ -11340,6 +11340,7 @@ private fun SennheiserSoundEqualizerCard(
 ) {
     val presetNeutral = stringResource(R.string.sound_mode_neutral)
     val presetPodcast = stringResource(R.string.sound_mode_podcast)
+    val presetPersonalization = stringResource(R.string.sound_mode_personalization)
     val presetRock = stringResource(R.string.eq_preset_rock)
     val presetPop = stringResource(R.string.eq_preset_pop)
     val presetDance = stringResource(R.string.eq_preset_dance)
@@ -11357,6 +11358,7 @@ private fun SennheiserSoundEqualizerCard(
     val tiles = listOf(
         SoundTile("neutral", presetNeutral, SennheiserSoundMode.EQUALIZER, listOf(0, 0, 0, 0, 0)),
         SoundTile("podcast", presetPodcast, SennheiserSoundMode.PODCAST, null),
+        SoundTile("personalization", presetPersonalization, SennheiserSoundMode.SOUND_PERSONALIZATION, null),
         SoundTile("rock", presetRock, SennheiserSoundMode.EQUALIZER, listOf(30, 10, -10, 20, 35)),
         SoundTile("pop", presetPop, SennheiserSoundMode.EQUALIZER, listOf(15, 20, 10, 15, 10)),
         SoundTile("dance", presetDance, SennheiserSoundMode.EQUALIZER, listOf(40, 20, -10, 15, 30)),
@@ -11368,8 +11370,9 @@ private fun SennheiserSoundEqualizerCard(
     val currentBands = if (state.sennheiserEqBands.size == 5) state.sennheiserEqBands else listOf(0, 0, 0, 0, 0)
     var showGraphicEqDialog by remember { mutableStateOf(false) }
 
-    val activeTileId = when {
-        state.sennheiserSoundMode == SennheiserSoundMode.PODCAST -> "podcast"
+    val activeTileId = when (state.sennheiserSoundMode) {
+        SennheiserSoundMode.PODCAST -> "podcast"
+        SennheiserSoundMode.SOUND_PERSONALIZATION -> "personalization"
         else -> tiles.firstOrNull { it.gains != null && it.gains == currentBands }?.id ?: "neutral"
     }
     val activeTileTitle = tiles.firstOrNull { it.id == activeTileId }?.title ?: presetNeutral
@@ -11448,12 +11451,26 @@ private fun SennheiserSoundEqualizerCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = null,
-                                tint = contentColor.copy(alpha = if (selected) 0.95f else 0.7f),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            when (tile.mode) {
+                                SennheiserSoundMode.PODCAST -> Icon(
+                                    painter = painterResource(R.drawable.ic_senn_podcast),
+                                    contentDescription = null,
+                                    tint = contentColor.copy(alpha = if (selected) 0.95f else 0.78f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                SennheiserSoundMode.SOUND_PERSONALIZATION -> Icon(
+                                    painter = painterResource(R.drawable.ic_senn_sound_personalization),
+                                    contentDescription = null,
+                                    tint = contentColor.copy(alpha = if (selected) 0.95f else 0.78f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                else -> Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = null,
+                                    tint = contentColor.copy(alpha = if (selected) 0.95f else 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             if (selected && isEditableEq) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
@@ -11481,7 +11498,7 @@ private fun SennheiserSoundEqualizerCard(
                 )
                 ThemedSwitch(
                     checked = state.sennheiserBassBoost,
-                    enabled = state.sennheiserSoundMode != SennheiserSoundMode.PODCAST,
+                    enabled = state.sennheiserSoundMode == SennheiserSoundMode.EQUALIZER,
                     onCheckedChange = onBassBoostChange
                 )
             }
