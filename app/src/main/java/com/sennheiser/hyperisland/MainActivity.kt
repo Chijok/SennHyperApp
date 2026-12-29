@@ -2278,12 +2278,18 @@ private fun AppearanceTabContent(
         appearanceCards + listOf(twsLayoutCard)
     }
 
+    val appearanceBuckets = when {
+        layoutColumns != 2 -> null
+        isLiveUpdatesMode -> listOf(listOf(0, 3, 2), listOf(1))
+        else -> listOf(listOf(0, 4, 2), listOf(1, 3))
+    }
+
     AdaptiveCardGrid(
         columns = layoutColumns,
         maxTileWidth = if (layoutColumns == 3) 372.dp else 400.dp,
         items = allAppearanceCards,
-        weights = if (!isLiveUpdatesMode) listOf(380f, 220f, 130f, 210f, 340f) else listOf(380f, 520f, 130f, 210f),
-        explicitBuckets = if (isLiveUpdatesMode && layoutColumns == 2) listOf(listOf(0, 3), listOf(1, 2)) else null
+        weights = if (!isLiveUpdatesMode) listOf(340f, 660f, 140f, 260f, 380f) else listOf(340f, 900f, 140f, 260f),
+        explicitBuckets = appearanceBuckets
     )
 }
 
@@ -3697,15 +3703,20 @@ private fun ExpandedCardStyleVisual(
                                     stringResource(R.string.metric_time_short) to shortHours
                                 )
                             }
+                            val metricWeights = if (model.isTws) {
+                                listOf(1f, 1f, 1f)
+                            } else {
+                                listOf(0.78f, 1.47f, 0.75f)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 32.dp),
+                                    .padding(start = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                metricItems.forEach { (mLabel, mVal) ->
+                                metricItems.forEachIndexed { idx, (mLabel, mVal) ->
                                     Column(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(metricWeights.getOrElse(idx) { 1f }),
                                         horizontalAlignment = Alignment.Start
                                     ) {
                                         Text(
@@ -3718,7 +3729,7 @@ private fun ExpandedCardStyleVisual(
                                         Text(
                                             text = mVal,
                                             color = Color.White,
-                                            fontSize = 14.5.sp,
+                                            fontSize = 13.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
