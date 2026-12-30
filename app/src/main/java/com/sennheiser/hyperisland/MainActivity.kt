@@ -12953,36 +12953,6 @@ private fun XiaomiDeviceSettingsDialog(
         onDismiss = onDismiss
     ) {
         SubScreenCard {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.brand_eq_preset),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val eqItems = listOf(
-                        0 to stringResource(R.string.xiaomi_anc_balanced),
-                        1 to stringResource(R.string.xiaomi_trans_voice),
-                        5 to stringResource(R.string.xiaomi_eq_bass),
-                        6 to stringResource(R.string.xiaomi_eq_treble)
-                    )
-                    eqItems.forEach { (id, label) ->
-                        ThemedChip(
-                            selected = state.xiaomiEqPreset == id,
-                            onClick = { onEqPresetChange(id) },
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
-        SubScreenCard {
             SubScreenSwitchRow(
                 title = stringResource(R.string.xiaomi_in_ear),
                 icon = Icons.Rounded.Hearing,

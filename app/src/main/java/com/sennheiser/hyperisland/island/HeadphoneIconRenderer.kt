@@ -805,13 +805,26 @@ object HeadphoneIconRenderer {
                 strokeWidth = stroke
             }
             canvas.drawCircle(cx, cy, r, ringPaint)
-            val statusGlyphRes = if (model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
-            val iconDrawable = ContextCompat.getDrawable(context, statusGlyphRes)?.mutate()
-            if (iconDrawable != null) {
-                val inset = (sizePx * 0.24f).toInt()
-                iconDrawable.setTint(Color.parseColor("#DCE2EC"))
-                iconDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
-                iconDrawable.draw(canvas)
+            val rawModel = if (!monochromeForM3e) decodeDrawableBitmap(context, model.imageRes, sizePx) else null
+            if (rawModel != null) {
+                val photoInset = stroke + sizePx * 0.08f
+                val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
+                val clipPath = Path().apply { addOval(photoRect, Path.Direction.CW) }
+                canvas.save()
+                canvas.clipPath(clipPath)
+                val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 165 }
+                canvas.drawBitmap(rawModel, null, photoRect, bmpPaint)
+                canvas.restore()
+                rawModel.recycle()
+            } else {
+                val statusGlyphRes = if (model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
+                val iconDrawable = ContextCompat.getDrawable(context, statusGlyphRes)?.mutate()
+                if (iconDrawable != null) {
+                    val inset = (sizePx * 0.24f).toInt()
+                    iconDrawable.setTint(Color.parseColor("#DCE2EC"))
+                    iconDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                    iconDrawable.draw(canvas)
+                }
             }
             return bmp
         }
@@ -898,14 +911,32 @@ object HeadphoneIconRenderer {
                 val inset = stroke / 2f + sizePx * 0.025f
                 val oval = RectF(inset, inset, sizePx - inset, sizePx - inset)
 
-                // Crisp high-contrast sculpted vector glyph inside the status-bar ring (TWS vs Over-Ear)
-                val statusGlyphRes = if (model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
-                val drawable = ContextCompat.getDrawable(context, statusGlyphRes)?.mutate()
-                if (drawable != null) {
-                    DrawableCompat.setTint(drawable, Color.WHITE)
-                    val iconPad = (sizePx * 0.205f).toInt()
-                    drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
-                    drawable.draw(canvas)
+                // Colored model icon for Now Bar & Live Alerts; monochrome white glyph for M3E Live Updates
+                val rawModel = if (!monochromeForM3e) decodeDrawableBitmap(context, model.imageRes, sizePx) else null
+                if (rawModel != null) {
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#0B0D12")
+                        style = Paint.Style.FILL
+                    }
+                    canvas.drawCircle(cx, cy, sizePx * 0.46f, bgPaint)
+                    val photoInset = stroke + sizePx * 0.06f
+                    val photoRect = RectF(photoInset, photoInset, sizePx - photoInset, sizePx - photoInset)
+                    val clipPath = Path().apply { addOval(photoRect, Path.Direction.CW) }
+                    canvas.save()
+                    canvas.clipPath(clipPath)
+                    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    canvas.drawBitmap(rawModel, null, photoRect, bmpPaint)
+                    canvas.restore()
+                    rawModel.recycle()
+                } else {
+                    val statusGlyphRes = if (model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
+                    val drawable = ContextCompat.getDrawable(context, statusGlyphRes)?.mutate()
+                    if (drawable != null) {
+                        DrawableCompat.setTint(drawable, Color.WHITE)
+                        val iconPad = (sizePx * 0.205f).toInt()
+                        drawable.setBounds(iconPad, iconPad, sizePx - iconPad, sizePx - iconPad)
+                        drawable.draw(canvas)
+                    }
                 }
 
                 val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
