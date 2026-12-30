@@ -1450,9 +1450,32 @@ private fun StatsTabContent(
                                 }
                             )
                         }
+                    } else if (state.isConnected && state.model.brand == HeadphoneBrand.XIAOMI) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            XiaomiNoiseControlCard(
+                                state = state,
+                                onAncModeChange = { mode ->
+                                    HeadphoneMonitorService.notifyAncModeChanged(context, mode)
+                                },
+                                onAncDepthChange = { HeadphoneMonitorService.applyXiaomiAncDepth(context, it) },
+                                onTransparencySubModeChange = { HeadphoneMonitorService.applyXiaomiTransparencySubMode(context, it) },
+                                onEqPresetChange = { HeadphoneMonitorService.applyXiaomiEqPreset(context, it) },
+                                onInEarChange = { HeadphoneMonitorService.applyXiaomiInEarDetection(context, it) },
+                                onLowLatencyChange = { HeadphoneMonitorService.applyXiaomiLowLatency(context, it) },
+                                onDualDeviceChange = { HeadphoneMonitorService.applyXiaomiDualDevice(context, it) }
+                            )
+                            XiaomiQuickMenuCard(
+                                state = state,
+                                onAncDepthChange = { HeadphoneMonitorService.applyXiaomiAncDepth(context, it) },
+                                onTransparencySubModeChange = { HeadphoneMonitorService.applyXiaomiTransparencySubMode(context, it) },
+                                onEqPresetChange = { HeadphoneMonitorService.applyXiaomiEqPreset(context, it) },
+                                onInEarChange = { HeadphoneMonitorService.applyXiaomiInEarDetection(context, it) },
+                                onLowLatencyChange = { HeadphoneMonitorService.applyXiaomiLowLatency(context, it) },
+                                onDualDeviceChange = { HeadphoneMonitorService.applyXiaomiDualDevice(context, it) }
+                            )
+                        }
                     } else {
                         val isRfcommBrand = state.isConnected && (
-                            state.model.brand == HeadphoneBrand.XIAOMI ||
                             state.model.brand == HeadphoneBrand.SONY
                         )
                         var showBrandSettingsDialog by remember(state.model.brand) { mutableStateOf(false) }
@@ -13969,6 +13992,522 @@ private fun SoundcoreCustomEqDialog(
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+        }
+    }
+}
+
+private val XIAOMI_BLUE = Color(0xFF1F75FE)
+
+@Composable
+private fun XiaomiNoiseControlCard(
+    state: HeadphoneState,
+    onAncModeChange: (AncMode) -> Unit,
+    onAncDepthChange: (Int) -> Unit,
+    onTransparencySubModeChange: (Int) -> Unit,
+    onEqPresetChange: (Int) -> Unit,
+    onInEarChange: (Boolean) -> Unit,
+    onLowLatencyChange: (Boolean) -> Unit,
+    onDualDeviceChange: (Boolean) -> Unit
+) {
+    val view = LocalView.current
+    var showDeviceSettings by remember { mutableStateOf(false) }
+
+    val transOptions = listOf(
+        0 to stringResource(R.string.xiaomi_trans_regular),
+        1 to stringResource(R.string.xiaomi_trans_voice),
+        2 to stringResource(R.string.xiaomi_trans_ambient)
+    )
+    val depthOptions = listOf(
+        1 to stringResource(R.string.xiaomi_anc_light),
+        0 to stringResource(R.string.xiaomi_anc_balanced),
+        2 to stringResource(R.string.xiaomi_anc_deep),
+        4 to stringResource(R.string.xiaomi_anc_wind)
+    )
+
+    ClickableHeaderSectionCard(
+        title = stringResource(R.string.section_anc_control),
+        subtitle = stringResource(R.string.xiaomi_device_settings_entry_sub),
+        icon = Icons.Rounded.GraphicEq,
+        iconTint = XIAOMI_BLUE,
+        onHeaderClick = { showDeviceSettings = true }
+    ) {
+        if (!state.model.supportsAnc) {
+            Text(
+                text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Exact Xiaomi Earbuds order: Transparency, Noise Cancellation, Off
+                val modes = listOf(
+                    Triple(AncMode.TRANSPARENCY, R.drawable.ic_hyperos_anc_transparency, stringResource(R.string.trans_label)),
+                    Triple(AncMode.ANC, R.drawable.ic_hyperos_anc_on, stringResource(R.string.anc_full)),
+                    Triple(AncMode.OFF, R.drawable.ic_hyperos_anc_off, stringResource(R.string.off_short))
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    modes.forEach { (mode, iconRes, label) ->
+                        val selected = state.ancMode == mode
+                        val circleBg by animateColorAsState(
+                            targetValue = if (selected) XIAOMI_BLUE else Color(0xFFE2E4E9),
+                            label = "xiaomiAncBg"
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) Color.White else Color(0xFF52565E),
+                            label = "xiaomiAncTint"
+                        )
+                        val ringColor by animateColorAsState(
+                            targetValue = if (selected) XIAOMI_BLUE else Color.Transparent,
+                            label = "xiaomiAncRing"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onAncModeChange(mode)
+                                }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .border(width = 2.dp, color = ringColor, shape = CircleShape)
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                        .background(circleBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(iconRes),
+                                        contentDescription = label,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(25.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = label,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    }
+                }
+
+                // Contextual Xiaomi Earbuds segmented dot-slider
+                AnimatedVisibility(
+                    visible = state.ancMode == AncMode.TRANSPARENCY || state.ancMode == AncMode.ANC
+                ) {
+                    val isTransparency = state.ancMode == AncMode.TRANSPARENCY
+                    val options = if (isTransparency) transOptions else depthOptions
+                    val selectedValue = if (isTransparency) state.xiaomiTransparencySubMode else state.xiaomiAncDepth
+                    val selectedIndex = options.indexOfFirst { it.first == selectedValue }.coerceAtLeast(0)
+                    val activeTitle = options[selectedIndex].second
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                        )
+                        Text(
+                            text = activeTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                        XiaomiSegmentedDotSlider(
+                            stopCount = options.size,
+                            selectedIndex = selectedIndex,
+                            onSelectIndex = { idx ->
+                                val chosen = options[idx.coerceIn(0, options.lastIndex)].first
+                                if (isTransparency) {
+                                    onTransparencySubModeChange(chosen)
+                                } else {
+                                    onAncDepthChange(chosen)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDeviceSettings) {
+        XiaomiDeviceSettingsDialog(
+            state = state,
+            onAncDepthChange = onAncDepthChange,
+            onTransparencySubModeChange = onTransparencySubModeChange,
+            onEqPresetChange = onEqPresetChange,
+            onInEarChange = onInEarChange,
+            onLowLatencyChange = onLowLatencyChange,
+            onDualDeviceChange = onDualDeviceChange,
+            onDismiss = { showDeviceSettings = false }
+        )
+    }
+}
+
+@Composable
+private fun XiaomiSegmentedDotSlider(
+    stopCount: Int,
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit
+) {
+    val view = LocalView.current
+    val count = stopCount.coerceAtLeast(2)
+    val clampedIdx = selectedIndex.coerceIn(0, count - 1)
+    val currentOnSelect by rememberUpdatedState(onSelectIndex)
+    var lastReportedIdx by remember(clampedIdx) { mutableIntStateOf(clampedIdx) }
+
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Hearing,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier.size(18.dp)
+        )
+
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(28.dp)
+                .pointerInput(count) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun xToIndex(x: Float): Int {
+                            val pad = 14.dp.toPx()
+                            val usable = (size.width.toFloat() - pad * 2f).coerceAtLeast(1f)
+                            val frac = ((x - pad) / usable).coerceIn(0f, 1f)
+                            return (frac * (count - 1)).roundToInt().coerceIn(0, count - 1)
+                        }
+                        val firstIdx = xToIndex(down.position.x)
+                        if (firstIdx != lastReportedIdx) {
+                            lastReportedIdx = firstIdx
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            currentOnSelect(firstIdx)
+                        }
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull() ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            val idx = xToIndex(change.position.x)
+                            if (idx != lastReportedIdx) {
+                                lastReportedIdx = idx
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                currentOnSelect(idx)
+                            }
+                        }
+                    }
+                }
+        ) {
+            val trackHeight = 24.dp.toPx()
+            val trackTop = (size.height - trackHeight) / 2f
+            val corner = trackHeight / 2f
+
+            // Pill track
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, trackTop),
+                size = Size(size.width, trackHeight),
+                cornerRadius = CornerRadius(corner, corner)
+            )
+
+            val padX = corner
+            val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+            val centerY = size.height / 2f
+
+            for (i in 0 until count) {
+                val cx = padX + (usableW * i / (count - 1).toFloat())
+                if (i == clampedIdx) {
+                    // Active Xiaomi blue thumb with crisp white center dot
+                    drawCircle(
+                        color = XIAOMI_BLUE,
+                        radius = 10.dp.toPx(),
+                        center = Offset(cx, centerY)
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 4.dp.toPx(),
+                        center = Offset(cx, centerY)
+                    )
+                } else {
+                    drawCircle(
+                        color = dotColor,
+                        radius = 3.2.dp.toPx(),
+                        center = Offset(cx, centerY)
+                    )
+                }
+            }
+        }
+
+        Icon(
+            imageVector = Icons.Rounded.Hearing,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+@Composable
+private fun XiaomiQuickMenuCard(
+    state: HeadphoneState,
+    onAncDepthChange: (Int) -> Unit,
+    onTransparencySubModeChange: (Int) -> Unit,
+    onEqPresetChange: (Int) -> Unit,
+    onInEarChange: (Boolean) -> Unit,
+    onLowLatencyChange: (Boolean) -> Unit,
+    onDualDeviceChange: (Boolean) -> Unit
+) {
+    val view = LocalView.current
+    val uiTheme = LocalAppUiTheme.current
+    var showSoundEffects by remember { mutableStateOf(false) }
+    var showDeviceSettings by remember { mutableStateOf(false) }
+
+    val eqOptions = listOf(
+        0 to stringResource(R.string.xiaomi_anc_balanced),
+        1 to stringResource(R.string.xiaomi_trans_voice),
+        5 to stringResource(R.string.xiaomi_eq_bass),
+        6 to stringResource(R.string.xiaomi_eq_treble)
+    )
+    val activeEqLabel = eqOptions.firstOrNull { it.first == state.xiaomiEqPreset }?.second
+        ?: eqOptions.first().second
+
+    val shape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(16.dp)
+        else -> RoundedCornerShape(22.dp)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Row 1: Sound Effects (EQ)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        showSoundEffects = true
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(XIAOMI_BLUE),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.sc_sound_effects),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = activeEqLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
+            )
+
+            // Row 2: Device Settings
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        showDeviceSettings = true
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(XIAOMI_BLUE),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.senn_device_settings_title),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(R.string.xiaomi_device_settings_entry_sub),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+
+    if (showSoundEffects) {
+        XiaomiSoundEffectsDialog(
+            selectedPreset = state.xiaomiEqPreset,
+            options = eqOptions,
+            onSelect = { preset ->
+                onEqPresetChange(preset)
+            },
+            onDismiss = { showSoundEffects = false }
+        )
+    }
+
+    if (showDeviceSettings) {
+        XiaomiDeviceSettingsDialog(
+            state = state,
+            onAncDepthChange = onAncDepthChange,
+            onTransparencySubModeChange = onTransparencySubModeChange,
+            onEqPresetChange = onEqPresetChange,
+            onInEarChange = onInEarChange,
+            onLowLatencyChange = onLowLatencyChange,
+            onDualDeviceChange = onDualDeviceChange,
+            onDismiss = { showDeviceSettings = false }
+        )
+    }
+}
+
+@Composable
+private fun XiaomiSoundEffectsDialog(
+    selectedPreset: Int,
+    options: List<Pair<Int, String>>,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val view = LocalView.current
+    SubScreenModalScaffold(
+        title = stringResource(R.string.sc_sound_effects),
+        onDismiss = onDismiss
+    ) {
+        SubScreenCard {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEachIndexed { idx, (id, label) ->
+                    val selected = selectedPreset == id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) XIAOMI_BLUE.copy(alpha = 0.14f)
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onSelect(id)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) XIAOMI_BLUE else MaterialTheme.colorScheme.onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = XIAOMI_BLUE,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+                    if (idx < options.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                        )
+                    }
                 }
             }
         }
