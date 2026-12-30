@@ -42,6 +42,7 @@ class HyperIslandNotifier(private val context: Context) {
     private val prefs = AppPreferences(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingCancelRunnable: Runnable? = null
+    private var pendingRepostRunnable: Runnable? = null
 
     init {
         ensureChannel()
@@ -83,6 +84,7 @@ class HyperIslandNotifier(private val context: Context) {
         omitActionsForRelayout: Boolean = false
     ) {
         cancelPendingDismiss()
+        cancelPendingRepost()
         val displayMode = prefs.batteryDisplayMode
         val colorTheme = prefs.batteryColorTheme
         val activeAccent = HeadphoneIconRenderer.resolveAppAccentColor(context, prefs.appUiTheme)
@@ -760,8 +762,39 @@ class HyperIslandNotifier(private val context: Context) {
         pendingCancelRunnable = null
     }
 
+    private fun cancelPendingRepost() {
+        pendingRepostRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRepostRunnable = null
+    }
+
+    /**
+     * Cleanly cancels the existing notification slot and posts a fresh Super Island notification
+     * after a short delay so HyperOS Focus Manager re-promotes our capsule if a system/factory
+     * Bluetooth banner preempted it right after connect.
+     */
+    fun repost(
+        state: HeadphoneState,
+        expandIsland: Boolean = true,
+        ancPickerExpanded: Boolean = false
+    ) {
+        cancelPendingDismiss()
+        cancelPendingRepost()
+        notificationManager.cancel(NOTIFICATION_ID)
+        val task = Runnable {
+            pendingRepostRunnable = null
+            showOrUpdate(
+                state = state,
+                expandIsland = expandIsland,
+                ancPickerExpanded = ancPickerExpanded
+            )
+        }
+        pendingRepostRunnable = task
+        mainHandler.postDelayed(task, 140L)
+    }
+
     fun dismiss() {
         cancelPendingDismiss()
+        cancelPendingRepost()
         try {
             val cancelJson = JSONObject().apply {
                 put("param_v2", JSONObject().apply {

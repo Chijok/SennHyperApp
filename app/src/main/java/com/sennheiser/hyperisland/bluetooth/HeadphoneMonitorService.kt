@@ -56,6 +56,7 @@ class HeadphoneMonitorService : Service() {
     private var islandAncExpanded: Boolean = false
     private var ancCollapseRunnable: Runnable? = null
     private var pendingRepostRunnable: Runnable? = null
+    private var postConnectRestoreRunnable: Runnable? = null
     private var lastGaiaCodecQueryMs: Long = 0L
     private var lastSennNoiseQueryMs: Long = 0L
     private var isAppInForeground: Boolean = false
@@ -271,6 +272,7 @@ class HeadphoneMonitorService : Service() {
             } catch (_: Throwable) {
             }
         }
+        cancelPostConnectRestore()
         overlayManager.dismiss()
         super.onDestroy()
     }
@@ -731,6 +733,9 @@ class HeadphoneMonitorService : Service() {
         lastConnectedMac = mac
         lastRealConnectMs = now
 
+        // Schedule HyperOS Super Island reclaim after the factory Bluetooth popup finishes (~4.2s)
+        schedulePostConnectIslandRestore(delayMs = 4_200L)
+
         // First read HFP battery passively; only delay BLE GATT fallback if HFP has no reading yet
         val hfpNow = BluetoothBatteryReader.readHfpBatteryLevel(device)
         if (hfpNow in 0..100) {
@@ -905,7 +910,13 @@ class HeadphoneMonitorService : Service() {
         if (showIsland || lowBatteryAlert) {
             dispatchIsland(newState, expandIsland = true)
             if (resetTimer || lowBatteryAlert) {
-                scheduleAutoDismiss()
+                val userDelayMs = prefs.islandAutoHideSeconds.coerceIn(3, 60) * 1000L
+                val effectiveDelay = if (showIsland && prefs.enableNativeHyperIsland && postConnectRestoreRunnable != null) {
+                    maxOf(userDelayMs, 5_500L)
+                } else {
+                    userDelayMs
+                }
+                scheduleAutoDismiss(delayMsOverride = effectiveDelay)
             }
         }
     }
@@ -939,6 +950,36 @@ class HeadphoneMonitorService : Service() {
     private fun cancelPendingRepost() {
         pendingRepostRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingRepostRunnable = null
+    }
+
+    private fun cancelPostConnectRestore() {
+        postConnectRestoreRunnable?.let { mainHandler.removeCallbacks(it) }
+        postConnectRestoreRunnable = null
+    }
+
+    /**
+     * On HyperOS, the stock Bluetooth / MiConnect Super Island banner fires ~0.5–1.5s after
+     * headphone connect and immediately preempts third-party Focus islands. Re-posting cleanly
+     * once the factory banner clears (~4.2s) restores our island with fresh battery/codec info
+     * and grants the full configured auto-hide duration.
+     */
+    private fun schedulePostConnectIslandRestore(delayMs: Long = 4_200L) {
+        cancelPostConnectRestore()
+        if (!prefs.enableNativeHyperIsland) return
+        val task = Runnable {
+            postConnectRestoreRunnable = null
+            val latest = HeadphoneStateStore.state.value
+            if (!latest.isConnected || latest.isTestMode) return@Runnable
+            if (!prefs.hasAnyNativeIslandMode) return@Runnable
+            hyperIslandNotifier.repost(
+                state = latest,
+                expandIsland = true,
+                ancPickerExpanded = islandAncExpanded
+            )
+            scheduleAutoDismiss()
+        }
+        postConnectRestoreRunnable = task
+        mainHandler.postDelayed(task, delayMs)
     }
 
     private fun collapseAncPickerInPlace(state: HeadphoneState) {
@@ -1173,6 +1214,7 @@ class HeadphoneMonitorService : Service() {
     }
 
     private fun handleDeviceDisconnected() {
+        cancelPostConnectRestore()
         SennheiserAncController.stopLiveSession()
         cancelScheduledAutoDismiss()
         cancelPendingRepost()
