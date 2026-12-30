@@ -195,6 +195,8 @@ import kotlin.math.exp
 import com.sennheiser.hyperisland.prefs.AppPreferences
 import com.sennheiser.hyperisland.prefs.FloatingBarPosition
 import com.sennheiser.hyperisland.qs.HeadphoneQuickTileService
+import com.sennheiser.hyperisland.qs.HyperOsNoiseSilhouetteGlyph
+import com.sennheiser.hyperisland.qs.NoiseGlyphKind
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -1458,11 +1460,7 @@ private fun StatsTabContent(
                                     HeadphoneMonitorService.notifyAncModeChanged(context, mode)
                                 },
                                 onAncDepthChange = { HeadphoneMonitorService.applyXiaomiAncDepth(context, it) },
-                                onTransparencySubModeChange = { HeadphoneMonitorService.applyXiaomiTransparencySubMode(context, it) },
-                                onEqPresetChange = { HeadphoneMonitorService.applyXiaomiEqPreset(context, it) },
-                                onInEarChange = { HeadphoneMonitorService.applyXiaomiInEarDetection(context, it) },
-                                onLowLatencyChange = { HeadphoneMonitorService.applyXiaomiLowLatency(context, it) },
-                                onDualDeviceChange = { HeadphoneMonitorService.applyXiaomiDualDevice(context, it) }
+                                onTransparencySubModeChange = { HeadphoneMonitorService.applyXiaomiTransparencySubMode(context, it) }
                             )
                             XiaomiQuickMenuCard(
                                 state = state,
@@ -12954,64 +12952,6 @@ private fun XiaomiDeviceSettingsDialog(
         title = stringResource(R.string.senn_device_settings_title),
         onDismiss = onDismiss
     ) {
-        if (state.model.supportsAnc) {
-            SubScreenCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.brand_anc_depth),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val depthItems = listOf(
-                            0 to stringResource(R.string.xiaomi_anc_balanced),
-                            1 to stringResource(R.string.xiaomi_anc_light),
-                            2 to stringResource(R.string.xiaomi_anc_deep),
-                            4 to stringResource(R.string.xiaomi_anc_wind)
-                        )
-                        depthItems.forEach { (id, label) ->
-                            ThemedChip(
-                                selected = state.xiaomiAncDepth == id,
-                                onClick = { onAncDepthChange(id) },
-                                label = label,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.xiaomi_trans_sub),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val transItems = listOf(
-                            0 to stringResource(R.string.xiaomi_trans_regular),
-                            1 to stringResource(R.string.xiaomi_trans_voice),
-                            2 to stringResource(R.string.xiaomi_trans_ambient)
-                        )
-                        transItems.forEach { (id, label) ->
-                            ThemedChip(
-                                selected = state.xiaomiTransparencySubMode == id,
-                                onClick = { onTransparencySubModeChange(id) },
-                                label = label,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         SubScreenCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -14005,14 +13945,10 @@ private fun XiaomiNoiseControlCard(
     state: HeadphoneState,
     onAncModeChange: (AncMode) -> Unit,
     onAncDepthChange: (Int) -> Unit,
-    onTransparencySubModeChange: (Int) -> Unit,
-    onEqPresetChange: (Int) -> Unit,
-    onInEarChange: (Boolean) -> Unit,
-    onLowLatencyChange: (Boolean) -> Unit,
-    onDualDeviceChange: (Boolean) -> Unit
+    onTransparencySubModeChange: (Int) -> Unit
 ) {
     val view = LocalView.current
-    var showDeviceSettings by remember { mutableStateOf(false) }
+    val uiTheme = LocalAppUiTheme.current
 
     val transOptions = listOf(
         0 to stringResource(R.string.xiaomi_trans_regular),
@@ -14026,33 +13962,43 @@ private fun XiaomiNoiseControlCard(
         4 to stringResource(R.string.xiaomi_anc_wind)
     )
 
-    ClickableHeaderSectionCard(
-        title = stringResource(R.string.section_anc_control),
-        subtitle = stringResource(R.string.xiaomi_device_settings_entry_sub),
-        icon = Icons.Rounded.GraphicEq,
-        iconTint = XIAOMI_BLUE,
-        onHeaderClick = { showDeviceSettings = true }
+    val shape = when (uiTheme) {
+        AppUiTheme.ONE_UI -> RoundedCornerShape(26.dp)
+        AppUiTheme.SMART_CONTROL -> RoundedCornerShape(16.dp)
+        else -> RoundedCornerShape(22.dp)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
     ) {
-        if (!state.model.supportsAnc) {
-            Text(
-                text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Exact Xiaomi Earbuds order: Transparency, Noise Cancellation, Off
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (!state.model.supportsAnc) {
+                Text(
+                    text = stringResource(R.string.anc_not_supported_fmt, state.model.displayName),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
+                )
+            } else {
+                // Exact Xiaomi Earbuds order & QS card HyperOsNoiseSilhouetteGlyph icons
                 val modes = listOf(
-                    Triple(AncMode.TRANSPARENCY, R.drawable.ic_hyperos_anc_transparency, stringResource(R.string.trans_label)),
-                    Triple(AncMode.ANC, R.drawable.ic_hyperos_anc_on, stringResource(R.string.anc_full)),
-                    Triple(AncMode.OFF, R.drawable.ic_hyperos_anc_off, stringResource(R.string.off_short))
+                    Triple(AncMode.TRANSPARENCY, NoiseGlyphKind.AMBIENT, stringResource(R.string.trans_label)),
+                    Triple(AncMode.ANC, NoiseGlyphKind.ANC, stringResource(R.string.anc_full)),
+                    Triple(AncMode.OFF, NoiseGlyphKind.OFF, stringResource(R.string.off_short))
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    modes.forEach { (mode, iconRes, label) ->
+                    modes.forEach { (mode, glyph, label) ->
                         val selected = state.ancMode == mode
                         val circleBg by animateColorAsState(
                             targetValue = if (selected) XIAOMI_BLUE else Color(0xFFE2E4E9),
@@ -14092,11 +14038,10 @@ private fun XiaomiNoiseControlCard(
                                         .background(circleBg),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        painter = painterResource(iconRes),
-                                        contentDescription = label,
+                                    HyperOsNoiseSilhouetteGlyph(
+                                        kind = glyph,
                                         tint = iconTint,
-                                        modifier = Modifier.size(25.dp)
+                                        modifier = Modifier.size(32.dp)
                                     )
                                 }
                             }
@@ -14155,19 +14100,6 @@ private fun XiaomiNoiseControlCard(
                 }
             }
         }
-    }
-
-    if (showDeviceSettings) {
-        XiaomiDeviceSettingsDialog(
-            state = state,
-            onAncDepthChange = onAncDepthChange,
-            onTransparencySubModeChange = onTransparencySubModeChange,
-            onEqPresetChange = onEqPresetChange,
-            onInEarChange = onInEarChange,
-            onLowLatencyChange = onLowLatencyChange,
-            onDualDeviceChange = onDualDeviceChange,
-            onDismiss = { showDeviceSettings = false }
-        )
     }
 }
 

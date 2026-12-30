@@ -188,7 +188,7 @@ class QuickControlPanelActivity : ComponentActivity() {
     }
 }
 
-private enum class NoiseGlyphKind {
+internal enum class NoiseGlyphKind {
     OFF,
     AMBIENT,
     ADAPTIVE,
@@ -1827,7 +1827,7 @@ private fun NoiseSilhouetteGlyph(
  * - ADAPTIVE: head + left pill shoulder + 4 vertical soundwave bars on the right
  */
 @Composable
-private fun HyperOsNoiseSilhouetteGlyph(
+internal fun HyperOsNoiseSilhouetteGlyph(
     kind: NoiseGlyphKind,
     tint: Color,
     modifier: Modifier = Modifier
