@@ -64,6 +64,17 @@ object LiveUpdatesCompat {
         runCatching { context.startActivity(fallback) }
     }
 
+    private fun compactCodecForMetric(codec: String): String {
+        val c = codec.trim()
+        return when {
+            c.equals("aptX Adaptive", ignoreCase = true) -> "aptX-A"
+            c.equals("aptX Lossless", ignoreCase = true) -> "aptX-L"
+            c.equals("LHDC 5.0", ignoreCase = true) -> "LHDC 5"
+            c.length > 7 -> c.take(7)
+            else -> c
+        }
+    }
+
     fun formatTwsBatteryLine(context: Context, state: HeadphoneState): String {
         return buildList {
             if (state.leftBattery in 0..100) add("L ${state.leftBattery}%${if (state.leftCharging) "⚡" else ""}")
@@ -156,14 +167,16 @@ object LiveUpdatesCompat {
             val twsLine = if (state.hasTwsSplitBattery) formatTwsBatteryLine(context, state) else ""
             criticalText = formatCriticalText(context, displayMode, state, twsLayoutMode)
 
-            // ColorOS / OxygenOS / Realme UI 16 Live Alerts explicitly reads subText (omit on MetricStyle to avoid header overflow)
-            if (enableLiveAlerts && liveCardStyle != LiveCardStyle.METRICS) {
-                val liveSub = listOfNotNull(
-                    state.effectiveCodecLabel.takeIf { it.isNotBlank() },
-                    state.ancDisplayShortLabel(context).takeIf { state.model.supportsAnc }
-                ).joinToString(" · ")
-                if (liveSub.isNotBlank()) {
-                    builder.setSubText(liveSub)
+            // Set concise subText on all promoted modes (except MetricStyle) so Android 16/17 / HyperOS 4
+            // displays ANC status in the header instead of falling back to the app name ("SennHyperApp Canary"),
+            // and never duplicates the codec name already shown in the card body.
+            if (liveCardStyle != LiveCardStyle.METRICS) {
+                val headerSub = when {
+                    state.model.supportsAnc -> state.ancDisplayShortLabel(context)
+                    else -> ""
+                }
+                if (headerSub.isNotBlank()) {
+                    builder.setSubText(headerSub)
                 }
             }
 
@@ -214,7 +227,7 @@ object LiveUpdatesCompat {
                             if (state.rightBattery in 0..100) add(MetricSpec.TextMetric("R", "${state.rightBattery}%"))
                         } else {
                             if (effMin in 0..100) add(MetricSpec.TextMetric(context.getString(R.string.metric_battery_short), "${effMin}%"))
-                            if (state.effectiveCodecLabel.isNotBlank()) add(MetricSpec.TextMetric(context.getString(R.string.metric_codec_short), state.effectiveCodecLabel))
+                            if (state.effectiveCodecLabel.isNotBlank()) add(MetricSpec.TextMetric(context.getString(R.string.metric_codec_short), compactCodecForMetric(state.effectiveCodecLabel)))
                             if (effMin in 0..100) add(MetricSpec.TextMetric(context.getString(R.string.metric_time_short), context.getString(R.string.hours_approx_short_fmt, state.estimatedHoursLeft)))
                         }
                     }.take(3)

@@ -309,19 +309,12 @@ class HyperIslandNotifier(private val context: Context) {
         }
 
         if (useAnyPromotedLive) {
-            val isLiveTwsSplit = state.hasTwsSplitBattery && prefs.twsIslandLayoutMode == TwsIslandLayoutMode.SPLIT_BUDS
-            val liveSmallBmp = HeadphoneIconRenderer.createLiveUpdateSmallIconBitmap(
-                context = context,
-                model = state.model,
-                mode = displayMode,
-                batteryPercent = state.effectiveMinBattery,
-                isConnected = state.isConnected,
-                colorTheme = colorTheme,
-                sizePx = 128,
-                leftBattery = state.leftBattery,
-                rightBattery = state.rightBattery,
-                isTwsSplit = isLiveTwsSplit,
-                monochromeForM3e = useLiveUpdates
+            // Android Notification.setSmallIcon() always renders as a 1-color alpha mask tinted to barColor:
+            // use the crisp vector headphone/earbuds silhouette so it never becomes a hollow ring or solid disc,
+            // while setLargeIcon() renders the full-color headphone model photo + ring on the card.
+            val cleanSmallIcon = Icon.createWithResource(
+                context,
+                if (state.model.isTws) R.drawable.ic_tws_earbuds else R.drawable.ic_accentum_plus
             )
             val liveCardStyle = prefs.liveCardStyle
             LiveUpdatesCompat.apply(
@@ -335,7 +328,7 @@ class HyperIslandNotifier(private val context: Context) {
                 liveCardStyle = liveCardStyle,
                 displayMode = displayMode,
                 twsLayoutMode = prefs.twsIslandLayoutMode,
-                smallIcon = Icon.createWithBitmap(liveSmallBmp),
+                smallIcon = cleanSmallIcon,
                 trackerIcon = Icon.createWithBitmap(
                     HeadphoneIconRenderer.createProgressTrackerBitmap(
                         isCharging = state.leftCharging || state.rightCharging || state.caseCharging,
